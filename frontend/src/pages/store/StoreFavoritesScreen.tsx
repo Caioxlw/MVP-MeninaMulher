@@ -78,7 +78,7 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
 
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-brand-surface border border-brand-border rounded-2xl p-5 sm:p-6 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-brand-soft/60 border border-brand-border rounded-2xl p-5 sm:p-7 shadow-xs">
         <div className="flex items-center gap-3">
           <span className="w-11 h-11 rounded-full bg-brand-blush text-brand-primary inline-flex items-center justify-center shrink-0">
             <Heart className="w-5 h-5 fill-brand-primary" />
@@ -142,7 +142,7 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
           onAction={() => navigate(ROUTES.store.catalog)}
         />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {favorites.map((fav) => {
             const catalogMatch = catalogById[fav.productId];
             const hasCompleteVariant = Boolean(
