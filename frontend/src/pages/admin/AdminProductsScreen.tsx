@@ -3,10 +3,8 @@ import {
   Edit3,
   Eye,
   EyeOff,
-  Package,
   Plus,
   Search,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -247,90 +245,32 @@ export function AdminProductsScreen({ descriptor }: { descriptor: RouteDescripto
         </Alert>
       )}
 
-      {/* Cabeçalho da Gestão de Produtos */}
-      <section className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-brand-surface border border-brand-border rounded-2xl p-5 sm:p-6 shadow-xs">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 mb-1.5">
-            <Badge variant="blush">{counts.active} Produtos Ativos</Badge>
-            <Badge variant="neutral">{counts.hidden} Ocultos</Badge>
-            <span className="text-xs text-brand-muted">Rota: {location.pathname}</span>
+      {/* Cabeçalho Operacional Compacto */}
+      <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white border border-brand-border rounded-2xl p-5 shadow-xs">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#520139]">
+              {descriptor.title}
+            </h1>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="blush">{counts.active} Ativos</Badge>
+              <Badge variant="neutral">{counts.hidden} Ocultos</Badge>
+              <Badge variant="neutral">{counts.featured} Destaques</Badge>
+              <Badge variant="neutral">
+                {counts.all} peças • {totalInventoryUnits} un.
+              </Badge>
+            </div>
           </div>
-          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-brand-plum">
-            {descriptor.title}
-          </h1>
-          <p className="text-sm text-text-secondary">{descriptor.subtitle}</p>
+          {descriptor.subtitle && (
+            <p className="text-sm text-text-secondary">{descriptor.subtitle}</p>
+          )}
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 shrink-0">
           <Button variant="primary" onClick={() => navigate(ROUTES.admin.newProduct)}>
             <Plus className="w-4 h-4" />
             Cadastrar Novo Produto
           </Button>
-        </div>
-      </section>
-
-      {/* Indicadores Rápidos */}
-      <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-brand-surface border border-brand-border rounded-2xl p-4 flex items-center justify-between shadow-xs">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-brand-muted block">
-              TOTAL CADASTRADO
-            </span>
-            <p className="font-editorial text-xl sm:text-2xl font-bold text-text-primary mt-1">
-              {counts.all} Peças
-            </p>
-            <span className="text-xs text-brand-primary font-medium">
-              {totalInventoryUnits} un. em estoque
-            </span>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-brand-blush text-brand-primary inline-flex items-center justify-center shrink-0">
-            <Package className="w-5 h-5" />
-          </span>
-        </div>
-
-        <div className="bg-brand-surface border border-brand-border rounded-2xl p-4 flex items-center justify-between shadow-xs">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-brand-muted block">
-              VISÍVEIS NA VITRINE
-            </span>
-            <p className="font-editorial text-xl sm:text-2xl font-bold text-text-primary mt-1">
-              {counts.active} Peças
-            </p>
-            <span className="text-xs text-status-success font-medium">Disponíveis no site</span>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-brand-blush text-brand-primary inline-flex items-center justify-center shrink-0">
-            <Eye className="w-5 h-5" />
-          </span>
-        </div>
-
-        <div className="bg-brand-surface border border-brand-border rounded-2xl p-4 flex items-center justify-between shadow-xs">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-brand-muted block">
-              OCULTOS DA VITRINE
-            </span>
-            <p className="font-editorial text-xl sm:text-2xl font-bold text-text-primary mt-1">
-              {counts.hidden} Peças
-            </p>
-            <span className="text-xs text-brand-muted">Preservados no painel</span>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-brand-soft text-brand-plum inline-flex items-center justify-center shrink-0">
-            <EyeOff className="w-5 h-5" />
-          </span>
-        </div>
-
-        <div className="bg-brand-surface border border-brand-border rounded-2xl p-4 flex items-center justify-between shadow-xs">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-brand-muted block">
-              EM DESTAQUE
-            </span>
-            <p className="font-editorial text-xl sm:text-2xl font-bold text-brand-primary mt-1">
-              {counts.featured} Peças
-            </p>
-            <span className="text-xs text-brand-muted">Vitrine principal</span>
-          </div>
-          <span className="w-10 h-10 rounded-xl bg-brand-blush text-brand-primary inline-flex items-center justify-center shrink-0">
-            <Sparkles className="w-5 h-5" />
-          </span>
         </div>
       </section>
 

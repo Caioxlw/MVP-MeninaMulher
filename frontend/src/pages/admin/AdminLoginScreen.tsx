@@ -1,8 +1,8 @@
-import { Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AdminLayout } from "../../components/layout/AdminLayout";
-import { Alert, Badge, Button, Input } from "../../components/ui";
+import { Alert, Button, Input } from "../../components/ui";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import { isAdminAuthenticated, loginAdmin } from "../../services/authApi";
 
@@ -68,52 +68,32 @@ export function AdminLoginScreen({ descriptor }: { descriptor: RouteDescriptor }
   };
 
   return (
-    <div className="min-h-screen bg-brand-bg text-text-primary flex flex-col justify-between">
-      {/* Cabeçalho Institucional do Painel */}
-      <header className="bg-brand-surface border-b border-brand-border px-4 sm:px-6 lg:px-8 py-4">
-        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="font-editorial text-xl font-bold text-brand-primary leading-tight">
-              Boutique Menina Mulher
-            </p>
-            <span className="text-xs text-brand-muted">
-              Menina Mulher • Painel de Gestão Exclusiva
-            </span>
-          </div>
-          <Badge variant="blush">Ambiente Administrativo Seguro</Badge>
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#FCF8F9] text-text-primary flex flex-col justify-center px-4 sm:px-6 lg:px-8 py-10">
+      <main className="max-w-md w-full mx-auto">
+        <div className="bg-white border border-brand-border rounded-2xl overflow-hidden shadow-xs">
+          {/* Detalhe superior em rosa blush */}
+          <div className="h-2 bg-[#F5CCD0]" aria-hidden="true" />
 
-      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-8 py-8">
-        <div className="max-w-4xl w-full grid grid-cols-1 md:grid-cols-12 bg-brand-surface border border-brand-border rounded-2xl overflow-hidden shadow-xs">
-          {/* Coluna Editorial Esquerda */}
-          <div className="md:col-span-5 bg-brand-soft p-6 md:p-8 flex flex-col justify-between border-b md:border-b-0 md:border-r border-brand-border space-y-6">
-            <div>
-              <Badge variant="blush" className="mb-3">
-                ACESSO RESTRITO • RF11
-              </Badge>
-              <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-brand-plum mb-2">
-                {descriptor.title}
-              </h1>
-              <p className="text-xs sm:text-sm text-brand-muted leading-relaxed">
+          {/* Cabeçalho Editorial da Marca */}
+          <div className="px-6 sm:px-8 pt-7 pb-5 border-b border-brand-border/70 text-center space-y-1.5">
+            <p className="font-editorial text-2xl font-bold text-[#520139] tracking-tight">
+              Menina Mulher
+            </p>
+            <p className="text-xs text-brand-muted">
+              Menina Mulher • Painel de Gestão Exclusiva
+            </p>
+            <h1 className="font-editorial text-lg font-semibold text-brand-plum pt-1">
+              {descriptor.title}
+            </h1>
+            {descriptor.subtitle && (
+              <p className="text-xs text-brand-muted leading-relaxed">
                 {descriptor.subtitle}
               </p>
-            </div>
-
-            <div className="space-y-2.5 pt-4 border-t border-brand-border/70">
-              <div className="text-xs text-brand-plum font-semibold flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-brand-primary shrink-0" />
-                Proteção de rotas privadas ativa (RNF05)
-              </div>
-              <div className="text-xs text-brand-muted flex items-center gap-2">
-                <Lock className="w-4 h-4 text-brand-primary shrink-0" />
-                Sessão criptografada via token JWT
-              </div>
-            </div>
+            )}
           </div>
 
-          {/* Formulário de Autenticação à Direita */}
-          <form onSubmit={handleSubmit} noValidate className="md:col-span-7 p-6 md:p-8 space-y-4">
+          {/* Formulário de Autenticação */}
+          <form onSubmit={handleSubmit} noValidate className="p-6 sm:p-8 space-y-4">
             {redirectState?.from && (
               <Alert variant="warning" title="Autenticação necessária">
                 Faça login com sua conta de empresária para acessar{" "}
