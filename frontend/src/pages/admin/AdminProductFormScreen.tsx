@@ -497,20 +497,21 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
         </Alert>
       )}
 
-      <section className="bg-brand-surface border border-brand-border rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 mb-1.5">
+      <section className="bg-white border border-brand-border rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant="blush">{isEditMode ? "EDIÇÃO DE PEÇA" : "CADASTRO DE PEÇA"}</Badge>
-            <span className="text-xs text-brand-muted">Rota: {location.pathname}</span>
+            {isEditMode && id && (
+              <span className="text-xs font-semibold text-brand-primary">
+                ID: {id}
+              </span>
+            )}
           </div>
-          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-brand-plum">
+          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#520139]">
             {descriptor.title}
           </h1>
-          <p className="text-sm text-text-secondary">{descriptor.subtitle}</p>
-          {isEditMode && id && (
-            <p className="mt-1 text-xs font-semibold text-brand-primary">
-              Editando produto ID: {id}
-            </p>
+          {descriptor.subtitle && (
+            <p className="text-sm text-text-secondary">{descriptor.subtitle}</p>
           )}
         </div>
 
