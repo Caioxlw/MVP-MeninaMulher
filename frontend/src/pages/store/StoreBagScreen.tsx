@@ -128,7 +128,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                 return (
                   <article
                     key={item.id}
-                    className="bg-brand-surface border border-brand-border rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-xs"
+                    className="bg-brand-surface border border-brand-border hover:border-brand-primary/30 transition-colors rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-xs"
                   >
                     <div className="flex items-center gap-4">
                       {showImage ? (
@@ -170,7 +170,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                             type="button"
                             aria-label={`Diminuir quantidade de ${item.name}`}
                             onClick={() => updateQuantity(item.id, -1)}
-                            className="touch-target rounded-lg bg-brand-surface text-brand-plum inline-flex items-center justify-center cursor-pointer"
+                            className="touch-target min-w-11 min-h-11 rounded-lg bg-brand-surface text-brand-plum hover:text-brand-primary transition-colors inline-flex items-center justify-center cursor-pointer"
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
@@ -181,7 +181,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                             type="button"
                             aria-label={`Aumentar quantidade de ${item.name}`}
                             onClick={() => updateQuantity(item.id, 1)}
-                            className="touch-target rounded-lg bg-brand-surface text-brand-plum inline-flex items-center justify-center cursor-pointer"
+                            className="touch-target min-w-11 min-h-11 rounded-lg bg-brand-surface text-brand-plum hover:text-brand-primary transition-colors inline-flex items-center justify-center cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />
                           </button>
@@ -216,13 +216,13 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
           </section>
 
           {/* Coluna Direita: Resumo do Pedido & Prévia Automática do WhatsApp */}
-          <section className="md:col-span-5 bg-brand-surface border border-brand-border rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
+          <section className="md:col-span-5 md:sticky md:top-6 bg-brand-surface border border-brand-border rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-brand-border">
               <h2 className="font-editorial text-xl font-bold text-brand-plum">Resumo do Pedido</h2>
-              <Badge variant="neutral">ETAPA FINAL</Badge>
+              <Badge variant="blush">ETAPA FINAL</Badge>
             </div>
 
-            <div className="bg-brand-soft/60 rounded-xl p-4 space-y-3 border border-brand-border">
+            <div className="bg-brand-blush/20 rounded-xl p-4 space-y-3 border border-brand-border">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-brand-muted">
                   Subtotal ({totalCount} {totalCount === 1 ? "peça" : "peças"})
