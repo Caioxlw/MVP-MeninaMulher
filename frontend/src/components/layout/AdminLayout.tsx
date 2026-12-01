@@ -63,23 +63,20 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
       {/* Menu Lateral no Computador (>= 768px) */}
       <aside
         aria-label="Menu lateral do painel administrativo"
-        className="hidden md:flex md:w-60 lg:w-64 md:flex-col md:fixed md:inset-y-0 bg-brand-soft border-r border-brand-border justify-between z-30"
+        className="hidden md:flex md:w-60 lg:w-64 md:flex-col md:fixed md:inset-y-0 bg-brand-surface border-r border-brand-border justify-between z-30"
       >
         <div>
           {/* Logo na Sidebar */}
-          <div className="h-20 px-6 flex flex-col justify-center border-b border-brand-border">
+          <div className="h-16 px-6 flex items-center border-b border-brand-border">
             <Link to={ROUTES.admin.orders} className="no-underline">
-              <span className="font-editorial text-xl font-bold text-brand-primary block leading-tight">
+              <span className="font-editorial text-xl font-bold text-[#520139] block leading-tight">
                 Menina Mulher
-              </span>
-              <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-muted block">
-                Lingerie Boutique
               </span>
             </Link>
           </div>
 
           {/* Links da Sidebar */}
-          <nav aria-label="Navegação lateral do painel" className="p-4 space-y-1.5">
+          <nav aria-label="Navegação lateral do painel" className="p-3 space-y-1">
             {sections.map((section) => {
               const Icon = section.icon;
               const active = isSectionActive(section);
@@ -89,10 +86,10 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
                   to={section.path}
                   aria-current={active ? "page" : undefined}
                   data-testid={`admin-sidebar-link-${section.key}`}
-                  className={`touch-target flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold no-underline transition-colors ${
+                  className={`touch-target flex items-center justify-between px-4 py-2.5 rounded-xl text-sm no-underline transition-colors ${
                     active
-                      ? "bg-brand-primary text-white shadow-xs"
-                      : "text-text-secondary hover:bg-brand-surface hover:text-brand-plum"
+                      ? "bg-brand-blush/40 text-brand-primary font-semibold"
+                      : "text-[#520139]/80 font-medium hover:bg-brand-soft hover:text-[#520139]"
                   }`}
                 >
                   <span className="inline-flex items-center gap-3">
@@ -102,7 +99,7 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
                   {typeof section.badge === "number" && section.badge > 0 && (
                     <span
                       className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                        active ? "bg-white text-brand-primary" : "bg-brand-primary text-white"
+                        active ? "bg-brand-primary text-white" : "bg-brand-blush text-[#520139]"
                       }`}
                     >
                       {section.badge}
@@ -131,28 +128,20 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
       {/* Coluna Principal (Cabeçalho + Conteúdo + Navegação Inferior Mobile) */}
       <div className="flex-1 flex flex-col md:pl-60 lg:pl-64 min-w-0">
         {/* Cabeçalho Superior do Painel */}
-        <header className="sticky top-0 z-20 bg-brand-surface border-b border-brand-border px-4 md:px-6 lg:px-8 py-3 md:h-20 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 bg-brand-surface border-b border-brand-border px-4 md:px-6 lg:px-8 py-2.5 md:h-16 flex items-center justify-between gap-3">
           {/* Identificação Mobile (< 768px) */}
           <div className="md:hidden">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-brand-primary block">
-              Menina Mulher
-            </span>
-            <p className="font-editorial text-2xl font-bold text-brand-plum leading-tight">
+            <p className="font-editorial text-xl font-bold text-[#520139] leading-tight">
               {activeSection.label}
             </p>
           </div>
 
           {/* Identificação Desktop (>= 768px) */}
-          <div className="hidden md:flex items-center gap-4">
-            <div>
-              <p className="text-sm font-bold text-text-primary leading-tight">
-                Boutique Menina Mulher
-              </p>
-              <span className="text-xs text-brand-muted">
-                Menina Mulher • Painel de Gestão Exclusiva
-              </span>
-            </div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-brand-blush text-brand-plum">
+          <div className="hidden md:flex items-center gap-3">
+            <p className="text-sm font-semibold text-[#520139] leading-tight">
+              {activeSection.label}
+            </p>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-brand-blush/40 text-[#520139]">
               <span className="w-2 h-2 rounded-full bg-status-success" />
               Boutique Aberta
             </span>
