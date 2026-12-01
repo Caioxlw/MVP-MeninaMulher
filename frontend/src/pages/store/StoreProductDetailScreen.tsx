@@ -53,13 +53,7 @@ function formatBRL(value: number): string {
   });
 }
 
-export function StoreProductDetailScreen({
-  descriptor,
-  products,
-}: {
-  descriptor: RouteDescriptor;
-  products: StoreCatalogPreviewItem[];
-}) {
+export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const params = useParams();
   const navigate = useNavigate();
   const { addToCart } = useCart();
@@ -70,11 +64,7 @@ export function StoreProductDetailScreen({
     index: 0,
   });
 
-  const targetId = params.id ?? products[0]?.id ?? "";
-  const previewMatch = useMemo(
-    () => products.find((p) => p.id === targetId) ?? null,
-    [products, targetId]
-  );
+  const targetId = params.id ?? "";
 
   useEffect(() => {
     let active = true;
@@ -111,7 +101,7 @@ export function StoreProductDetailScreen({
   }, [targetId]);
 
   const detailResult = apiDetailMap[targetId];
-  const product: StoreCatalogPreviewItem | null = detailResult?.product ?? previewMatch;
+  const product: StoreCatalogPreviewItem | null = detailResult?.product ?? null;
   const fallbackProductId = product?.id ?? targetId;
 
   const variants = useMemo(() => {

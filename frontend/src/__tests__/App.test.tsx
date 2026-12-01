@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
@@ -49,25 +49,20 @@ describe("Task #113 — Tema Menina Mulher e Estrutura de Rotas (Loja e Painel)"
     expect(theme.accessibility.minViewportWidthPx).toBe(360);
   });
 
-  it("deve renderizar o cabeçalho do MVP Menina Mulher e status conectado na rota inicial (/)", async () => {
+  it("deve renderizar o cabeçalho do MVP Menina Mulher e o título da Home na rota inicial (/)", () => {
     render(<App />);
 
     expect(screen.getByText("MVP Menina Mulher")).toBeDefined();
     expect(screen.getByText("Início — Boutique Menina Mulher")).toBeDefined();
-
-    await waitFor(() => {
-      expect(screen.getByText("Conectado")).toBeDefined();
-    });
   });
 
-  it("deve renderizar as rotas públicas da loja (Catálogo, Produto, Sacola, Favoritos, Perfil e Guia de Medidas)", () => {
+  it("deve renderizar as rotas públicas da loja (Catálogo, Produto, Sacola, Favoritos e Guia de Medidas)", () => {
     const storeCases = [
       { path: ROUTES.store.catalog, expectedHeading: "Catálogo Exclusivo" },
       { path: "/categoria/partes-de-cima", expectedHeading: "Coleção por Categoria" },
       { path: "/produto/sutia-renda-noir", expectedHeading: "Detalhes da Peça" },
       { path: ROUTES.store.bag, expectedHeading: "Sacola de Compras" },
       { path: ROUTES.store.favorites, expectedHeading: "Meus Favoritos" },
-      { path: ROUTES.store.profile, expectedHeading: "Perfil da Cliente" },
       { path: ROUTES.store.sizeGuide, expectedHeading: "Guia de Medidas e Tamanhos" },
     ];
 

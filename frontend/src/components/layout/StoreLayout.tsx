@@ -9,7 +9,6 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
-  User,
   X,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -476,16 +475,6 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
         >
           <Grid className="w-5 h-5" />
           <span>Coleções</span>
-        </Link>
-        <Link
-          to={ROUTES.store.profile}
-          aria-current={location.pathname === ROUTES.store.profile ? "page" : undefined}
-          className={`touch-target flex flex-col items-center justify-center px-3 py-1 text-xs font-semibold no-underline ${
-            location.pathname === ROUTES.store.profile ? "text-brand-primary" : "text-brand-muted"
-          }`}
-        >
-          <User className="w-5 h-5" />
-          <span>Perfil</span>
         </Link>
       </nav>
     </div>
