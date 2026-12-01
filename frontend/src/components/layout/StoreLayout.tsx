@@ -62,7 +62,9 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
       <div className="bg-brand-blush/45 text-brand-plum border-b border-brand-border text-[11px] sm:text-xs font-medium py-1.5 px-3 text-center">
         <span className="inline-flex items-center justify-center gap-1.5 flex-wrap">
           <span>Atendimento personalizado via WhatsApp</span>
-          <span aria-hidden="true" className="text-brand-primary">•</span>
+          <span aria-hidden="true" className="text-brand-primary">
+            •
+          </span>
           <span>Envio rápido e discreto para todo o Brasil</span>
         </span>
       </div>

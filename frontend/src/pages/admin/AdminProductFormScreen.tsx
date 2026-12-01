@@ -502,9 +502,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="blush">{isEditMode ? "EDIÇÃO DE PEÇA" : "CADASTRO DE PEÇA"}</Badge>
             {isEditMode && id && (
-              <span className="text-xs font-semibold text-brand-primary">
-                ID: {id}
-              </span>
+              <span className="text-xs font-semibold text-brand-primary">ID: {id}</span>
             )}
           </div>
           <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#520139]">

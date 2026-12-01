@@ -79,16 +79,12 @@ export function AdminLoginScreen({ descriptor }: { descriptor: RouteDescriptor }
             <p className="font-editorial text-2xl font-bold text-[#520139] tracking-tight">
               Menina Mulher
             </p>
-            <p className="text-xs text-brand-muted">
-              Menina Mulher • Painel de Gestão Exclusiva
-            </p>
+            <p className="text-xs text-brand-muted">Menina Mulher • Painel de Gestão Exclusiva</p>
             <h1 className="font-editorial text-lg font-semibold text-brand-plum pt-1">
               {descriptor.title}
             </h1>
             {descriptor.subtitle && (
-              <p className="text-xs text-brand-muted leading-relaxed">
-                {descriptor.subtitle}
-              </p>
+              <p className="text-xs text-brand-muted leading-relaxed">{descriptor.subtitle}</p>
             )}
           </div>
 

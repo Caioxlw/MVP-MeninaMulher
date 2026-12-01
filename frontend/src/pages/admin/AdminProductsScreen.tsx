@@ -1,12 +1,4 @@
-import {
-  AlertTriangle,
-  Edit3,
-  Eye,
-  EyeOff,
-  Plus,
-  Search,
-  Trash2,
-} from "lucide-react";
+import { AlertTriangle, Edit3, Eye, EyeOff, Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, Input, Modal } from "../../components/ui";
