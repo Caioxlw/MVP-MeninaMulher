@@ -30,7 +30,7 @@ export function EmptyState({ title, description, icon, actionLabel, onAction }: 
       data-testid="empty-state"
       className="bg-brand-soft border border-brand-border rounded-2xl p-6 sm:p-8 text-center flex flex-col items-center justify-center space-y-3"
     >
-      <span className="w-14 h-14 rounded-full bg-brand-blush text-brand-primary inline-flex items-center justify-center">
+      <span className="w-14 h-14 rounded-full bg-brand-blush text-brand-primary inline-flex items-center justify-center shadow-2xs">
         {icon ?? <Heart className="w-6 h-6 fill-brand-primary" />}
       </span>
 
