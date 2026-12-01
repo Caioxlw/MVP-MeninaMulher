@@ -71,8 +71,8 @@ export function Modal({
         className="fixed inset-0 bg-black/45 backdrop-blur-xs"
       />
 
-      <div className="relative z-10 w-full max-w-lg rounded-2xl bg-brand-surface border border-brand-border p-5 sm:p-6 shadow-xl space-y-4">
-        <div className="flex items-start justify-between gap-3">
+      <div className="relative z-10 w-full max-w-lg rounded-2xl bg-brand-surface border border-brand-border overflow-hidden shadow-xl">
+        <div className="bg-brand-soft border-b border-brand-border px-5 sm:px-6 py-4 sm:py-5 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             {icon && (
               <span className="w-11 h-11 rounded-2xl bg-brand-blush text-brand-primary inline-flex items-center justify-center shrink-0">
@@ -98,16 +98,16 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Fechar janela modal"
-            className="touch-target rounded-xl text-brand-muted hover:text-brand-plum hover:bg-brand-soft inline-flex items-center justify-center shrink-0"
+            className="touch-target rounded-xl text-brand-muted hover:text-brand-plum hover:bg-brand-surface/80 inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {children && <div className="text-sm text-text-primary">{children}</div>}
+        {children && <div className="px-5 sm:px-6 py-4 text-sm text-text-primary">{children}</div>}
 
         {footer && (
-          <div className="pt-3 border-t border-brand-border flex flex-wrap items-center justify-end gap-2.5">
+          <div className="px-5 sm:px-6 py-3.5 border-t border-brand-border flex flex-wrap items-center justify-end gap-2.5">
             {footer}
           </div>
         )}

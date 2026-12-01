@@ -103,7 +103,10 @@ describe("Task #115 — Biblioteca de Componentes Base Reutilizáveis e Acessív
 
     expect(screen.getByText("Conjunto Renda Floral Rubi")).toBeDefined();
     expect(screen.getByText(/119,90/)).toBeDefined();
-    expect(screen.getByText("Tam: P, M, G")).toBeDefined();
+    expect(screen.getByLabelText("Tamanhos disponíveis")).toBeDefined();
+    expect(screen.getByText("P")).toBeDefined();
+    expect(screen.getByText("M")).toBeDefined();
+    expect(screen.getByText("G")).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: "Comprar Agora" }));
     expect(onAction).toHaveBeenCalledWith("prod-1");
