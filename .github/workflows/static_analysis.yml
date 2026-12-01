@@ -22,7 +22,10 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          npm install --workspaces=false --no-package-lock
+          npm --prefix backend install
+          npm --prefix frontend install
 
       - name: Run Linter (Oxlint)
         run: npm run lint
