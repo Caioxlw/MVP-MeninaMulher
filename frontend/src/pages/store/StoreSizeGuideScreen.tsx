@@ -43,8 +43,8 @@ export function StoreSizeGuideScreen({ descriptor }: { descriptor: RouteDescript
 
   return (
     <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-8">
-      <section className="bg-brand-surface border border-brand-border rounded-2xl p-6 sm:p-8 shadow-xs space-y-4">
-        <Badge variant="blush">CAIMENTO PERFEITO • RF10</Badge>
+      <section className="bg-gradient-to-br from-brand-soft/60 via-brand-surface to-brand-blush/25 border border-brand-border rounded-2xl p-6 sm:p-8 shadow-xs space-y-4">
+        <Badge variant="blush">Caimento Perfeito</Badge>
         <h1 className="font-editorial text-2xl sm:text-3xl md:text-4xl font-bold text-brand-plum">
           {descriptor.title}
         </h1>
