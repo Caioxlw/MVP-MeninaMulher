@@ -101,7 +101,7 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-8">
       {/* Cabeçalho da Categoria / Catálogo */}
-      <section className="bg-brand-surface border border-brand-border rounded-2xl p-5 sm:p-8 shadow-xs space-y-5">
+      <section className="bg-gradient-to-br from-brand-soft/60 via-brand-surface to-brand-blush/25 border border-brand-border rounded-2xl p-5 sm:p-8 shadow-xs space-y-5">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-xs text-brand-muted mb-2">
@@ -157,7 +157,7 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
                     category: categoryName,
                   })
                 }
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                className={`min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                   isActive
                     ? "bg-brand-primary text-white shadow-xs"
                     : "bg-brand-soft text-text-primary hover:bg-brand-blush/50"
@@ -180,7 +180,7 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
                 key={color}
                 type="button"
                 onClick={() => setSelectedColor(color)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                className={`min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                   selectedColor === color
                     ? "bg-brand-primary text-white shadow-xs"
                     : "bg-brand-soft text-text-primary hover:bg-brand-blush/50"
@@ -200,7 +200,7 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
                 key={size}
                 type="button"
                 onClick={() => setSelectedSize(size)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                className={`min-h-[44px] min-w-[44px] px-4 py-2 rounded-full text-xs font-bold transition-colors cursor-pointer ${
                   selectedSize === size
                     ? "bg-brand-plum text-white shadow-xs"
                     : "bg-brand-soft text-text-primary hover:bg-brand-blush/50"

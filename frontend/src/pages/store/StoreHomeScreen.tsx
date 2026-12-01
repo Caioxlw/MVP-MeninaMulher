@@ -77,23 +77,23 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-8 md:space-y-12">
       {/* Hero Editorial Responsivo: 1 coluna no Mobile, 2 colunas (7 + 5) no Desktop */}
-      <section className="bg-brand-soft/70 border border-brand-border rounded-2xl p-5 sm:p-8 md:p-10 shadow-xs">
+      <section className="bg-gradient-to-br from-brand-soft via-brand-surface to-brand-blush/35 border border-brand-border rounded-2xl p-6 sm:p-8 md:p-10 shadow-xs">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 items-center">
           <div className="md:col-span-7 space-y-4">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="blush">NOVA COLEÇÃO • ALTA SENSUALIDADE</Badge>
+              <Badge variant="blush">Nova Coleção • Boutique Íntima</Badge>
             </div>
 
             <h1 className="font-editorial text-2xl sm:text-3xl md:text-4xl font-bold text-brand-plum leading-tight">
               {descriptor.title}
             </h1>
-            <p className="text-sm sm:text-base text-text-secondary max-w-2xl">
+            <p className="text-sm sm:text-base text-text-secondary max-w-2xl leading-relaxed">
               {descriptor.subtitle}
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Button variant="primary" onClick={() => navigate(ROUTES.store.catalog)}>
-                Ver Catálogo Completo
+                Explorar Coleção
               </Button>
               <Button variant="secondary" onClick={() => navigate(ROUTES.store.sizeGuide)}>
                 <Ruler className="w-4 h-4" />
@@ -154,6 +154,56 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
         </div>
       </section>
 
+      {/* Categorias em Destaque */}
+      <section aria-label="Categorias em destaque" className="space-y-4">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-wider text-brand-primary block">
+              Curadoria por Estilo
+            </span>
+            <h2 className="font-editorial text-xl sm:text-2xl font-bold text-brand-plum">
+              Categorias em Destaque
+            </h2>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+          {[
+            {
+              title: "Conjuntos",
+              subtitle: "Renda e microfibra",
+              path: "/categoria/conjuntos",
+            },
+            {
+              title: "Sutiãs",
+              subtitle: "Sustentação e conforto",
+              path: "/categoria/sutias",
+            },
+            {
+              title: "Calcinhas",
+              subtitle: "Toque macio diário",
+              path: "/categoria/calcinhas",
+            },
+            {
+              title: "Noite & Pijamas",
+              subtitle: "Cetim e baby dolls",
+              path: "/categoria/pijamas-baby-doll",
+            },
+          ].map((item) => (
+            <button
+              key={item.path}
+              type="button"
+              onClick={() => navigate(item.path)}
+              className="group text-left bg-brand-surface hover:bg-brand-soft/80 border border-brand-border rounded-2xl p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 shadow-xs cursor-pointer min-h-[44px]"
+            >
+              <p className="font-editorial text-base sm:text-lg font-bold text-brand-plum group-hover:text-brand-primary transition-colors">
+                {item.title}
+              </p>
+              <p className="text-xs text-brand-muted mt-0.5">{item.subtitle}</p>
+            </button>
+          ))}
+        </div>
+      </section>
+
       {/* Grade Responsiva do Catálogo */}
       <section aria-label="Prévia da grade responsiva da loja" className="space-y-5">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -174,7 +224,7 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                     selectedCategory === cat
                       ? "bg-brand-primary text-white shadow-xs"
                       : "text-brand-muted hover:text-brand-plum"
