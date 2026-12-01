@@ -95,9 +95,13 @@ describe("Task #114 — Layouts Responsivos da Loja e do Painel Administrativo",
     const openMenuButton = screen.getByLabelText("Abrir menu de navegação");
     fireEvent.click(openMenuButton);
 
-    expect(screen.getByRole("dialog", { name: "Menu de navegação da loja" })).toBeDefined();
+    const drawer = screen.getByRole("dialog", { name: "Menu de navegação da loja" });
+    expect(drawer).toBeDefined();
     expect(screen.getByText("Bem-vinda à Menina Mulher")).toBeDefined();
-    expect(screen.getByText("42 peças")).toBeDefined();
+    expect(screen.getByText("Partes de Cima")).toBeDefined();
+    expect(screen.getByText("Partes de Baixo")).toBeDefined();
+    expect(screen.getAllByText("Conjuntos").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("42 peças")).toBeNull();
     expect(screen.getByText("Fale com a dona da loja")).toBeDefined();
 
     const closeMenuButton = screen.getByLabelText("Fechar menu de navegação");

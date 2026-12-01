@@ -535,40 +535,36 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
         </Alert>
       )}
 
-      <section className="bg-brand-surface border border-brand-border rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-brand-primary block">
-            LOGÍSTICA & DISPONIBILIDADE • {location.pathname}
-          </span>
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-brand-border">
+        <div className="space-y-1">
           <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-brand-plum">
             {descriptor.title}
           </h1>
-          <p className="text-sm text-text-secondary">{descriptor.subtitle}</p>
+          <p className="text-sm text-text-secondary max-w-2xl">{descriptor.subtitle}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <span className="text-xs sm:text-sm font-medium text-text-secondary tabular-nums">
+            {metrics.totalUnits} peças em estoque
+          </span>
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
             onClick={() => void loadStockData()}
             disabled={isLoading}
             aria-label="Atualizar estoque"
+            leftIcon={
+              isLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <RefreshCw className="w-4 h-4" />
+              )
+            }
           >
-            {isLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="w-3.5 h-3.5" />
-            )}
             Atualizar
           </Button>
-          <Badge variant="available" dot>
-            Sincronização Ativa
-          </Badge>
-          <span className="text-xs text-brand-muted">
-            {metrics.totalUnits} peças totais auditadas
-          </span>
         </div>
-      </section>
+      </header>
 
       <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-brand-surface border border-brand-border rounded-2xl p-4 shadow-xs">

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "../routes/AppRoutes";
 import {
   getProductColorsAvailability,
@@ -9,6 +9,21 @@ import {
   resolveVariationAvailability,
   STORE_PRODUCT_VARIANTS_MAP,
 } from "../services/availability";
+
+function mockProductFetch(productId: string) {
+  const variants = STORE_PRODUCT_VARIANTS_MAP[productId] ?? [];
+  return {
+    id: productId,
+    name: productId === "body-renda-floral" ? "Body Renda Manga Longa" : "Sutiã Renda Noir",
+    description: "Peça em renda delicada",
+    price: productId === "body-renda-floral" ? "99.90" : "119.90",
+    active: true,
+    featured: false,
+    category: { id: "cat-top", name: "Partes de Cima", slug: "partes-de-cima" },
+    images: [],
+    variants: variants.map((v) => ({ id: v.id, size: v.size, color: v.color, stock: v.stock })),
+  };
+}
 
 function renderProductDetail(productId = "sutia-renda-noir") {
   return render(
@@ -19,8 +34,33 @@ function renderProductDetail(productId = "sutia-renda-noir") {
 }
 
 describe("Etiquetas de Disponibilidade e Bloqueio de Variações Esgotadas (PBI #97)", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        const productId = url.includes("body-renda-floral")
+          ? "body-renda-floral"
+          : "sutia-renda-noir";
+        if (url.endsWith("/variants")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => STORE_PRODUCT_VARIANTS_MAP[productId] ?? [],
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => mockProductFetch(productId),
+        };
+      })
+    );
+  });
+
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it("calcula corretamente o status e as etiquetas textuais ('Disponível', 'Últimas unidades', 'Esgotado') (RF05, RNF07)", () => {
@@ -73,10 +113,10 @@ describe("Etiquetas de Disponibilidade e Bloqueio de Variações Esgotadas (PBI 
     expect(bodyOverall.available).toBe(false);
   });
 
-  it("exibe etiquetas textuais de disponibilidade em cada cor e tamanho e bloqueia opções esgotadas (RF04, RF05, RNF07)", () => {
+  it("exibe etiquetas textuais de disponibilidade em cada cor e tamanho e bloqueia opções esgotadas (RF04, RF05, RNF07)", async () => {
     renderProductDetail("sutia-renda-noir");
 
-    const sizeP = screen.getByTestId("size-option-P");
+    const sizeP = await screen.findByTestId("size-option-P");
     const sizeM = screen.getByTestId("size-option-M");
     const sizeG = screen.getByTestId("size-option-G");
 
@@ -96,11 +136,11 @@ describe("Etiquetas de Disponibilidade e Bloqueio de Variações Esgotadas (PBI 
     expect(roseColorBtn.getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("atualiza os tamanhos disponíveis ao trocar de cor e limita a quantidade selecionável ao estoque da variação", () => {
+  it("atualiza os tamanhos disponíveis ao trocar de cor e limita a quantidade selecionável ao estoque da variação", async () => {
     renderProductDetail("sutia-renda-noir");
 
     // Seleciona tamanho M na cor Preto (estoque = 2 unidades -> Últimas unidades)
-    const sizeM = screen.getByTestId("size-option-M");
+    const sizeM = await screen.findByTestId("size-option-M");
     fireEvent.click(sizeM);
 
     const statusBanner = screen.getByTestId("selected-variation-status");
@@ -126,10 +166,10 @@ describe("Etiquetas de Disponibilidade e Bloqueio de Variações Esgotadas (PBI 
     expect(within(sizeGGrafite).getByText("Últimas unidades")).toBeDefined();
   });
 
-  it("bloqueia o botão 'Adicionar à sacola' quando todas as variações da peça estão esgotadas (RF05)", () => {
+  it("bloqueia o botão 'Adicionar à sacola' quando todas as variações da peça estão esgotadas (RF05)", async () => {
     renderProductDetail("body-renda-floral");
 
-    const addBtn = screen.getByRole("button", {
+    const addBtn = await screen.findByRole("button", {
       name: /Variação Esgotada — Indisponível/i,
     });
     expect(addBtn.hasAttribute("disabled")).toBe(true);

@@ -9,7 +9,6 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
-  User,
   X,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -32,10 +31,11 @@ const DESKTOP_CATEGORIES = [
 ];
 
 const DRAWER_CATEGORIES = [
-  { label: "Início", path: ROUTES.store.home, badge: null },
-  { label: "Partes de Cima", path: "/categoria/partes-de-cima", badge: "42 peças" },
-  { label: "Partes de Baixo", path: "/categoria/partes-de-baixo", badge: "36 peças" },
-  { label: "Conjuntos", path: "/categoria/conjuntos", badge: "Novos" },
+  { label: "Início", path: ROUTES.store.home },
+  { label: "Partes de Cima", path: "/categoria/partes-de-cima" },
+  { label: "Partes de Baixo", path: "/categoria/partes-de-baixo" },
+  { label: "Conjuntos", path: "/categoria/conjuntos" },
+  { label: "Lançamentos", path: ROUTES.store.catalog },
 ];
 
 export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutProps) {
@@ -58,11 +58,22 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-brand-bg text-text-primary flex flex-col">
+      {/* Barra Superior de Anúncio (Topbar) */}
+      <div className="bg-brand-blush/45 text-brand-plum border-b border-brand-border text-[11px] sm:text-xs font-medium py-1.5 px-3 text-center">
+        <span className="inline-flex items-center justify-center gap-1.5 flex-wrap">
+          <span>Atendimento personalizado via WhatsApp</span>
+          <span aria-hidden="true" className="text-brand-primary">
+            •
+          </span>
+          <span>Envio rápido e discreto para todo o Brasil</span>
+        </span>
+      </div>
+
       {/* Cabeçalho da Loja (Mobile-First + Desktop >= 768px/1024px) */}
-      <header className="sticky top-0 z-30 bg-brand-surface border-b border-brand-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 lg:h-20 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 bg-brand-surface/95 backdrop-blur-md border-b border-brand-border">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 lg:h-20 flex items-center justify-between gap-2 sm:gap-3">
           {/* Botão Menu Gaveta (Mobile < 768px) */}
-          <div className="flex items-center gap-2 md:hidden">
+          <div className="flex items-center md:hidden shrink-0">
             <button
               type="button"
               onClick={() => setIsDrawerOpen(true)}
@@ -77,13 +88,13 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           {/* Logo Menina Mulher */}
           <Link
             to={ROUTES.store.home}
-            className="touch-target inline-flex flex-col items-center md:items-start justify-center no-underline shrink-0"
+            className="touch-target inline-flex flex-col items-center md:items-start justify-center no-underline min-w-0 shrink"
           >
-            <span className="font-editorial text-xl lg:text-2xl font-bold tracking-tight text-brand-plum leading-none">
+            <span className="font-editorial text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-brand-plum leading-none truncate">
               MM <span className="text-brand-primary">Menina Mulher</span>
             </span>
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-muted mt-0.5">
-              MVP Menina Mulher
+            <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-muted mt-0.5">
+              Boutique Lingerie
             </span>
           </Link>
 
@@ -99,10 +110,10 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                   key={item.path}
                   to={item.path}
                   aria-current={active ? "page" : undefined}
-                  className={`touch-target inline-flex items-center px-3 lg:px-3.5 py-2 rounded-xl text-sm font-medium no-underline transition-colors ${
+                  className={`touch-target relative inline-flex items-center px-3 lg:px-3.5 py-2 rounded-xl text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-3 after:right-3 after:bottom-1 after:h-0.5 after:bg-[#D1025A] after:transition-transform after:duration-200 after:origin-left ${
                     active
-                      ? "text-brand-primary font-semibold border-b-2 border-brand-primary rounded-b-none"
-                      : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft"
+                      ? "text-brand-primary font-semibold after:scale-x-100"
+                      : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60 after:scale-x-0 hover:after:scale-x-100"
                   }`}
                 >
                   {item.label}
@@ -112,7 +123,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           </nav>
 
           {/* Ações à Direita: Busca, Favoritos e Sacola com Contador */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
             {/* Barra de Busca Desktop */}
             <form
               role="search"
@@ -257,11 +268,6 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                     className="touch-target flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-text-primary hover:bg-brand-soft no-underline border-b border-brand-border/60 last:border-b-0"
                   >
                     <span>{item.label}</span>
-                    {item.badge && (
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-brand-blush text-brand-primary">
-                        {item.badge}
-                      </span>
-                    )}
                   </Link>
                 ))}
 
@@ -433,10 +439,10 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           </div>
         </div>
 
-        <div className="border-t border-brand-border py-4 px-4 sm:px-6 lg:px-8">
+        <div className="border-t border-[#F5CCD0] py-4 px-4 sm:px-6 lg:px-8">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-brand-muted">
             <p>© 2026 Menina Mulher Lingerie. Feito com delicadeza e amor próprio.</p>
-            <span className="inline-flex items-center gap-1.5 font-medium text-brand-plum">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#520139]">
               <ShieldCheck className="w-4 h-4 text-brand-primary" />
               Compra 100% Protegida via WhatsApp
             </span>
@@ -476,16 +482,6 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
         >
           <Grid className="w-5 h-5" />
           <span>Coleções</span>
-        </Link>
-        <Link
-          to={ROUTES.store.profile}
-          aria-current={location.pathname === ROUTES.store.profile ? "page" : undefined}
-          className={`touch-target flex flex-col items-center justify-center px-3 py-1 text-xs font-semibold no-underline ${
-            location.pathname === ROUTES.store.profile ? "text-brand-primary" : "text-brand-muted"
-          }`}
-        >
-          <User className="w-5 h-5" />
-          <span>Perfil</span>
         </Link>
       </nav>
     </div>

@@ -108,27 +108,34 @@
     font-weight: 600;
     font-size: 0.9375rem;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     text-decoration: none;
     border: 1px solid transparent;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: scale(0.99);
   }
 
   .btn-primary {
     background-color: var(--brand-primary);
     color: #ffffff;
+    box-shadow: 0 2px 8px rgba(209, 2, 90, 0.16);
   }
 
   .btn-primary:hover {
     background-color: var(--brand-primary-hover);
+    box-shadow: 0 4px 12px rgba(209, 2, 90, 0.22);
   }
 
   .btn-secondary {
-    background-color: var(--brand-surface);
+    background-color: var(--bg-primary);
     color: var(--brand-plum);
-    border-color: var(--border-subtle);
+    border-color: var(--brand-blush);
   }
 
   .btn-secondary:hover {
     background-color: var(--bg-surface-soft);
+    border-color: var(--border-subtle);
   }
 }

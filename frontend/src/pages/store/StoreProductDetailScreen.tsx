@@ -53,13 +53,7 @@ function formatBRL(value: number): string {
   });
 }
 
-export function StoreProductDetailScreen({
-  descriptor,
-  products,
-}: {
-  descriptor: RouteDescriptor;
-  products: StoreCatalogPreviewItem[];
-}) {
+export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const params = useParams();
   const navigate = useNavigate();
   const { addToCart } = useCart();
@@ -70,11 +64,7 @@ export function StoreProductDetailScreen({
     index: 0,
   });
 
-  const targetId = params.id ?? products[0]?.id ?? "";
-  const previewMatch = useMemo(
-    () => products.find((p) => p.id === targetId) ?? null,
-    [products, targetId]
-  );
+  const targetId = params.id ?? "";
 
   useEffect(() => {
     let active = true;
@@ -111,7 +101,7 @@ export function StoreProductDetailScreen({
   }, [targetId]);
 
   const detailResult = apiDetailMap[targetId];
-  const product: StoreCatalogPreviewItem | null = detailResult?.product ?? previewMatch;
+  const product: StoreCatalogPreviewItem | null = detailResult?.product ?? null;
   const fallbackProductId = product?.id ?? targetId;
 
   const variants = useMemo(() => {
@@ -332,16 +322,16 @@ export function StoreProductDetailScreen({
       )}
 
       {/* Grid Principal do Produto: Galeria à Esquerda + Seleção à Direita */}
-      <section className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10 items-start">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         {/* Galeria Interativa de Fotos (RF04, RNF01, RNF07 — PBI #22) */}
-        <div data-testid="product-detail-gallery" className="md:col-span-6 space-y-3">
-          <div className="aspect-3/4 rounded-2xl bg-brand-soft border border-brand-border p-4 sm:p-6 flex flex-col justify-between relative shadow-xs overflow-hidden">
+        <div data-testid="product-detail-gallery" className="lg:col-span-7 space-y-3.5">
+          <div className="aspect-3/4 rounded-2xl bg-brand-soft border border-brand-border p-4 sm:p-6 flex flex-col justify-between relative shadow-xs overflow-hidden group">
             {activeImage && (
               <img
                 data-testid="gallery-main-image"
                 src={activeImage.url}
                 alt={activeImage.altText}
-                className="absolute inset-0 w-full h-full object-cover"
+                className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
               />
             )}
 
@@ -445,7 +435,7 @@ export function StoreProductDetailScreen({
         </div>
 
         {/* Coluna Direita: Preço, Cores, Tamanhos, Disponibilidade e Ações */}
-        <div className="md:col-span-6 bg-brand-surface border border-brand-border rounded-2xl p-5 sm:p-7 shadow-xs space-y-5">
+        <div className="lg:col-span-5 lg:sticky lg:top-6 bg-brand-surface border border-brand-border rounded-2xl p-5 sm:p-7 shadow-xs space-y-5">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-brand-muted">
