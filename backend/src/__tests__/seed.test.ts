@@ -24,7 +24,7 @@ describe("Script de Seed do Banco de Dados (Task #71)", () => {
     expect(users[0].role).toBe("ADMIN");
 
     const categories = await prisma.category.findMany();
-    expect(categories).toHaveLength(4);
+    expect(categories).toHaveLength(9);
 
     const products = await prisma.product.findMany({
       include: { images: true, variants: true },

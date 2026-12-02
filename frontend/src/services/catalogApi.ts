@@ -1,4 +1,5 @@
 import type { ProductStockStatus } from "../components/ui/ProductCard";
+import { OFFICIAL_STORE_CATEGORIES } from "../config/storeConfig";
 import type { FavoriteItem } from "../types/cart";
 import { resolveProductOverallAvailability, type StoreProductVariant } from "./availability";
 import { resolveColorHex } from "./stockApi";
@@ -75,12 +76,9 @@ export interface PublicProductDetailResult {
   errorMessage?: string;
 }
 
-export const DEFAULT_CATALOG_CATEGORY_NAMES: readonly string[] = [
-  "Conjuntos",
-  "Sutiãs",
-  "Calcinhas",
-  "Pijamas & Baby Doll",
-];
+export const DEFAULT_CATALOG_CATEGORY_NAMES: readonly string[] = OFFICIAL_STORE_CATEGORIES.map(
+  (category) => category.name
+);
 
 /**
  * Mapeamento canônico de slugs de rota (`/categoria/:slug`) para rótulos amigáveis exibidos
