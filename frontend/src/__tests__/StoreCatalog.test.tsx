@@ -348,7 +348,9 @@ describe("Filtragem de Produtos por Categoria no Catálogo e Rotas /categoria/:s
     const pillTodas = within(pillsContainer).getByRole("button", { name: "Todas" });
     const pillSutias = within(pillsContainer).getByRole("button", { name: "Sutiãs" });
     const pillConjuntos = within(pillsContainer).getByRole("button", { name: "Conjuntos" });
-    const pillCalcinhas = within(pillsContainer).getByRole("button", { name: "Calcinhas" });
+    const pillCalcinhas = within(pillsContainer).getByRole("button", {
+      name: "Calcinhas tradicionais, semi, fio duplo",
+    });
 
     expect(pillTodas.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("3 peças")).toBeDefined();

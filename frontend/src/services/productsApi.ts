@@ -1,3 +1,4 @@
+import { OFFICIAL_STORE_CATEGORIES } from "../config/storeConfig";
 import { clearAdminSession, getAdminSession } from "./authApi";
 
 /**
@@ -114,12 +115,11 @@ const DEMO_READ_ONLY_MESSAGE =
 const DEMO_CONFLICT_MESSAGE =
   "Não é possível excluir fisicamente um produto que já possui pedidos vinculados. Utilize a desativação (active = false) para ocultá-lo do catálogo.";
 
-export const DEMO_CATEGORIES: Category[] = [
-  { id: "demo-cat-conjuntos", name: "Conjuntos", slug: "conjuntos" },
-  { id: "demo-cat-sutias", name: "Sutiãs", slug: "sutias" },
-  { id: "demo-cat-calcinhas", name: "Calcinhas", slug: "calcinhas" },
-  { id: "demo-cat-pijamas", name: "Pijamas & Baby Doll", slug: "pijamas-baby-doll" },
-];
+export const DEMO_CATEGORIES: Category[] = OFFICIAL_STORE_CATEGORIES.map((category) => ({
+  id: `demo-cat-${category.slug}`,
+  name: category.name,
+  slug: category.slug,
+}));
 
 function demoProduct(
   id: string,
@@ -153,13 +153,13 @@ export const DEMO_PRODUCTS: Product[] = [
     featured: true,
     stock: [3, 2, 0],
   }),
-  demoProduct("demo-calcinha-algodao", "Calcinha Algodão Doce", 39.9, DEMO_CATEGORIES[2], {
+  demoProduct("demo-calcinha-algodao", "Calcinha Algodão Doce", 39.9, DEMO_CATEGORIES[4], {
     stock: [6, 7],
   }),
   demoProduct("demo-conjunto-microfibra", "Conjunto Microfibra Nude", 149.9, DEMO_CATEGORIES[0], {
     stock: [1, 1],
   }),
-  demoProduct("demo-baby-doll-cetim", "Baby Doll Cetim Vinho", 129.9, DEMO_CATEGORIES[3], {
+  demoProduct("demo-baby-doll-cetim", "Baby Doll Cetim Vinho", 129.9, DEMO_CATEGORIES[2], {
     active: false,
     featured: true,
     stock: [4],
