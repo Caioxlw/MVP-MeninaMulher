@@ -56,7 +56,7 @@ describe("Integração HTTP — Gerenciamento de Produtos e Categorias (PBI #16 
       expect(featuredRes.body).toHaveLength(2);
       expect(featuredRes.body.every((p: { featured: boolean }) => p.featured === true)).toBe(true);
 
-      const bySlugRes = await request(app).get("/api/products?category=conjuntos");
+      const bySlugRes = await request(app).get("/api/products?category=conjunto-lingerie-com-bojo");
       expect(bySlugRes.status).toBe(200);
       expect(bySlugRes.body).toHaveLength(1);
       expect(bySlugRes.body[0].name).toBe("Conjunto Renda Aurora");
@@ -111,7 +111,9 @@ describe("Integração HTTP — Gerenciamento de Produtos e Categorias (PBI #16 
       expect(unauthRes.status).toBe(401);
 
       const token = await loginAsAdmin();
-      const category = await prisma.category.findUniqueOrThrow({ where: { slug: "conjuntos" } });
+      const category = await prisma.category.findUniqueOrThrow({
+        where: { slug: "conjunto-lingerie-com-bojo" },
+      });
 
       const createRes = await request(app)
         .post("/api/products")

@@ -306,8 +306,8 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
               Feito com carinho para celebrar a mulher em todas as suas fases
             </h2>
             <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
-              A <strong>{STORE_INFO.name}</strong> nasceu do desejo de transformar o vestir íntimo em
-              um ritual de autoestima, afeto e liberdade. Acreditamos que a lingerie certa não
+              A <strong>{STORE_INFO.name}</strong> nasceu do desejo de transformar o vestir íntimo
+              em um ritual de autoestima, afeto e liberdade. Acreditamos que a lingerie certa não
               aperta, não incomoda: ela abraça suas curvas com a sutileza da renda e a suavidade da
               microfibra premium.
             </p>
@@ -416,10 +416,7 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
               Atendimento consultivo pelo WhatsApp para ajudar você a escolher o caimento ideal em
               cada modelagem de renda, microfibra e algodão.
             </p>
-            <Button
-              variant="primary"
-              onClick={() => window.open(STORE_INFO.whatsappUrl, "_blank")}
-            >
+            <Button variant="primary" onClick={() => window.open(STORE_INFO.whatsappUrl, "_blank")}>
               <MessageCircle className="w-4 h-4" />
               Falar com a Dona da Loja
             </Button>

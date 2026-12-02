@@ -48,10 +48,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
     if (!isCategoriesOpen) return;
 
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        categoriesMenuRef.current &&
-        !categoriesMenuRef.current.contains(event.target as Node)
-      ) {
+      if (categoriesMenuRef.current && !categoriesMenuRef.current.contains(event.target as Node)) {
         setOpenCategoriesPath(null);
       }
     };

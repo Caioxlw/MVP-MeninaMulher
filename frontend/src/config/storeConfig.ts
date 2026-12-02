@@ -20,7 +20,10 @@ export const OFFICIAL_STORE_CATEGORIES: readonly StoreCategoryConfig[] = [
   { name: "Conjunto lingerie sem bojo", slug: "conjunto-lingerie-sem-bojo" },
   { name: "Baby Doll", slug: "baby-doll" },
   { name: "Conjuntos ousados", slug: "conjuntos-ousados" },
-  { name: "Calcinhas tradicionais, semi, fio duplo", slug: "calcinhas-tradicionais-semi-fio-duplo" },
+  {
+    name: "Calcinhas tradicionais, semi, fio duplo",
+    slug: "calcinhas-tradicionais-semi-fio-duplo",
+  },
   { name: "Conjunto plus (46,48,50 e 52)", slug: "conjunto-plus-46-48-50-e-52" },
   { name: "Baby Doll Plus", slug: "baby-doll-plus" },
   { name: "Conjuntos ousados plus", slug: "conjuntos-ousados-plus" },

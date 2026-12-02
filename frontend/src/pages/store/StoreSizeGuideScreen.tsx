@@ -103,8 +103,8 @@ export function StoreSizeGuideScreen({ descriptor }: { descriptor: RouteDescript
             {descriptor.title}
           </h1>
           <p className="text-sm sm:text-base text-text-secondary max-w-2xl">
-            {descriptor.subtitle} Compare suas medidas em centímetros para escolher seu sutiã,
-            top, calcinha ou conjunto com total segurança.
+            {descriptor.subtitle} Compare suas medidas em centímetros para escolher seu sutiã, top,
+            calcinha ou conjunto com total segurança.
           </p>
         </div>
 
