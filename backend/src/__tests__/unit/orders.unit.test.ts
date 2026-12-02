@@ -535,4 +535,156 @@ describe("Unidade — Camadas de Pedidos Administrativos (PBI #31 / Task #198 [r
       expect(cancel400Res.status).toHaveBeenCalledWith(400);
     });
   });
+
+  describe("Baixa automática de estoque na confirmação (PBI #33 / Task #296 [red])", () => {
+    it("OrderRepository.confirmWithStockDebit deve executar em $transaction, validar status PENDING e debitar estoque condicional de cada item", async () => {
+      const { OrderRepository } = await loadModule<
+        OrderRepositoryModule & {
+          OrderRepository: new (dbClient?: unknown) => {
+            confirmWithStockDebit: (id: string) => Promise<RawOrderRecord>;
+          };
+        }
+      >("../../repositories/order.repository");
+
+      const pendingOrder = createSampleRawOrder({ id: "ord-tx", status: "PENDING" });
+      const confirmedOrder = createSampleRawOrder({ id: "ord-tx", status: "CONFIRMED" });
+
+      const txOrderUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+      const txOrderFindUnique = vi
+        .fn()
+        .mockResolvedValueOnce(pendingOrder)
+        .mockResolvedValueOnce(confirmedOrder);
+      const txVariantUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+
+      const mockTransaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          order: {
+            findUnique: txOrderFindUnique,
+            updateMany: txOrderUpdateMany,
+          },
+          productVariant: {
+            updateMany: txVariantUpdateMany,
+          },
+        })
+      );
+
+      const repo = new OrderRepository({
+        order: {
+          findMany: vi.fn(),
+          count: vi.fn(),
+          findUnique: vi.fn(),
+          update: vi.fn(),
+        },
+        $transaction: mockTransaction,
+      });
+
+      const result = await repo.confirmWithStockDebit("ord-tx");
+
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
+      expect(txOrderUpdateMany).toHaveBeenCalledWith({
+        where: { id: "ord-tx", status: "PENDING" },
+        data: { status: "CONFIRMED" },
+      });
+      expect(txVariantUpdateMany).toHaveBeenNthCalledWith(1, {
+        where: { id: "var-aurora-p", stock: { gte: 1 } },
+        data: { stock: { decrement: 1 } },
+      });
+      expect(txVariantUpdateMany).toHaveBeenNthCalledWith(2, {
+        where: { id: "var-perola-m", stock: { gte: 1 } },
+        data: { stock: { decrement: 1 } },
+      });
+      expect(result.status).toBe("CONFIRMED");
+    });
+
+    it("OrderRepository.confirmWithStockDebit deve lançar erro de conflito (409) quando algum item não tiver estoque suficiente ou o pedido já tiver sido confirmado", async () => {
+      const { OrderRepository } = await loadModule<
+        OrderRepositoryModule & {
+          OrderRepository: new (dbClient?: unknown) => {
+            confirmWithStockDebit: (id: string) => Promise<RawOrderRecord>;
+          };
+        }
+      >("../../repositories/order.repository");
+
+      const pendingOrder = createSampleRawOrder({ id: "ord-tx", status: "PENDING" });
+
+      // Caso 1: estoque insuficiente em um item -> updateMany de productVariant retorna count: 0
+      const repoInsufficient = new OrderRepository({
+        order: { findMany: vi.fn(), count: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+        $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+          fn({
+            order: {
+              findUnique: vi.fn().mockResolvedValue(pendingOrder),
+              updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+            },
+            productVariant: {
+              updateMany: vi
+                .fn()
+                .mockResolvedValueOnce({ count: 1 })
+                .mockResolvedValueOnce({ count: 0 }),
+            },
+          }),
+      });
+
+      await expect(repoInsufficient.confirmWithStockDebit("ord-tx")).rejects.toMatchObject({
+        statusCode: 409,
+      });
+
+      // Caso 2: pedido já alterado por requisição concorrente -> order.updateMany retorna count: 0
+      const repoConcurrent = new OrderRepository({
+        order: { findMany: vi.fn(), count: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+        $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+          fn({
+            order: {
+              findUnique: vi.fn().mockResolvedValue(pendingOrder),
+              updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+            },
+            productVariant: {
+              updateMany: vi.fn(),
+            },
+          }),
+      });
+
+      await expect(repoConcurrent.confirmWithStockDebit("ord-tx")).rejects.toMatchObject({
+        statusCode: 409,
+      });
+    });
+
+    it("OrderService.confirmOrder deve delegar para confirmWithStockDebit e não emitir log quando houver erro 409 de estoque/concorrência", async () => {
+      const { OrderError, OrderService } = await loadModule<OrderServiceModule>(
+        "../../services/order.service"
+      );
+
+      const pendingOrder = createSampleRawOrder({ id: "ord-1", status: "PENDING" });
+      const confirmedOrder = createSampleRawOrder({ id: "ord-1", status: "CONFIRMED" });
+
+      const mockConfirmWithStockDebit = vi
+        .fn()
+        .mockResolvedValueOnce(confirmedOrder)
+        .mockRejectedValueOnce(
+          new OrderError("Estoque insuficiente para Sutiã Renda Pérola.", 409)
+        );
+      const mockLogger = vi.fn();
+
+      const service = new OrderService(
+        {
+          findAll: vi.fn(),
+          findById: vi.fn().mockResolvedValue(pendingOrder),
+          updateStatus: vi.fn(),
+          confirmWithStockDebit: mockConfirmWithStockDebit,
+        },
+        mockLogger
+      );
+
+      const okResult = await service.confirmOrder("ord-1", "admin-1");
+      expect(okResult.status).toBe("CONFIRMED");
+      expect(mockConfirmWithStockDebit).toHaveBeenCalledWith("ord-1");
+      expect(mockLogger).toHaveBeenCalledTimes(1);
+
+      await expect(service.confirmOrder("ord-1", "admin-1")).rejects.toMatchObject({
+        statusCode: 409,
+      });
+      // Não deve emitir log extra quando a transação falha
+      expect(mockLogger).toHaveBeenCalledTimes(1);
+    });
+  });
 });
