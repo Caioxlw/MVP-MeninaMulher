@@ -52,7 +52,10 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
-        run: npm run install:all
+        run: |
+          npm install --workspaces=false --no-package-lock
+          npm --prefix backend install
+          npm --prefix frontend install
 
       - name: Run Linter & Format Check
         run: |
