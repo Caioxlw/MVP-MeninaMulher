@@ -1,4 +1,5 @@
 import {
+  ChevronDown,
   Grid,
   Heart,
   Home,
@@ -11,8 +12,9 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
+import { OFFICIAL_STORE_CATEGORIES, STORE_INFO } from "../../config/storeConfig";
 import { useOptionalCart, useOptionalFavorites } from "../../contexts/StoreContext";
 import { ROUTES } from "../../routes/routes.config";
 
@@ -22,32 +24,38 @@ export interface StoreLayoutProps {
   favoritesCount?: number;
 }
 
-const DESKTOP_CATEGORIES = [
-  { label: "Home", path: ROUTES.store.home },
-  { label: "Partes de cima", path: "/categoria/partes-de-cima" },
-  { label: "Partes de baixo", path: "/categoria/partes-de-baixo" },
-  { label: "Conjuntos", path: "/categoria/conjuntos" },
-  { label: "Lançamentos", path: ROUTES.store.catalog },
-];
-
-const DRAWER_CATEGORIES = [
+const DESKTOP_NAV_LINKS = [
   { label: "Início", path: ROUTES.store.home },
-  { label: "Partes de Cima", path: "/categoria/partes-de-cima" },
-  { label: "Partes de Baixo", path: "/categoria/partes-de-baixo" },
-  { label: "Conjuntos", path: "/categoria/conjuntos" },
-  { label: "Lançamentos", path: ROUTES.store.catalog },
+  { label: "Catálogo", path: ROUTES.store.catalog },
+  { label: "Guia de Medidas", path: ROUTES.store.sizeGuide },
 ];
 
 export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutProps) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [openCategoriesPath, setOpenCategoriesPath] = useState<string | null>(null);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const categoriesMenuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const cartContext = useOptionalCart();
   const favoritesContext = useOptionalFavorites();
 
   const resolvedBagCount = bagCount ?? cartContext?.totalCount ?? 0;
   const resolvedFavoritesCount = favoritesCount ?? favoritesContext?.favoritesCount ?? 0;
+  const isCategoriesOpen = openCategoriesPath === location.pathname;
+
+  useEffect(() => {
+    if (!isCategoriesOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (categoriesMenuRef.current && !categoriesMenuRef.current.contains(event.target as Node)) {
+        setOpenCategoriesPath(null);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isCategoriesOpen]);
 
   const isActivePath = (targetPath: string) => {
     if (targetPath === ROUTES.store.home) {
@@ -56,16 +64,18 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
     return location.pathname.startsWith(targetPath);
   };
 
+  const isCategoryRouteActive = location.pathname.startsWith("/categoria");
+
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-brand-bg text-text-primary flex flex-col">
       {/* Barra Superior de Anúncio (Topbar) */}
       <div className="bg-brand-blush/45 text-brand-plum border-b border-brand-border text-[11px] sm:text-xs font-medium py-1.5 px-3 text-center">
         <span className="inline-flex items-center justify-center gap-1.5 flex-wrap">
-          <span>Atendimento personalizado via WhatsApp</span>
+          <span>Atendimento via WhatsApp {STORE_INFO.whatsappDisplay}</span>
           <span aria-hidden="true" className="text-brand-primary">
             •
           </span>
-          <span>Envio rápido e discreto para todo o Brasil</span>
+          <span>{STORE_INFO.hours}</span>
         </span>
       </div>
 
@@ -88,12 +98,12 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           {/* Logo Menina Mulher */}
           <Link
             to={ROUTES.store.home}
-            className="touch-target inline-flex flex-col items-center md:items-start justify-center no-underline min-w-0 shrink"
+            className="touch-target inline-flex flex-col items-center md:items-start justify-center no-underline min-w-0 shrink-0"
           >
-            <span className="font-editorial text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-brand-plum leading-none truncate">
+            <span className="font-editorial text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-brand-plum leading-none whitespace-nowrap">
               MM <span className="text-brand-primary">Menina Mulher</span>
             </span>
-            <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-muted mt-0.5">
+            <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-muted mt-0.5 whitespace-nowrap">
               Boutique Lingerie
             </span>
           </Link>
@@ -101,16 +111,85 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           {/* Navegação Horizontal Desktop (>= 768px) */}
           <nav
             aria-label="Navegação principal da loja"
-            className="hidden md:flex items-center gap-1 lg:gap-2"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setOpenCategoriesPath(null);
+              }
+            }}
+            className="hidden md:flex items-center gap-0.5 lg:gap-2 min-w-0"
           >
-            {DESKTOP_CATEGORIES.map((item) => {
+            {DESKTOP_NAV_LINKS.slice(0, 1).map((item) => {
               const active = isActivePath(item.path);
               return (
                 <Link
                   key={item.path}
                   to={item.path}
                   aria-current={active ? "page" : undefined}
-                  className={`touch-target relative inline-flex items-center px-3 lg:px-3.5 py-2 rounded-xl text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-3 after:right-3 after:bottom-1 after:h-0.5 after:bg-[#D1025A] after:transition-transform after:duration-200 after:origin-left ${
+                  className={`touch-target relative inline-flex items-center whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] after:transition-transform after:duration-200 after:origin-left ${
+                    active
+                      ? "text-brand-primary font-semibold after:scale-x-100"
+                      : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60 after:scale-x-0 hover:after:scale-x-100"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+
+            {/* Dropdown Acessível de Categorias Oficiais */}
+            <div ref={categoriesMenuRef} className="relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={isCategoriesOpen}
+                onClick={() =>
+                  setOpenCategoriesPath((prev) =>
+                    prev === location.pathname ? null : location.pathname
+                  )
+                }
+                className={`touch-target relative inline-flex items-center gap-1 whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium transition-colors ${
+                  isCategoryRouteActive || isCategoriesOpen
+                    ? "text-brand-primary font-semibold bg-brand-soft/70"
+                    : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60"
+                }`}
+              >
+                <span>Categorias</span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-150 ${
+                    isCategoriesOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {isCategoriesOpen && (
+                <div
+                  role="menu"
+                  aria-label="Categorias oficiais"
+                  className="absolute left-0 top-full mt-2 w-72 bg-brand-surface border border-brand-border rounded-2xl shadow-lg py-2 z-40"
+                >
+                  {OFFICIAL_STORE_CATEGORIES.map((category) => (
+                    <Link
+                      key={category.slug}
+                      role="menuitem"
+                      to={`/categoria/${category.slug}`}
+                      onClick={() => setOpenCategoriesPath(null)}
+                      className="flex items-center justify-between px-4 py-2.5 text-sm font-medium text-text-primary hover:bg-brand-soft hover:text-brand-primary no-underline transition-colors"
+                    >
+                      <span>{category.name}</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {DESKTOP_NAV_LINKS.slice(1).map((item) => {
+              const active = isActivePath(item.path);
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  aria-current={active ? "page" : undefined}
+                  className={`touch-target relative inline-flex items-center whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] after:transition-transform after:duration-200 after:origin-left ${
                     active
                       ? "text-brand-primary font-semibold after:scale-x-100"
                       : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60 after:scale-x-0 hover:after:scale-x-100"
@@ -123,13 +202,13 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           </nav>
 
           {/* Ações à Direita: Busca, Favoritos e Sacola com Contador */}
-          <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-1.5 lg:gap-2 shrink-0">
             {/* Barra de Busca Desktop */}
             <form
               role="search"
               aria-label="Buscar produtos na loja"
               onSubmit={(e) => e.preventDefault()}
-              className="hidden md:flex items-center bg-brand-soft border border-brand-border rounded-full px-3.5 min-h-[44px] w-48 lg:w-64 focus-within:border-brand-primary"
+              className="hidden md:flex items-center bg-brand-soft border border-brand-border rounded-full px-3 min-h-[44px] w-32 lg:w-48 xl:w-64 focus-within:border-brand-primary"
             >
               <Search className="w-4 h-4 text-brand-muted shrink-0 mr-2" />
               <input
@@ -260,14 +339,32 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
 
               {/* Links de Categorias da Gaveta */}
               <nav aria-label="Links do menu gaveta" className="p-4 flex flex-col gap-1">
-                {DRAWER_CATEGORIES.map((item) => (
+                <Link
+                  to={ROUTES.store.home}
+                  onClick={() => setIsDrawerOpen(false)}
+                  className="touch-target flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-text-primary hover:bg-brand-soft no-underline border-b border-brand-border/60"
+                >
+                  <span>Início</span>
+                </Link>
+                <Link
+                  to={ROUTES.store.catalog}
+                  onClick={() => setIsDrawerOpen(false)}
+                  className="touch-target flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-text-primary hover:bg-brand-soft no-underline border-b border-brand-border/60"
+                >
+                  <span>Catálogo Completo</span>
+                </Link>
+
+                <p className="px-3 pt-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-brand-muted">
+                  Categorias
+                </p>
+                {OFFICIAL_STORE_CATEGORIES.map((category) => (
                   <Link
-                    key={item.path}
-                    to={item.path}
+                    key={category.slug}
+                    to={`/categoria/${category.slug}`}
                     onClick={() => setIsDrawerOpen(false)}
                     className="touch-target flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-text-primary hover:bg-brand-soft no-underline border-b border-brand-border/60 last:border-b-0"
                   >
-                    <span>{item.label}</span>
+                    <span>{category.name}</span>
                   </Link>
                 ))}
 
@@ -309,7 +406,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
             {/* Rodapé da Gaveta */}
             <div className="p-4 bg-brand-soft border-t border-brand-border flex flex-col gap-3">
               <a
-                href="https://wa.me/5511987654321"
+                href={STORE_INFO.whatsappUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="btn btn-primary w-full text-sm"
@@ -319,7 +416,8 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
               </a>
               <div className="bg-brand-surface rounded-xl p-3 border border-brand-border text-xs text-brand-muted">
                 <p className="font-bold text-text-primary mb-0.5">Atendimento Humanizado</p>
-                <p>Segunda a Sábado, das 09h às 19h</p>
+                <p>{STORE_INFO.hours}</p>
+                <p className="mt-1">{STORE_INFO.address}</p>
               </div>
             </div>
           </aside>
@@ -338,55 +436,30 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           {/* Coluna 1: Identidade */}
           <div>
             <p className="font-editorial text-xl font-bold text-brand-plum mb-2">
-              MM <span className="text-brand-primary">Menina Mulher</span>
+              MM <span className="text-brand-primary">{STORE_INFO.name}</span>
             </p>
-            <p className="text-xs leading-relaxed text-brand-muted mb-3">
-              Celebrando a sensualidade delicada e o empoderamento feminino com lingeries
-              confeccionadas em rendas finas, microfibra e algodão que abraçam todas as curvas.
-            </p>
+            <p className="text-xs leading-relaxed text-brand-muted mb-3">{STORE_INFO.slogan}</p>
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-primary">
               • Boutique Exclusiva
             </span>
           </div>
 
-          {/* Coluna 2: Coleções */}
+          {/* Coluna 2: Categorias Oficiais */}
           <div>
             <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
-              Coleções
+              Categorias
             </h2>
             <ul className="space-y-1 text-xs list-none p-0 m-0">
-              <li>
-                <Link
-                  to="/categoria/partes-de-cima"
-                  className="touch-target inline-flex items-center text-brand-muted hover:text-brand-primary no-underline"
-                >
-                  Sutiãs & Tops Estruturados
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/categoria/partes-de-baixo"
-                  className="touch-target inline-flex items-center text-brand-muted hover:text-brand-primary no-underline"
-                >
-                  Calcinhas em Renda & Algodão
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/categoria/conjuntos"
-                  className="touch-target inline-flex items-center text-brand-muted hover:text-brand-primary no-underline"
-                >
-                  Conjuntos Sensuais & Românticos
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to={ROUTES.store.catalog}
-                  className="touch-target inline-flex items-center text-brand-muted hover:text-brand-primary no-underline"
-                >
-                  Lançamentos da Estação
-                </Link>
-              </li>
+              {OFFICIAL_STORE_CATEGORIES.map((category) => (
+                <li key={category.slug}>
+                  <Link
+                    to={`/categoria/${category.slug}`}
+                    className="inline-flex items-center py-1 text-brand-muted hover:text-brand-primary no-underline"
+                  >
+                    {category.name}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 
@@ -397,18 +470,32 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
             </h2>
             <ul className="space-y-2 text-xs text-brand-muted list-none p-0 m-0">
               <li>
-                <strong className="text-text-primary">WhatsApp:</strong> (11) 98765-4321
+                <strong className="text-text-primary">WhatsApp:</strong>{" "}
+                <a
+                  href={STORE_INFO.whatsappUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-brand-primary font-semibold hover:underline"
+                >
+                  {STORE_INFO.whatsappDisplay}
+                </a>
               </li>
-              <li>contato@meninamulher.com.br</li>
-              <li>Seg a Sex: 09h às 19h | Sáb: 10h às 16h</li>
-              <li>Retiradas e atendimento com hora marcada</li>
+              <li>
+                <strong className="text-text-primary">Instagram:</strong> {STORE_INFO.instagram}
+              </li>
+              <li>
+                <strong className="text-text-primary">Endereço:</strong> {STORE_INFO.address}
+              </li>
+              <li>
+                <strong className="text-text-primary">Horário:</strong> {STORE_INFO.hours}
+              </li>
             </ul>
           </div>
 
-          {/* Coluna 4: Ajuda & Segurança */}
+          {/* Coluna 4: Ajuda & Pagamento */}
           <div>
             <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
-              Ajuda & Segurança
+              Ajuda & Pagamento
             </h2>
             <ul className="space-y-1 text-xs list-none p-0 m-0">
               <li>
@@ -436,12 +523,16 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                 </Link>
               </li>
             </ul>
+            <p className="mt-3 text-xs text-brand-muted leading-relaxed">
+              <strong className="text-text-primary">Formas de pagamento:</strong>{" "}
+              {STORE_INFO.paymentMethods}
+            </p>
           </div>
         </div>
 
         <div className="border-t border-[#F5CCD0] py-4 px-4 sm:px-6 lg:px-8">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-brand-muted">
-            <p>© 2026 Menina Mulher Lingerie. Feito com delicadeza e amor próprio.</p>
+            <p>© 2026 {STORE_INFO.name}. Feito com delicadeza e amor próprio.</p>
             <span className="inline-flex items-center gap-1.5 font-medium text-[#520139]">
               <ShieldCheck className="w-4 h-4 text-brand-primary" />
               Compra 100% Protegida via WhatsApp

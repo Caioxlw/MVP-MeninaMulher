@@ -1,4 +1,6 @@
 import {
+  Clock,
+  CreditCard,
   Heart,
   Lock,
   MapPin,
@@ -12,6 +14,7 @@ import {
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, Input, ProductCard } from "../../components/ui";
+import { OFFICIAL_STORE_CATEGORIES, STORE_INFO } from "../../config/storeConfig";
 import { useFavorites } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
@@ -63,7 +66,7 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
   const categoryTabs =
     catalogProducts.length > 0
       ? ["Todos", ...Array.from(new Set(catalogProducts.map((p) => p.category)))]
-      : ["Todos", "Conjuntos", "Sutiãs", "Calcinhas", "Pijamas & Baby Doll"];
+      : ["Todos"];
 
   const filteredProducts = catalogProducts.filter((p) => {
     const query = filterText.trim().toLowerCase();
@@ -87,6 +90,9 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
             <h1 className="font-editorial text-2xl sm:text-3xl md:text-4xl font-bold text-brand-plum leading-tight">
               {descriptor.title}
             </h1>
+            <p className="font-editorial text-base sm:text-lg font-semibold text-brand-primary">
+              {STORE_INFO.slogan}
+            </p>
             <p className="text-sm sm:text-base text-text-secondary max-w-2xl leading-relaxed">
               {descriptor.subtitle}
             </p>
@@ -166,39 +172,18 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
             </h2>
           </div>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-          {[
-            {
-              title: "Conjuntos",
-              subtitle: "Renda e microfibra",
-              path: "/categoria/conjuntos",
-            },
-            {
-              title: "Sutiãs",
-              subtitle: "Sustentação e conforto",
-              path: "/categoria/sutias",
-            },
-            {
-              title: "Calcinhas",
-              subtitle: "Toque macio diário",
-              path: "/categoria/calcinhas",
-            },
-            {
-              title: "Noite & Pijamas",
-              subtitle: "Cetim e baby dolls",
-              path: "/categoria/pijamas-baby-doll",
-            },
-          ].map((item) => (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+          {OFFICIAL_STORE_CATEGORIES.map((category) => (
             <button
-              key={item.path}
+              key={category.slug}
               type="button"
-              onClick={() => navigate(item.path)}
+              onClick={() => navigate(`/categoria/${category.slug}`)}
               className="group text-left bg-brand-surface hover:bg-brand-soft/80 border border-brand-border rounded-2xl p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 shadow-xs cursor-pointer min-h-[44px]"
             >
               <p className="font-editorial text-base sm:text-lg font-bold text-brand-plum group-hover:text-brand-primary transition-colors">
-                {item.title}
+                {category.name}
               </p>
-              <p className="text-xs text-brand-muted mt-0.5">{item.subtitle}</p>
+              <p className="text-xs text-brand-muted mt-0.5">Explorar peças da categoria</p>
             </button>
           ))}
         </div>
@@ -309,9 +294,9 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
             <span className="w-16 h-16 rounded-full bg-brand-blush text-brand-primary font-editorial text-2xl font-bold inline-flex items-center justify-center mb-3">
               MM
             </span>
-            <p className="font-editorial text-2xl font-bold text-brand-plum">Menina Mulher</p>
+            <p className="font-editorial text-2xl font-bold text-brand-plum">{STORE_INFO.name}</p>
             <p className="text-xs uppercase tracking-widest text-brand-muted mt-1">
-              BOUTIQUE INTIMISTA • DESDE 2021
+              BOUTIQUE ÍNTIMA • BELO JARDIM/PE
             </p>
           </div>
 
@@ -321,23 +306,29 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
               Feito com carinho para celebrar a mulher em todas as suas fases
             </h2>
             <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
-              A <strong>Menina Mulher Lingerie</strong> nasceu do desejo de transformar o vestir
-              íntimo em um ritual de autoestima, afeto e liberdade. Acreditamos que a lingerie certa
-              não aperta, não incomoda: ela abraça suas curvas com a sutileza da renda e a suavidade
-              da microfibra premium.
+              A <strong>{STORE_INFO.name}</strong> nasceu do desejo de transformar o vestir íntimo
+              em um ritual de autoestima, afeto e liberdade. Acreditamos que a lingerie certa não
+              aperta, não incomoda: ela abraça suas curvas com a sutileza da renda e a suavidade da
+              microfibra premium.
             </p>
-            <div className="grid grid-cols-3 gap-3 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
               <div className="bg-brand-soft rounded-xl p-3 border border-brand-border">
-                <p className="font-editorial text-lg font-bold text-brand-primary">+5.000</p>
-                <p className="text-[11px] text-brand-muted">Mulheres transformadas</p>
+                <p className="font-editorial text-lg font-bold text-brand-primary">8 anos</p>
+                <p className="text-[11px] text-brand-muted">
+                  Completando 8 anos de mercado em janeiro
+                </p>
               </div>
               <div className="bg-brand-soft rounded-xl p-3 border border-brand-border">
-                <p className="font-editorial text-lg font-bold text-brand-primary">100%</p>
-                <p className="text-[11px] text-brand-muted">Ajuste confortável</p>
+                <p className="font-editorial text-lg font-bold text-brand-primary">
+                  Belo Jardim e região
+                </p>
+                <p className="text-[11px] text-brand-muted">Entregas rápidas na cidade e região</p>
               </div>
               <div className="bg-brand-soft rounded-xl p-3 border border-brand-border">
-                <p className="font-editorial text-lg font-bold text-brand-primary">4.9 / 5</p>
-                <p className="text-[11px] text-brand-muted">Avaliação das clientes</p>
+                <p className="font-editorial text-lg font-bold text-brand-primary">
+                  P ao Plus Size
+                </p>
+                <p className="text-[11px] text-brand-muted">Grade completa do 38 ao 52</p>
               </div>
             </div>
           </div>
@@ -363,7 +354,12 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
             <h3 className="font-editorial text-lg font-bold text-brand-plum">
               Canais Diretos de Atendimento
             </h3>
-            <div className="bg-brand-soft border border-brand-border rounded-xl p-3.5 flex items-center gap-3">
+            <a
+              href={STORE_INFO.whatsappUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="bg-brand-soft border border-brand-border rounded-xl p-3.5 flex items-center gap-3 hover:border-brand-primary/50 transition-colors"
+            >
               <span className="w-10 h-10 rounded-xl bg-brand-primary text-white inline-flex items-center justify-center shrink-0">
                 <MessageCircle className="w-5 h-5" />
               </span>
@@ -371,18 +367,32 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
                 <p className="text-[10px] font-bold uppercase tracking-wider text-brand-primary">
                   WHATSAPP OFICIAL
                 </p>
-                <p className="text-sm font-bold text-brand-plum">(11) 98765-4321</p>
+                <p className="text-sm font-bold text-brand-plum">{STORE_INFO.whatsappDisplay}</p>
                 <p className="text-[11px] text-brand-muted">
                   Clique para iniciar conversa imediata
                 </p>
               </div>
-            </div>
-            <div className="space-y-2 text-xs text-brand-muted">
+            </a>
+            <div className="space-y-2.5 text-xs text-brand-muted">
               <p className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-brand-primary shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-text-primary block">Showroom & Retiradas</strong>
-                  Seg a Sex: 09h às 19h • Sáb: 10h às 16h
+                  <strong className="text-text-primary block">Endereço da Loja</strong>
+                  {STORE_INFO.address}
+                </span>
+              </p>
+              <p className="flex items-start gap-2">
+                <Clock className="w-4 h-4 text-brand-primary shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-text-primary block">Horário de Atendimento</strong>
+                  {STORE_INFO.hours}
+                </span>
+              </p>
+              <p className="flex items-start gap-2">
+                <CreditCard className="w-4 h-4 text-brand-primary shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-text-primary block">Formas de Pagamento</strong>
+                  {STORE_INFO.paymentMethods}
                 </span>
               </p>
               <p className="flex items-start gap-2">
@@ -400,16 +410,13 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
               <Heart className="w-6 h-6" />
             </span>
             <p className="font-editorial text-xl font-bold text-brand-plum mb-1">
-              Menina Mulher Lingerie Boutique
+              {STORE_INFO.name}
             </p>
             <p className="text-xs text-brand-muted max-w-md mb-4">
               Atendimento consultivo pelo WhatsApp para ajudar você a escolher o caimento ideal em
               cada modelagem de renda, microfibra e algodão.
             </p>
-            <Button
-              variant="primary"
-              onClick={() => window.open("https://wa.me/5511987654321", "_blank")}
-            >
+            <Button variant="primary" onClick={() => window.open(STORE_INFO.whatsappUrl, "_blank")}>
               <MessageCircle className="w-4 h-4" />
               Falar com a Dona da Loja
             </Button>

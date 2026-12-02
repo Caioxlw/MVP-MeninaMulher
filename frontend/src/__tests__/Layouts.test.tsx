@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AdminLayout } from "../components/layout/AdminLayout";
 import { StoreLayout } from "../components/layout/StoreLayout";
+import { OFFICIAL_STORE_CATEGORIES, STORE_INFO } from "../config/storeConfig";
 import { StoreProvider, useCart, useFavorites } from "../contexts/StoreContext";
 import { AppRoutes } from "../routes/AppRoutes";
 import { ROUTES } from "../routes/routes.config";
@@ -83,7 +84,7 @@ describe("Task #114 — Layouts Responsivos da Loja e do Painel Administrativo",
     expect(screen.getByText("Compra 100% Protegida via WhatsApp")).toBeDefined();
   });
 
-  it("deve abrir e fechar o Menu Gaveta Mobile da loja exibindo categorias, Guia de Medidas e botão do WhatsApp", () => {
+  it("deve abrir e fechar o Menu Gaveta Mobile da loja exibindo as 9 categorias oficiais, Guia de Medidas e botão do WhatsApp real", () => {
     render(
       <MemoryRouter initialEntries={[ROUTES.store.home]}>
         <StoreLayout bagCount={4} favoritesCount={8}>
@@ -98,16 +99,86 @@ describe("Task #114 — Layouts Responsivos da Loja e do Painel Administrativo",
     const drawer = screen.getByRole("dialog", { name: "Menu de navegação da loja" });
     expect(drawer).toBeDefined();
     expect(screen.getByText("Bem-vinda à Menina Mulher")).toBeDefined();
-    expect(screen.getByText("Partes de Cima")).toBeDefined();
-    expect(screen.getByText("Partes de Baixo")).toBeDefined();
-    expect(screen.getAllByText("Conjuntos").length).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByText("42 peças")).toBeNull();
+
+    for (const category of OFFICIAL_STORE_CATEGORIES) {
+      const catLink = drawer.querySelector(`a[href="/categoria/${category.slug}"]`);
+      expect(catLink).not.toBeNull();
+      expect(catLink?.textContent).toContain(category.name);
+    }
+
+    const whatsappLink = drawer.querySelector(`a[href="${STORE_INFO.whatsappUrl}"]`);
+    expect(whatsappLink).not.toBeNull();
     expect(screen.getByText("Fale com a dona da loja")).toBeDefined();
+    expect(drawer.textContent).toContain(STORE_INFO.hours);
 
     const closeMenuButton = screen.getByLabelText("Fechar menu de navegação");
     fireEvent.click(closeMenuButton);
 
     expect(screen.queryByRole("dialog", { name: "Menu de navegação da loja" })).toBeNull();
+  });
+
+  it("Task #232 — deve exibir navegação desktop responsiva com dropdown acessível para as 9 categorias oficiais sem links legados", () => {
+    render(
+      <MemoryRouter initialEntries={[ROUTES.store.home]}>
+        <StoreLayout>
+          <div>Conteúdo da Loja</div>
+        </StoreLayout>
+      </MemoryRouter>
+    );
+
+    const desktopNav = screen.getByLabelText("Navegação principal da loja");
+    const navLinks = Array.from(desktopNav.querySelectorAll("a"));
+    expect(navLinks.some((a) => a.textContent?.includes("Início"))).toBe(true);
+    expect(navLinks.some((a) => a.textContent?.includes("Catálogo"))).toBe(true);
+    expect(navLinks.some((a) => a.textContent?.includes("Guia de Medidas"))).toBe(true);
+
+    for (const link of navLinks) {
+      expect(link.className).toContain("whitespace-nowrap");
+    }
+
+    const categoriesTrigger = screen.getByRole("button", { name: /Categorias/i });
+    expect(categoriesTrigger.getAttribute("aria-expanded")).toBe("false");
+    expect(categoriesTrigger.className).toContain("whitespace-nowrap");
+
+    fireEvent.click(categoriesTrigger);
+    expect(categoriesTrigger.getAttribute("aria-expanded")).toBe("true");
+
+    for (const category of OFFICIAL_STORE_CATEGORIES) {
+      const dropdownLink = desktopNav.querySelector(`a[href="/categoria/${category.slug}"]`);
+      expect(dropdownLink).not.toBeNull();
+      expect(dropdownLink?.textContent).toContain(category.name);
+    }
+
+    fireEvent.keyDown(desktopNav, { key: "Escape" });
+    expect(categoriesTrigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("Task #232 — deve exibir rodapé com endereço real, horário, WhatsApp, Instagram e formas de pagamento sem dados antigos ou sensíveis", () => {
+    render(
+      <MemoryRouter initialEntries={[ROUTES.store.home]}>
+        <StoreLayout>
+          <div>Conteúdo da Loja</div>
+        </StoreLayout>
+      </MemoryRouter>
+    );
+
+    const footer = screen.getByLabelText("Rodapé da loja");
+    expect(footer.textContent).toContain(STORE_INFO.address);
+    expect(footer.textContent).toContain(STORE_INFO.hours);
+    expect(footer.textContent).toContain(STORE_INFO.whatsappDisplay);
+    expect(footer.textContent).toContain(STORE_INFO.instagram);
+    expect(footer.textContent).toContain(STORE_INFO.paymentMethods);
+
+    const footerWhatsappLink = footer.querySelector(`a[href="${STORE_INFO.whatsappUrl}"]`);
+    expect(footerWhatsappLink).not.toBeNull();
+
+    expect(document.body.textContent).not.toContain("(11) 98765-4321");
+    expect(document.body.textContent).not.toContain("contato@meninamulher.com.br");
+    expect(document.body.innerHTML).not.toContain("5511987654321");
+    expect(document.body.innerHTML).not.toContain('href="/categoria/partes-de-cima"');
+    expect(document.body.innerHTML).not.toContain('href="/categoria/partes-de-baixo"');
+    expect(document.body.innerHTML).not.toContain('href="/categoria/conjuntos"');
+    expect(screen.queryByText(/chave pix/i)).toBeNull();
   });
 
   it("deve renderizar o layout do painel com navegação inferior no celular e menu lateral no computador, destacando a seção atual", () => {
