@@ -1,6 +1,7 @@
 import { Ban, Heart, ShoppingBag } from "lucide-react";
 import { Badge, type BadgeVariant } from "./Badge";
 import { Button } from "./Button";
+import { ColorSwatch } from "./ColorSwatch";
 
 export type ProductStockStatus = "available" | "low_stock" | "out_of_stock";
 
@@ -157,11 +158,13 @@ export function ProductCard({
             <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5">
               {colors.length > 0 && (
                 <div className="flex items-center gap-1.5" aria-label="Cores disponíveis">
-                  {colors.map((colorHex) => (
-                    <span
-                      key={colorHex}
-                      style={{ backgroundColor: colorHex }}
-                      className="w-3.5 h-3.5 rounded-full border border-brand-border inline-block shadow-2xs"
+                  {colors.map((colorValue) => (
+                    <ColorSwatch
+                      key={colorValue}
+                      colorName={colorValue.startsWith("#") ? undefined : colorValue}
+                      colorHex={colorValue.startsWith("#") ? colorValue : undefined}
+                      size="sm"
+                      className="shadow-2xs"
                     />
                   ))}
                 </div>

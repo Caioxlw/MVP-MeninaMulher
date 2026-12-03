@@ -20,6 +20,28 @@ enum OrderStatus {
   CANCELLED
 }
 
+// Tipo visual da bolinha de cor na paleta fechada (RF04, RF13, RNF04, RNF07)
+enum ColorVisualType {
+  SOLID
+  BICOLOR
+  PATTERN
+}
+
+// Paleta fechada de cores da loja (sólida, bicolor diagonal e estampa 40x40px)
+model ColorOption {
+  id              String          @id @default(uuid())
+  name            String          @unique
+  slug            String          @unique
+  visualType      ColorVisualType @default(SOLID)
+  hexPrimary      String?
+  hexSecondary    String?
+  patternImageUrl String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([name])
+}
+
 // Usuária administradora (Empresária - RF11, RNF05)
 model User {
   id           String   @id @default(uuid())

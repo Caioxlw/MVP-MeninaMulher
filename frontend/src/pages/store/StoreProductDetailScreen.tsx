@@ -10,7 +10,14 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Alert, Badge, Button, EmptyState, type ProductStockStatus } from "../../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  ColorSwatch,
+  EmptyState,
+  type ProductStockStatus,
+} from "../../components/ui";
 import { useCart } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
@@ -487,10 +494,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                           : "bg-brand-surface border-brand-border text-text-primary hover:border-brand-primary cursor-pointer"
                     }`}
                   >
-                    <span
-                      className="w-4 h-4 rounded-full border border-brand-border shrink-0"
-                      style={{ backgroundColor: c.colorHex }}
-                    />
+                    <ColorSwatch colorName={c.color} colorHex={c.colorHex} size="md" />
                     <span className="text-xs font-bold">{c.color}</span>
                     <span
                       className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${

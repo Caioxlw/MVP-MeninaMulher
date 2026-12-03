@@ -1,7 +1,7 @@
 import { Check, Copy, ExternalLink, MessageCircle, Minus, Plus, Trash2, User } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Badge, Button, EmptyState, Input, Modal } from "../../components/ui";
+import { Alert, Badge, Button, ColorSwatch, EmptyState, Input, Modal } from "../../components/ui";
 import { useCart } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
@@ -152,10 +152,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                           {item.name}
                         </h2>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-brand-muted">
-                          <span
-                            className="w-3 h-3 rounded-full border border-brand-border shrink-0"
-                            style={{ backgroundColor: item.colorHex }}
-                          />
+                          <ColorSwatch colorName={item.color} colorHex={item.colorHex} size="xs" />
                           <span>
                             Cor: <strong className="text-text-primary">{item.color}</strong>
                           </span>
