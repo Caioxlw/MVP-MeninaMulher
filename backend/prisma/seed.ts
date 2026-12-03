@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { OrderStatus, PrismaClient, Role } from "@prisma/client";
+import { ColorVisualType, OrderStatus, PrismaClient, Role } from "@prisma/client";
 import { prisma as defaultPrisma } from "../src/lib/prisma";
 
 function createDeterministicPasswordHash(plainPassword: string): string {
@@ -42,6 +42,191 @@ export async function seedDatabase(client: PrismaClient = defaultPrisma): Promis
       create: cat,
     });
     categoriesBySlug[cat.slug] = saved;
+  }
+
+  // 2.5. Paleta fechada de cores clássicas de moda íntima (RF04, RF13, Task #262)
+  const colorsData: Array<{
+    name: string;
+    slug: string;
+    visualType: ColorVisualType;
+    hexPrimary: string | null;
+    hexSecondary: string | null;
+    patternImageUrl: string | null;
+  }> = [
+    {
+      name: "Preto",
+      slug: "preto",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#23101B",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Branco",
+      slug: "branco",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#FFFFFF",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Nude",
+      slug: "nude",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#E5C3B5",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Bege",
+      slug: "bege",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#D9C3B0",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Chocolate",
+      slug: "chocolate",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#5C3A28",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Vermelho Rubi",
+      slug: "vermelho-rubi",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#B91C1C",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Vinho",
+      slug: "vinho",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#520139",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Marsala",
+      slug: "marsala",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#7C2D3A",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Rosa",
+      slug: "rosa",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#F5CCD0",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Rosa Pétala",
+      slug: "rosa-petala",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#F4A9C1",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Rosé",
+      slug: "rose",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#E8B4B8",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Lilás",
+      slug: "lilas",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#C084FC",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Azul Royal",
+      slug: "azul-royal",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#1D4ED8",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Azul Marinho",
+      slug: "azul-marinho",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#1E3A8A",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Verde Esmeralda",
+      slug: "verde-esmeralda",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#047857",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Amarelo Manteiga",
+      slug: "amarelo-manteiga",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#FDE68A",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Grafite",
+      slug: "grafite",
+      visualType: ColorVisualType.SOLID,
+      hexPrimary: "#6F4F64",
+      hexSecondary: null,
+      patternImageUrl: null,
+    },
+    {
+      name: "Preto + Vermelho",
+      slug: "preto-vermelho",
+      visualType: ColorVisualType.BICOLOR,
+      hexPrimary: "#23101B",
+      hexSecondary: "#B91C1C",
+      patternImageUrl: null,
+    },
+    {
+      name: "Preto + Nude",
+      slug: "preto-nude",
+      visualType: ColorVisualType.BICOLOR,
+      hexPrimary: "#23101B",
+      hexSecondary: "#E5C3B5",
+      patternImageUrl: null,
+    },
+    {
+      name: "Branco + Rosa",
+      slug: "branco-rosa",
+      visualType: ColorVisualType.BICOLOR,
+      hexPrimary: "#FFFFFF",
+      hexSecondary: "#F5CCD0",
+      patternImageUrl: null,
+    },
+  ];
+
+  for (const color of colorsData) {
+    await client.colorOption.upsert({
+      where: { slug: color.slug },
+      update: {
+        name: color.name,
+        visualType: color.visualType,
+        hexPrimary: color.hexPrimary,
+        hexSecondary: color.hexSecondary,
+        patternImageUrl: color.patternImageUrl,
+      },
+      create: color,
+    });
   }
 
   // 3. Produtos, Imagens e Variações com cenários de estoque: disponível, últimas unidades e esgotado

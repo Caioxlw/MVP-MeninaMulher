@@ -10,10 +10,26 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Alert, Badge, Button, EmptyState, Input, Modal } from "../../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  ColorSelectCombobox,
+  ColorSwatch,
+  EmptyState,
+  Input,
+  Modal,
+} from "../../components/ui";
 import type { RouteDescriptor } from "../../routes/routes.config";
+import {
+  createColorOption,
+  fetchColors,
+  getCachedColors,
+  type ColorOption,
+  type CreateColorInput,
+} from "../../services/colorsApi";
 import {
   INITIAL_STOCK_GROUPS,
   type StockProductGroup,
@@ -36,7 +52,28 @@ const SIZE_SUGGESTIONS = ["P", "M", "G", "GG", "ÚNICO"];
 export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const location = useLocation();
   const [stockGroups, setStockGroups] = useState<StockProductGroup[]>(INITIAL_STOCK_GROUPS);
+  const [colorOptions, setColorOptions] = useState<ColorOption[]>(() => getCachedColors());
   const [searchStock, setSearchStock] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void fetchColors().then((list) => {
+      if (active && list.length > 0) setColorOptions(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleQuickCreateColor(input: CreateColorInput): Promise<ColorOption> {
+    const created = await createColorOption(input);
+    setColorOptions((prev) =>
+      [...prev.filter((c) => c.slug !== created.slug), created].sort((a, b) =>
+        a.name.localeCompare(b.name, "pt-BR")
+      )
+    );
+    return created;
+  }
   const [statusFilter, setStatusFilter] = useState<StockFilterStatus>("all");
 
   const [lastUpdatedText, setLastUpdatedText] = useState<string | null>(
@@ -585,10 +622,7 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
                       >
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className="w-3.5 h-3.5 rounded-full border border-brand-border shrink-0"
-                              style={{ backgroundColor: v.colorHex }}
-                            />
+                            <ColorSwatch colorName={v.color} colorHex={v.colorHex} size="sm" />
                             <span
                               className={`text-sm font-bold ${
                                 v.qty === 0 ? "line-through text-brand-muted" : "text-text-primary"
@@ -737,11 +771,12 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
               </div>
             </div>
 
-            <Input
+            <ColorSelectCombobox
               label="Cor da Peça"
               value={newColor}
-              onChange={(e) => setNewColor(e.target.value)}
-              placeholder="Ex.: Vinho, Rosa Pétala"
+              options={colorOptions}
+              onChange={setNewColor}
+              onCreateColor={handleQuickCreateColor}
             />
           </div>
 
@@ -782,7 +817,13 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input label="Tamanho" value={editSize} onChange={(e) => setEditSize(e.target.value)} />
-            <Input label="Cor" value={editColor} onChange={(e) => setEditColor(e.target.value)} />
+            <ColorSelectCombobox
+              label="Cor"
+              value={editColor}
+              options={colorOptions}
+              onChange={setEditColor}
+              onCreateColor={handleQuickCreateColor}
+            />
           </div>
 
           <Input

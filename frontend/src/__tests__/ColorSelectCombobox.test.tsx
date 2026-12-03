@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ColorSelectCombobox } from "../components/ui/ColorSelectCombobox";
 import { ColorSwatch } from "../components/ui/ColorSwatch";
 import type { ColorOption } from "../services/colorsApi";
@@ -44,6 +44,7 @@ const SAMPLE_COLORS: ColorOption[] = [
 ];
 
 describe("ColorSwatch & ColorSelectCombobox (Task #262)", () => {
+  afterEach(() => cleanup());
   it("renderiza corretamente os 3 tipos visuais no ColorSwatch (SOLID, BICOLOR, PATTERN)", () => {
     const { container } = render(
       <div>
@@ -77,8 +78,8 @@ describe("ColorSwatch & ColorSelectCombobox (Task #262)", () => {
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "Nu" } });
 
-    expect(screen.getByText("Nude")).toBeInTheDocument();
-    expect(screen.queryByText("Azul Royal")).not.toBeInTheDocument();
+    expect(screen.getByText("Nude")).toBeTruthy();
+    expect(screen.queryByText("Azul Royal")).toBeNull();
 
     fireEvent.change(input, { target: { value: "Azul Royal" } });
     const option = screen.getByRole("option", { name: /azul royal/i });
