@@ -19,6 +19,17 @@ const SIZE_CLASSES: Record<NonNullable<ColorSwatchProps["size"]>, string> = {
 
 const NEUTRAL_FALLBACK_HEX = "#9CA3AF";
 
+function isSafeSwatchUrl(url: string): boolean {
+  if (url.length > 512 || /[\s"'()\\]/.test(url)) return false;
+  if (/^\/uploads\/[a-zA-Z0-9._-]+$/.test(url)) return true;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 export function ColorSwatch({
   color,
   colorName,
@@ -31,9 +42,13 @@ export function ColorSwatch({
   const visualType = resolved?.visualType ?? "SOLID";
 
   let style: CSSProperties;
-  if (visualType === "PATTERN" && resolved?.patternImageUrl) {
+  if (
+    visualType === "PATTERN" &&
+    resolved?.patternImageUrl &&
+    isSafeSwatchUrl(resolved.patternImageUrl)
+  ) {
     style = {
-      backgroundImage: `url(${resolved.patternImageUrl})`,
+      backgroundImage: `url(${JSON.stringify(resolved.patternImageUrl)})`,
       backgroundSize: "cover",
       backgroundPosition: "center",
     };

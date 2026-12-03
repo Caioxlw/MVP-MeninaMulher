@@ -83,7 +83,7 @@ describe("ColorSwatch & ColorSelectCombobox (Task #262)", () => {
 
     fireEvent.change(input, { target: { value: "Azul Royal" } });
     const option = screen.getByRole("option", { name: /azul royal/i });
-    fireEvent.mouseDown(option);
+    fireEvent.click(option);
 
     expect(onChange).toHaveBeenCalledWith("Azul Royal");
   });
@@ -113,7 +113,7 @@ describe("ColorSwatch & ColorSelectCombobox (Task #262)", () => {
     const input = screen.getByRole("combobox", { name: /cor da peça/i });
     fireEvent.focus(input);
 
-    fireEvent.mouseDown(screen.getByRole("button", { name: /\+ nova cor/i }));
+    fireEvent.click(screen.getByRole("button", { name: /\+ nova cor/i }));
 
     const nameInput = screen.getByLabelText(/nome da cor/i);
     fireEvent.change(nameInput, { target: { value: "Verde Esmeralda" } });
@@ -134,5 +134,38 @@ describe("ColorSwatch & ColorSelectCombobox (Task #262)", () => {
     });
 
     expect(onChange).toHaveBeenCalledWith("Verde Esmeralda");
+  });
+
+  it("detecta automaticamente o hex e tipo bicolor ao digitar o nome da cor no Quick Add", () => {
+    render(
+      <ColorSelectCombobox
+        label="Cor da Peça"
+        value=""
+        options={SAMPLE_COLORS}
+        onChange={vi.fn()}
+        onCreateColor={vi.fn()}
+      />
+    );
+
+    const input = screen.getByRole("combobox", { name: /cor da peça/i });
+    fireEvent.focus(input);
+    fireEvent.click(screen.getByRole("button", { name: /\+ nova cor/i }));
+
+    const nameInput = screen.getByLabelText(/nome da cor/i);
+    const hexPrimaryInput = screen.getByLabelText(/código hex principal/i) as HTMLInputElement;
+
+    fireEvent.change(nameInput, { target: { value: "Bege suave" } });
+    expect(hexPrimaryInput.value).not.toBe("#1D4ED8");
+
+    fireEvent.change(nameInput, { target: { value: "Preto + Vermelho" } });
+    expect(hexPrimaryInput.value).toBe("#23101B");
+    const hexSecondaryInput = screen.getByLabelText(/código hex secundário/i) as HTMLInputElement;
+    expect(hexSecondaryInput.value).toBe("#DC2626");
+
+    // Ao clicar no campo de hex no modo bicolor, exibe as cores sólidas existentes com nome e hex
+    fireEvent.focus(hexSecondaryInput);
+    expect(screen.getByText("#1D4ED8")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /azul royal.*#1d4ed8/i }));
+    expect(hexSecondaryInput.value).toBe("#1D4ED8");
   });
 });

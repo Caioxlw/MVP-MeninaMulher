@@ -1,4 +1,4 @@
-import { ColorOption, ColorVisualType } from "@prisma/client";
+import { ColorOption, ColorVisualType, Prisma } from "@prisma/client";
 import { ColorRepository } from "../repositories/color.repository";
 
 const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
@@ -30,13 +30,17 @@ export function slugifyColorName(name: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+const SAFE_UPLOAD_PATH_REGEX = /^\/uploads\/[a-zA-Z0-9._-]+$/;
+
 function isValidPatternUrl(url: string): boolean {
-  return (
-    url.startsWith("https://") ||
-    url.startsWith("http://") ||
-    url.startsWith("/uploads/") ||
-    url.startsWith("data:image/")
-  );
+  if (url.length > 512 || /[\s"'()\\]/.test(url)) return false;
+  if (SAFE_UPLOAD_PATH_REGEX.test(url)) return true;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
 }
 
 export class ColorService {
@@ -104,13 +108,20 @@ export class ColorService {
       throw new ColorError(`A cor "${rawName}" já está cadastrada na paleta.`, 409);
     }
 
-    return this.colorRepo.create({
-      name: rawName,
-      slug,
-      visualType,
-      hexPrimary,
-      hexSecondary,
-      patternImageUrl,
-    });
+    try {
+      return await this.colorRepo.create({
+        name: rawName,
+        slug,
+        visualType,
+        hexPrimary,
+        hexSecondary,
+        patternImageUrl,
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new ColorError(`A cor "${rawName}" já está cadastrada na paleta.`, 409);
+      }
+      throw error;
+    }
   }
 }

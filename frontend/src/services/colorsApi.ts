@@ -251,6 +251,147 @@ export function resolveColorOption(
   return palette.find((c) => c.slug === key || normalizeColorKey(c.name) === key) ?? null;
 }
 
+const BASE_COLOR_GUESS_MAP: Record<string, string> = {
+  preto: "#23101B",
+  branco: "#FFFFFF",
+  "off-white": "#FAF7F2",
+  offwhite: "#FAF7F2",
+  champagne: "#F3E5D8",
+  creme: "#F5ECD9",
+  marfim: "#FFFFF0",
+  nude: "#E5C3B5",
+  bege: "#D9C3B0",
+  areia: "#DFC9B4",
+  caramelo: "#B87333",
+  terracota: "#C25E44",
+  chocolate: "#5C3A28",
+  marrom: "#6B4423",
+  cafe: "#4B2E1E",
+  vermelho: "#DC2626",
+  rubi: "#B91C1C",
+  cereja: "#C81E4A",
+  vinho: "#520139",
+  bordo: "#6B0F2B",
+  marsala: "#7C2D3A",
+  coral: "#F97362",
+  salmao: "#FA9B8A",
+  rosa: "#F472B6",
+  rose: "#E8B4B8",
+  petala: "#F4A9C1",
+  fucsia: "#D946EF",
+  magenta: "#D1025A",
+  lilas: "#C084FC",
+  lavanda: "#C4B5FD",
+  roxo: "#7E22CE",
+  uva: "#581C87",
+  azul: "#2563EB",
+  royal: "#1D4ED8",
+  marinho: "#1E3A8A",
+  tiffany: "#0D9488",
+  turquesa: "#14B8A6",
+  petroleo: "#0F4C5C",
+  celeste: "#7DD3FC",
+  verde: "#16A34A",
+  esmeralda: "#047857",
+  menta: "#6EE7B7",
+  oliva: "#6B7B3A",
+  militar: "#4B5320",
+  amarelo: "#EAB308",
+  manteiga: "#FDE68A",
+  mostarda: "#CA8A04",
+  dourado: "#D4AF37",
+  ouro: "#D4AF37",
+  laranja: "#EA580C",
+  pessego: "#FDBA94",
+  cinza: "#6B7280",
+  grafite: "#4B5563",
+  chumbo: "#374151",
+  prata: "#C0C0C0",
+};
+
+function adjustHexTone(hex: string, lightDelta: number): string {
+  if (lightDelta === 0) return hex;
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  let l = (max + min) / 2;
+
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h /= 6;
+  }
+
+  l = Math.max(0.06, Math.min(0.95, l + lightDelta));
+  const hue2rgb = (p: number, q: number, t: number) => {
+    const tt = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const toHex = (v: number) =>
+    Math.round(v * 255)
+      .toString(16)
+      .padStart(2, "0")
+      .toUpperCase();
+
+  return `#${toHex(hue2rgb(p, q, h + 1 / 3))}${toHex(hue2rgb(p, q, h))}${toHex(hue2rgb(p, q, h - 1 / 3))}`;
+}
+
+function guessSingleHex(part: string): string | null {
+  const tokens = normalizeColorKey(part).split("-").filter(Boolean);
+  if (!tokens.length) return null;
+
+  let baseHex: string | null = null;
+  for (const token of tokens) {
+    if (BASE_COLOR_GUESS_MAP[token]) {
+      baseHex = BASE_COLOR_GUESS_MAP[token];
+      break;
+    }
+  }
+  if (!baseHex) return null;
+
+  let delta = 0;
+  if (tokens.some((t) => ["suave", "claro", "clara", "bebe", "pastel", "leve"].includes(t))) {
+    delta += 0.1;
+  }
+  if (tokens.some((t) => ["escuro", "escura", "profundo", "fechado", "intenso"].includes(t))) {
+    delta -= 0.14;
+  }
+  return adjustHexTone(baseHex, delta);
+}
+
+export function guessColorFromName(rawName: string): {
+  visualType?: "SOLID" | "BICOLOR";
+  hexPrimary?: string;
+  hexSecondary?: string;
+} | null {
+  const trimmed = rawName.trim();
+  if (!trimmed) return null;
+
+  const parts = trimmed.split(/\s*(?:\+|\/|\be\b)\s*/i).filter(Boolean);
+  if (parts.length >= 2) {
+    const primary = guessSingleHex(parts[0]);
+    const secondary = guessSingleHex(parts[1]);
+    if (primary && secondary) {
+      return { visualType: "BICOLOR", hexPrimary: primary, hexSecondary: secondary };
+    }
+  }
+
+  const single = guessSingleHex(trimmed);
+  return single ? { visualType: "SOLID", hexPrimary: single } : null;
+}
+
 export async function fetchColors(search?: string): Promise<ColorOption[]> {
   const query = search?.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
   try {
@@ -260,12 +401,12 @@ export async function fetchColors(search?: string): Promise<ColorOption[]> {
     if (!response.ok) return cachedColors;
     const body = (await response.json()) as { data?: ColorOption[] };
     const list = Array.isArray(body.data) ? body.data : [];
-    if (!search?.trim() && list.length > 0) {
-      cachedColors = list;
-    } else if (list.length > 0) {
-      syncColorCache(list);
+    if (!search?.trim()) {
+      if (list.length > 0) cachedColors = list;
+      return list.length > 0 ? list : cachedColors;
     }
-    return list.length > 0 ? list : cachedColors;
+    if (list.length > 0) syncColorCache(list);
+    return list;
   } catch {
     return cachedColors;
   }

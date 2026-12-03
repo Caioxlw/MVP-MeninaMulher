@@ -32,6 +32,7 @@ import {
   Alert,
   Badge,
   Button,
+  ColorSwatch,
   EmptyState,
   Input,
   Modal,
@@ -39,6 +40,7 @@ import {
   type ProductStockStatus,
 } from "../components/ui";
 import { AdminStockScreen } from "../pages/admin/AdminStockScreen";
+import { fetchColors } from "../services/colorsApi";
 import {
   ADMIN_ROUTE_DESCRIPTORS,
   ROUTES,
@@ -933,13 +935,18 @@ function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDescriptor 
                   type="button"
                   onClick={() => setSelectedColor(c.name)}
                   aria-label={`Selecionar cor ${c.name}`}
-                  className={`w-9 h-9 rounded-full border-2 cursor-pointer transition-transform ${
+                  className={`w-9 h-9 rounded-full border-2 cursor-pointer transition-transform inline-flex items-center justify-center p-0.5 ${
                     selectedColor === c.name
                       ? "border-brand-primary scale-110"
                       : "border-brand-border"
                   }`}
-                  style={{ backgroundColor: c.hex }}
-                />
+                >
+                  <ColorSwatch
+                    colorName={c.name}
+                    colorHex={c.hex}
+                    className="!w-full !h-full !border-0"
+                  />
+                </button>
               ))}
             </div>
           </div>
@@ -1140,10 +1147,7 @@ function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) {
                         {item.name}
                       </h2>
                       <div className="flex items-center gap-2 text-xs text-brand-muted">
-                        <span
-                          className="w-3 h-3 rounded-full border border-brand-border"
-                          style={{ backgroundColor: item.colorHex }}
-                        />
+                        <ColorSwatch colorName={item.color} colorHex={item.colorHex} size="xs" />
                         <span>
                           Cor: <strong className="text-text-primary">{item.color}</strong>
                         </span>
@@ -2388,6 +2392,10 @@ function AdminRouteDispatcher({ descriptor }: { descriptor: RouteDescriptor }) {
 }
 
 export function AppRoutes() {
+  useEffect(() => {
+    void fetchColors();
+  }, []);
+
   return (
     <Routes>
       {/* Rotas Públicas da Loja com StoreLayout */}

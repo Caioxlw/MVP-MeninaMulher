@@ -1,6 +1,7 @@
 import { Plus, Search, Upload, X } from "lucide-react";
-import { useId, useMemo, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
+  guessColorFromName,
   normalizeColorKey,
   uploadColorPatternSwatch,
   type ColorOption,
@@ -31,13 +32,37 @@ export function ColorSelectCombobox({
 
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Estado do mini-modal de Quick Add (+ Nova Cor)
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+
+  // Limpa timer de blur ao desmontar
+  useEffect(() => {
+    return () => {
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    };
+  }, []);
+
+  // Intercepta Escape no Quick Add em fase de captura para não fechar o modal pai de Variação
+  useEffect(() => {
+    if (!isQuickAddOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setIsQuickAddOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [isQuickAddOpen]);
   const [newName, setNewName] = useState("");
   const [visualType, setVisualType] = useState<ColorVisualType>("SOLID");
   const [hexPrimary, setHexPrimary] = useState("#1D4ED8");
   const [hexSecondary, setHexSecondary] = useState("#B91C1C");
+  const [hasCustomHex, setHasCustomHex] = useState(false);
+  const [activeHexPicker, setActiveHexPicker] = useState<"primary" | "secondary" | null>(null);
   const [patternImageUrl, setPatternImageUrl] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -56,13 +81,22 @@ export function ColorSelectCombobox({
     );
   }, [options, query]);
 
+  const solidOptions = useMemo(
+    () => options.filter((c) => c.visualType === "SOLID" && Boolean(c.hexPrimary)),
+    [options]
+  );
+
   const displayValue = isOpen ? query : value;
 
   function openQuickAdd() {
-    setNewName(query.trim());
-    setVisualType("SOLID");
-    setHexPrimary("#1D4ED8");
-    setHexSecondary("#B91C1C");
+    const initialName = query.trim();
+    const guessed = guessColorFromName(initialName);
+    setNewName(initialName);
+    setVisualType(guessed?.visualType ?? "SOLID");
+    setHexPrimary(guessed?.hexPrimary ?? "#1D4ED8");
+    setHexSecondary(guessed?.hexSecondary ?? "#B91C1C");
+    setHasCustomHex(false);
+    setActiveHexPicker(null);
     setPatternImageUrl("");
     setQuickAddError(null);
     setIsOpen(false);
@@ -141,16 +175,21 @@ export function ColorSelectCombobox({
           value={displayValue}
           placeholder={placeholder}
           onFocus={() => {
+            if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
             setQuery(value);
             setIsOpen(true);
           }}
           onBlur={() => {
-            setTimeout(() => setIsOpen(false), 120);
+            blurTimerRef.current = setTimeout(() => setIsOpen(false), 120);
           }}
           onChange={(e) => {
             const nextQuery = e.target.value;
             setQuery(nextQuery);
             setIsOpen(true);
+            if (!nextQuery.trim()) {
+              onChange("");
+              return;
+            }
             const key = normalizeColorKey(nextQuery);
             const exact = key
               ? options.find((c) => c.slug === key || normalizeColorKey(c.name) === key)
@@ -179,8 +218,8 @@ export function ColorSelectCombobox({
                   type="button"
                   role="option"
                   aria-selected={selectedOption?.id === option.id}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
                     onChange(option.name);
                     setQuery("");
                     setIsOpen(false);
@@ -201,13 +240,13 @@ export function ColorSelectCombobox({
           <div className="border-t border-brand-border bg-brand-soft/40 p-1.5">
             <button
               type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                openQuickAdd();
-              }}
+              aria-label="+ Nova Cor"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={openQuickAdd}
               className="w-full px-2.5 py-2 rounded-lg text-xs font-bold text-brand-primary hover:bg-brand-surface inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             >
-              <Plus className="w-3.5 h-3.5" />+ Nova Cor
+              <Plus className="w-3.5 h-3.5" />
+              Nova Cor
             </button>
           </div>
         </div>
@@ -219,7 +258,7 @@ export function ColorSelectCombobox({
           role="dialog"
           aria-modal="true"
           aria-label="Cadastrar Nova Cor"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
         >
           <div className="w-full max-w-md rounded-2xl border border-brand-border bg-brand-surface p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
@@ -281,8 +320,17 @@ export function ColorSelectCombobox({
                 id="quick-add-color-name"
                 type="text"
                 value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="Ex.: Azul Royal, Preto + Vermelho, Onça"
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setNewName(next);
+                  if (!hasCustomHex && visualType !== "PATTERN") {
+                    const guessed = guessColorFromName(next);
+                    if (guessed?.hexPrimary) setHexPrimary(guessed.hexPrimary);
+                    if (guessed?.hexSecondary) setHexSecondary(guessed.hexSecondary);
+                    if (guessed?.visualType) setVisualType(guessed.visualType);
+                  }
+                }}
+                placeholder="Ex.: Bege suave, Azul Royal, Preto + Dourado"
                 className="w-full min-h-10 px-3 py-2 rounded-xl border border-brand-border bg-brand-surface text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
               />
             </div>
@@ -312,7 +360,7 @@ export function ColorSelectCombobox({
 
             {(visualType === "SOLID" || visualType === "BICOLOR") && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
+                <div className="relative">
                   <label
                     htmlFor="quick-add-hex-primary"
                     className="block text-xs font-bold text-brand-plum mb-1"
@@ -320,26 +368,87 @@ export function ColorSelectCombobox({
                     Código Hex Principal
                   </label>
                   <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      aria-label="Seletor de cor principal"
-                      value={/^#[0-9A-Fa-f]{6}$/.test(hexPrimary) ? hexPrimary : "#1D4ED8"}
-                      onChange={(e) => setHexPrimary(e.target.value.toUpperCase())}
-                      className="w-10 h-10 rounded-lg border border-brand-border cursor-pointer"
-                    />
+                    <label
+                      className="relative w-10 h-10 rounded-full border border-brand-border shrink-0 overflow-hidden cursor-pointer"
+                      style={{
+                        backgroundColor: /^#[0-9A-Fa-f]{6}$/.test(hexPrimary)
+                          ? hexPrimary
+                          : "#1D4ED8",
+                      }}
+                    >
+                      <input
+                        type="color"
+                        aria-label="Seletor de cor principal"
+                        value={/^#[0-9A-Fa-f]{6}$/.test(hexPrimary) ? hexPrimary : "#1D4ED8"}
+                        onChange={(e) => {
+                          setHasCustomHex(true);
+                          setHexPrimary(e.target.value.toUpperCase());
+                        }}
+                        className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                      />
+                    </label>
                     <input
                       id="quick-add-hex-primary"
                       type="text"
                       value={hexPrimary}
-                      onChange={(e) => setHexPrimary(e.target.value.toUpperCase())}
+                      onFocus={() => visualType === "BICOLOR" && setActiveHexPicker("primary")}
+                      onClick={() => visualType === "BICOLOR" && setActiveHexPicker("primary")}
+                      onChange={(e) => {
+                        setHasCustomHex(true);
+                        setHexPrimary(e.target.value.toUpperCase());
+                      }}
                       placeholder="#1D4ED8"
                       className="w-full min-h-10 px-2.5 py-1.5 rounded-xl border border-brand-border text-sm font-mono"
                     />
                   </div>
+
+                  {visualType === "BICOLOR" &&
+                    activeHexPicker === "primary" &&
+                    solidOptions.length > 0 && (
+                      <div
+                        role="region"
+                        aria-label="Cores existentes na paleta"
+                        className="absolute z-20 left-0 right-0 mt-1.5 rounded-xl border border-brand-border bg-brand-surface p-2 shadow-lg space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-bold text-brand-plum">
+                          <span>Cores existentes</span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveHexPicker(null)}
+                            className="text-brand-muted hover:text-brand-plum cursor-pointer"
+                          >
+                            Fechar
+                          </button>
+                        </div>
+                        <div className="max-h-32 overflow-y-auto space-y-1">
+                          {solidOptions.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => {
+                                if (!c.hexPrimary) return;
+                                setHasCustomHex(true);
+                                setHexPrimary(c.hexPrimary);
+                                setActiveHexPicker(null);
+                              }}
+                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg bg-brand-soft/40 hover:bg-brand-soft border border-brand-border/60 text-left cursor-pointer transition-colors"
+                            >
+                              <ColorSwatch color={c} size="xs" />
+                              <span className="text-xs text-text-primary truncate flex-1">
+                                {c.name}
+                              </span>
+                              <span className="text-[10px] font-mono text-brand-muted">
+                                {c.hexPrimary}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                 </div>
 
                 {visualType === "BICOLOR" && (
-                  <div>
+                  <div className="relative">
                     <label
                       htmlFor="quick-add-hex-secondary"
                       className="block text-xs font-bold text-brand-plum mb-1"
@@ -347,22 +456,81 @@ export function ColorSelectCombobox({
                       Código Hex Secundário
                     </label>
                     <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        aria-label="Seletor de cor secundária"
-                        value={/^#[0-9A-Fa-f]{6}$/.test(hexSecondary) ? hexSecondary : "#B91C1C"}
-                        onChange={(e) => setHexSecondary(e.target.value.toUpperCase())}
-                        className="w-10 h-10 rounded-lg border border-brand-border cursor-pointer"
-                      />
+                      <label
+                        className="relative w-10 h-10 rounded-full border border-brand-border shrink-0 overflow-hidden cursor-pointer"
+                        style={{
+                          backgroundColor: /^#[0-9A-Fa-f]{6}$/.test(hexSecondary)
+                            ? hexSecondary
+                            : "#B91C1C",
+                        }}
+                      >
+                        <input
+                          type="color"
+                          aria-label="Seletor de cor secundária"
+                          value={/^#[0-9A-Fa-f]{6}$/.test(hexSecondary) ? hexSecondary : "#B91C1C"}
+                          onChange={(e) => {
+                            setHasCustomHex(true);
+                            setHexSecondary(e.target.value.toUpperCase());
+                          }}
+                          className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                        />
+                      </label>
                       <input
                         id="quick-add-hex-secondary"
                         type="text"
                         value={hexSecondary}
-                        onChange={(e) => setHexSecondary(e.target.value.toUpperCase())}
+                        onFocus={() => setActiveHexPicker("secondary")}
+                        onClick={() => setActiveHexPicker("secondary")}
+                        onChange={(e) => {
+                          setHasCustomHex(true);
+                          setHexSecondary(e.target.value.toUpperCase());
+                        }}
                         placeholder="#B91C1C"
                         className="w-full min-h-10 px-2.5 py-1.5 rounded-xl border border-brand-border text-sm font-mono"
                       />
                     </div>
+
+                    {activeHexPicker === "secondary" && solidOptions.length > 0 && (
+                      <div
+                        role="region"
+                        aria-label="Cores existentes na paleta"
+                        className="absolute z-20 left-0 right-0 mt-1.5 rounded-xl border border-brand-border bg-brand-surface p-2 shadow-lg space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-bold text-brand-plum">
+                          <span>Cores existentes</span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveHexPicker(null)}
+                            className="text-brand-muted hover:text-brand-plum cursor-pointer"
+                          >
+                            Fechar
+                          </button>
+                        </div>
+                        <div className="max-h-32 overflow-y-auto space-y-1">
+                          {solidOptions.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => {
+                                if (!c.hexPrimary) return;
+                                setHasCustomHex(true);
+                                setHexSecondary(c.hexPrimary);
+                                setActiveHexPicker(null);
+                              }}
+                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg bg-brand-soft/40 hover:bg-brand-soft border border-brand-border/60 text-left cursor-pointer transition-colors"
+                            >
+                              <ColorSwatch color={c} size="xs" />
+                              <span className="text-xs text-text-primary truncate flex-1">
+                                {c.name}
+                              </span>
+                              <span className="text-[10px] font-mono text-brand-muted">
+                                {c.hexPrimary}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
