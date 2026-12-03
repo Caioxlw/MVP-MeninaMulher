@@ -71,6 +71,6 @@ export class OrderController {
       return;
     }
 
-    res.status(500).json({ error: "Erro interno ao processar pedidos administrativos." });
+    res.status(500).json({ error: "Erro interno ao processar pedidos." });
   }
 }

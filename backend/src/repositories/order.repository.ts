@@ -60,26 +60,6 @@ export interface FindAllOrdersParams {
   limit: number;
 }
 
-export interface OrderTransactionClient {
-  order: {
-    create: (args: {
-      data: {
-        customerName: string | null;
-        status: OrderStatus;
-        totalAmount: number | string;
-        items: {
-          create: Array<{
-            variantId: string;
-            quantity: number;
-            unitPrice: number | string;
-          }>;
-        };
-      };
-      include: typeof ORDER_ITEMS_INCLUDE;
-    }) => Promise<RawOrderRecord>;
-  };
-}
-
 export interface OrderDbClient {
   order: {
     findMany: (args: {
@@ -99,6 +79,21 @@ export interface OrderDbClient {
       data: { status: OrderStatus };
       include: typeof ORDER_ITEMS_INCLUDE;
     }) => Promise<RawOrderRecord>;
+    create: (args: {
+      data: {
+        customerName: string | null;
+        status: OrderStatus;
+        totalAmount: number | string;
+        items: {
+          create: Array<{
+            variantId: string;
+            quantity: number;
+            unitPrice: number | string;
+          }>;
+        };
+      };
+      include: typeof ORDER_ITEMS_INCLUDE;
+    }) => Promise<RawOrderRecord>;
   };
   productVariant: {
     findMany: (args: {
@@ -106,7 +101,6 @@ export interface OrderDbClient {
       include: typeof VARIANT_WITH_PRODUCT_INCLUDE;
     }) => Promise<RawOrderVariantRecord[]>;
   };
-  $transaction: <T>(fn: (tx: OrderTransactionClient) => Promise<T>) => Promise<T>;
 }
 
 const ORDER_ITEMS_INCLUDE = {
@@ -201,25 +195,23 @@ export class OrderRepository {
   }
 
   /**
-   * Cria um pedido (`PENDING`) e seus itens com snapshot de preço unitário em uma única transação.
+   * Cria um pedido (`PENDING`) e seus itens com snapshot de preço unitário em uma única operação atômica.
    */
   async createOrder(input: CreateOrderRepositoryInput): Promise<RawOrderRecord> {
-    return this.db.$transaction(async (tx) => {
-      return tx.order.create({
-        data: {
-          customerName: input.customerName,
-          status: "PENDING",
-          totalAmount: input.totalAmount,
-          items: {
-            create: input.items.map((item) => ({
-              variantId: item.variantId,
-              quantity: item.quantity,
-              unitPrice: item.unitPrice,
-            })),
-          },
+    return this.db.order.create({
+      data: {
+        customerName: input.customerName,
+        status: "PENDING",
+        totalAmount: input.totalAmount,
+        items: {
+          create: input.items.map((item) => ({
+            variantId: item.variantId,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+          })),
         },
-        include: ORDER_ITEMS_INCLUDE,
-      });
+      },
+      include: ORDER_ITEMS_INCLUDE,
     });
   }
 }

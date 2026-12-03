@@ -152,6 +152,7 @@ interface OrderControllerModule {
   OrderController: new (orderService?: unknown) => {
     list: (req: Request, res: Response) => Promise<void>;
     getById: (req: Request, res: Response) => Promise<void>;
+    create: (req: Request, res: Response) => Promise<void>;
     confirm: (req: Request, res: Response) => Promise<void>;
     cancel: (req: Request, res: Response) => Promise<void>;
   };
@@ -333,6 +334,99 @@ describe("Unidade — Camadas de Pedidos Administrativos (PBI #31 / Task #198 [r
         })
       );
       expect(updated.status).toBe("CONFIRMED");
+    });
+
+    it("deve retornar [] em findVariantsByIds quando a lista for vazia sem consultar o banco, e buscar variações com select de produto quando não vazia", async () => {
+      const { OrderRepository } = await loadModule<OrderRepositoryModule>(
+        "../../repositories/order.repository"
+      );
+
+      const sampleVariant = createSampleRawVariant();
+      const mockVariantFindMany = vi.fn().mockResolvedValue([sampleVariant]);
+
+      const repo = new OrderRepository({
+        order: {
+          findMany: vi.fn(),
+          count: vi.fn(),
+          findUnique: vi.fn(),
+          update: vi.fn(),
+          create: vi.fn(),
+        },
+        productVariant: {
+          findMany: mockVariantFindMany,
+        },
+      });
+
+      const emptyResult = await repo.findVariantsByIds([]);
+      expect(emptyResult).toEqual([]);
+      expect(mockVariantFindMany).not.toHaveBeenCalled();
+
+      const foundVariants = await repo.findVariantsByIds(["var-aurora-p"]);
+      expect(mockVariantFindMany).toHaveBeenCalledWith({
+        where: { id: { in: ["var-aurora-p"] } },
+        include: {
+          product: {
+            select: {
+              id: true,
+              name: true,
+              price: true,
+              active: true,
+            },
+          },
+        },
+      });
+      expect(foundVariants).toEqual([sampleVariant]);
+    });
+
+    it("deve criar pedido PENDING com itens aninhados diretamente via db.order.create em createOrder", async () => {
+      const { OrderRepository } = await loadModule<OrderRepositoryModule>(
+        "../../repositories/order.repository"
+      );
+
+      const sampleOrder = createSampleRawOrder({ customerName: "Maria Silva" });
+      const mockCreate = vi.fn().mockResolvedValue(sampleOrder);
+
+      const repo = new OrderRepository({
+        order: {
+          findMany: vi.fn(),
+          count: vi.fn(),
+          findUnique: vi.fn(),
+          update: vi.fn(),
+          create: mockCreate,
+        },
+        productVariant: {
+          findMany: vi.fn(),
+        },
+      });
+
+      const result = await repo.createOrder({
+        customerName: "Maria Silva",
+        totalAmount: 149.8,
+        items: [
+          { variantId: "var-aurora-p", quantity: 1, unitPrice: "89.90" },
+          { variantId: "var-perola-m", quantity: 1, unitPrice: "59.90" },
+        ],
+      });
+
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            customerName: "Maria Silva",
+            status: "PENDING",
+            totalAmount: 149.8,
+            items: {
+              create: [
+                { variantId: "var-aurora-p", quantity: 1, unitPrice: "89.90" },
+                { variantId: "var-perola-m", quantity: 1, unitPrice: "59.90" },
+              ],
+            },
+          },
+          include: expect.objectContaining({
+            items: expect.anything(),
+          }),
+        })
+      );
+      expect(result).toEqual(sampleOrder);
     });
   });
 
@@ -890,6 +984,54 @@ describe("Unidade — Camadas de Pedidos Administrativos (PBI #31 / Task #198 [r
       const cancel400Res = createMockResponse();
       await controller.cancel({ params: { id: "ord-1" } } as unknown as Request, cancel400Res);
       expect(cancel400Res.status).toHaveBeenCalledWith(400);
+    });
+
+    it("deve criar pedido via create retornando 201 Created e propagar OrderError e erro genérico 500", async () => {
+      const { OrderController } = await loadModule<OrderControllerModule>(
+        "../../controllers/order.controller"
+      );
+      const { OrderError } = await loadModule<OrderServiceModule>("../../services/order.service");
+
+      const createdOrder = {
+        id: "ord-new",
+        orderNumber: 1051,
+        status: "PENDING",
+        customerName: "Ana",
+        totalAmount: "89.90",
+        items: [],
+      };
+      const mockCreateOrder = vi
+        .fn()
+        .mockResolvedValueOnce(createdOrder)
+        .mockRejectedValueOnce(new OrderError("Estoque insuficiente.", 422))
+        .mockRejectedValueOnce(new Error("Unexpected DB failure"));
+
+      const controller = new OrderController({
+        listOrders: vi.fn(),
+        getOrderById: vi.fn(),
+        createOrder: mockCreateOrder,
+        confirmOrder: vi.fn(),
+        cancelOrder: vi.fn(),
+      });
+
+      const okRes = createMockResponse();
+      const payload = { items: [{ variantId: "var-aurora-p", quantity: 1 }], customerName: "Ana" };
+      await controller.create({ body: payload } as unknown as Request, okRes);
+      expect(mockCreateOrder).toHaveBeenCalledWith(payload);
+      expect(okRes.status).toHaveBeenCalledWith(201);
+      expect(okRes.json).toHaveBeenCalledWith(createdOrder);
+
+      const err422Res = createMockResponse();
+      await controller.create({ body: payload } as unknown as Request, err422Res);
+      expect(err422Res.status).toHaveBeenCalledWith(422);
+      expect(err422Res.json).toHaveBeenCalledWith({ error: "Estoque insuficiente." });
+
+      const err500Res = createMockResponse();
+      await controller.create({ body: payload } as unknown as Request, err500Res);
+      expect(err500Res.status).toHaveBeenCalledWith(500);
+      expect(err500Res.json).toHaveBeenCalledWith({
+        error: "Erro interno ao processar pedidos.",
+      });
     });
   });
 });
