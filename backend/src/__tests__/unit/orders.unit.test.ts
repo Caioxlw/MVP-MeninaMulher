@@ -25,10 +25,35 @@ interface RawOrderRecord {
   id: string;
   orderNumber: number;
   status: OrderStatusType;
+  customerName: string | null;
   totalAmount: unknown;
   items: RawOrderItemRecord[];
   createdAt: Date;
   updatedAt: Date;
+}
+
+interface RawOrderVariantRecord {
+  id: string;
+  size: string;
+  color: string;
+  stock: number;
+  productId: string;
+  product: {
+    id: string;
+    name: string;
+    price: unknown;
+    active: boolean;
+  };
+}
+
+interface CreateOrderRepositoryInput {
+  customerName: string | null;
+  totalAmount: number | string;
+  items: Array<{
+    variantId: string;
+    quantity: number;
+    unitPrice: number | string;
+  }>;
 }
 
 interface FormattedOrderItem {
@@ -45,6 +70,7 @@ interface FormattedOrder {
   id: string;
   orderNumber: number;
   status: OrderStatusType;
+  customerName: string | null;
   totalAmount: string | number;
   items: FormattedOrderItem[];
   createdAt: Date;
@@ -71,6 +97,17 @@ interface OrderStatusLogEntry {
   timestamp: string;
 }
 
+interface OrderCreatedLogEntry {
+  event: "ORDER_CREATED";
+  orderId: string;
+  orderNumber: number;
+  status: OrderStatusType;
+  totalAmount: string | number;
+  timestamp: string;
+}
+
+type OrderLogEntry = OrderStatusLogEntry | OrderCreatedLogEntry;
+
 interface OrderRepositoryModule {
   OrderRepository: new (dbClient?: unknown) => {
     findAll: (params: {
@@ -80,6 +117,8 @@ interface OrderRepositoryModule {
     }) => Promise<{ items: RawOrderRecord[]; total: number }>;
     findById: (id: string) => Promise<RawOrderRecord | null>;
     updateStatus: (id: string, status: OrderStatusType) => Promise<RawOrderRecord>;
+    findVariantsByIds: (ids: string[]) => Promise<RawOrderVariantRecord[]>;
+    createOrder: (data: CreateOrderRepositoryInput) => Promise<RawOrderRecord>;
   };
 }
 
@@ -92,7 +131,7 @@ interface OrderServiceModule {
   };
   OrderService: new (
     orderRepository?: unknown,
-    orderLogger?: (entry: OrderStatusLogEntry) => void
+    orderLogger?: (entry: OrderLogEntry) => void
   ) => {
     listOrders: (query?: {
       status?: unknown;
@@ -100,6 +139,10 @@ interface OrderServiceModule {
       limit?: unknown;
     }) => Promise<PaginatedOrdersResult>;
     getOrderById: (id: string) => Promise<FormattedOrder>;
+    createOrder: (payload: {
+      items: Array<{ variantId: string; quantity: number }>;
+      customerName?: string | null;
+    }) => Promise<FormattedOrder>;
     confirmOrder: (id: string, actorId?: string) => Promise<FormattedOrder>;
     cancelOrder: (id: string, actorId?: string) => Promise<FormattedOrder>;
   };
@@ -124,6 +167,7 @@ function createSampleRawOrder(overrides: Partial<RawOrderRecord> = {}): RawOrder
     id: "ord-1",
     orderNumber: 1001,
     status: "PENDING",
+    customerName: null,
     totalAmount: "149.80",
     createdAt: now,
     updatedAt: now,
@@ -163,6 +207,25 @@ function createSampleRawOrder(overrides: Partial<RawOrderRecord> = {}): RawOrder
         },
       },
     ],
+    ...overrides,
+  };
+}
+
+function createSampleRawVariant(
+  overrides: Partial<RawOrderVariantRecord> = {}
+): RawOrderVariantRecord {
+  return {
+    id: "var-aurora-p",
+    size: "P",
+    color: "Rubi",
+    stock: 10,
+    productId: "prod-aurora",
+    product: {
+      id: "prod-aurora",
+      name: "Conjunto Renda Aurora",
+      price: "89.90",
+      active: true,
+    },
     ...overrides,
   };
 }
@@ -330,7 +393,6 @@ describe("Unidade — Camadas de Pedidos Administrativos (PBI #31 / Task #198 [r
           },
         ],
       });
-      expect(response.data[0]).not.toHaveProperty("customerName");
       expect(response.data[0]).not.toHaveProperty("customerPhone");
     });
 
@@ -454,6 +516,301 @@ describe("Unidade — Camadas de Pedidos Administrativos (PBI #31 / Task #198 [r
       await expect(service.confirmOrder("ord-404")).rejects.toMatchObject({
         statusCode: 404,
       });
+    });
+
+    it("deve expor customerName (string | null) em listOrders e getOrderById", async () => {
+      const { OrderService } = await loadModule<OrderServiceModule>("../../services/order.service");
+
+      const namedOrder = createSampleRawOrder({ id: "ord-named", customerName: "Maria Silva" });
+      const unnamedOrder = createSampleRawOrder({ id: "ord-unnamed", customerName: null });
+
+      const service = new OrderService({
+        findAll: vi.fn().mockResolvedValue({
+          items: [namedOrder, unnamedOrder],
+          total: 2,
+        }),
+        findById: vi.fn().mockResolvedValueOnce(namedOrder).mockResolvedValueOnce(unnamedOrder),
+        updateStatus: vi.fn(),
+      });
+
+      const listResult = await service.listOrders();
+      expect(listResult.data[0].customerName).toBe("Maria Silva");
+      expect(listResult.data[1].customerName).toBeNull();
+
+      const namedDetail = await service.getOrderById("ord-named");
+      expect(namedDetail.customerName).toBe("Maria Silva");
+
+      const unnamedDetail = await service.getOrderById("ord-unnamed");
+      expect(unnamedDetail.customerName).toBeNull();
+    });
+
+    it("deve criar pedido PENDING via createOrder agregando variantId duplicados, recalculando unitPrice/totalAmount no servidor, fazendo trim de customerName, sem debitar estoque e emitindo ORDER_CREATED", async () => {
+      const { OrderService } = await loadModule<OrderServiceModule>("../../services/order.service");
+
+      const variantAurora = createSampleRawVariant({
+        id: "var-aurora-p",
+        stock: 5,
+        product: {
+          id: "prod-aurora",
+          name: "Conjunto Renda Aurora",
+          price: "89.90",
+          active: true,
+        },
+      });
+      const variantPerola = createSampleRawVariant({
+        id: "var-perola-m",
+        size: "M",
+        color: "Branco",
+        stock: 4,
+        productId: "prod-perola",
+        product: {
+          id: "prod-perola",
+          name: "Sutiã Renda Pérola",
+          price: "59.90",
+          active: true,
+        },
+      });
+
+      const createdRawOrder = createSampleRawOrder({
+        id: "ord-created-1",
+        orderNumber: 1050,
+        status: "PENDING",
+        customerName: "Maria Silva",
+        totalAmount: "329.60",
+        items: [
+          {
+            id: "item-1",
+            orderId: "ord-created-1",
+            variantId: "var-aurora-p",
+            quantity: 3,
+            unitPrice: "89.90",
+            variant: {
+              id: "var-aurora-p",
+              size: "P",
+              color: "Rubi",
+              productId: "prod-aurora",
+              product: { id: "prod-aurora", name: "Conjunto Renda Aurora" },
+            },
+          },
+          {
+            id: "item-2",
+            orderId: "ord-created-1",
+            variantId: "var-perola-m",
+            quantity: 1,
+            unitPrice: "59.90",
+            variant: {
+              id: "var-perola-m",
+              size: "M",
+              color: "Branco",
+              productId: "prod-perola",
+              product: { id: "prod-perola", name: "Sutiã Renda Pérola" },
+            },
+          },
+        ],
+      });
+
+      const mockFindVariantsByIds = vi.fn().mockResolvedValue([variantAurora, variantPerola]);
+      const mockCreateOrder = vi.fn().mockResolvedValue(createdRawOrder);
+      const mockLogger = vi.fn();
+
+      const service = new OrderService(
+        {
+          findAll: vi.fn(),
+          findById: vi.fn(),
+          updateStatus: vi.fn(),
+          findVariantsByIds: mockFindVariantsByIds,
+          createOrder: mockCreateOrder,
+        },
+        mockLogger
+      );
+
+      const result = await service.createOrder({
+        items: [
+          { variantId: "var-aurora-p", quantity: 1 },
+          { variantId: "var-perola-m", quantity: 1 },
+          { variantId: "var-aurora-p", quantity: 2 },
+        ],
+        customerName: "  Maria Silva  ",
+      });
+
+      expect(mockFindVariantsByIds).toHaveBeenCalledTimes(1);
+      const requestedIds = mockFindVariantsByIds.mock.calls[0][0] as string[];
+      expect(new Set(requestedIds)).toEqual(new Set(["var-aurora-p", "var-perola-m"]));
+
+      expect(mockCreateOrder).toHaveBeenCalledTimes(1);
+      const createInput = mockCreateOrder.mock.calls[0][0] as CreateOrderRepositoryInput;
+      expect(createInput.customerName).toBe("Maria Silva");
+      expect(Number(createInput.totalAmount)).toBeCloseTo(329.6, 2);
+      expect(createInput.items).toHaveLength(2);
+
+      const auroraItem = createInput.items.find((i) => i.variantId === "var-aurora-p");
+      const perolaItem = createInput.items.find((i) => i.variantId === "var-perola-m");
+      expect(auroraItem?.quantity).toBe(3);
+      expect(Number(auroraItem?.unitPrice)).toBeCloseTo(89.9, 2);
+      expect(perolaItem?.quantity).toBe(1);
+      expect(Number(perolaItem?.unitPrice)).toBeCloseTo(59.9, 2);
+
+      // Estoque não deve ser debitado na criação do pedido
+      expect(variantAurora.stock).toBe(5);
+      expect(variantPerola.stock).toBe(4);
+
+      expect(result).toMatchObject({
+        id: "ord-created-1",
+        orderNumber: 1050,
+        status: "PENDING",
+        customerName: "Maria Silva",
+      });
+      expect(Number(result.totalAmount)).toBeCloseTo(329.6, 2);
+
+      expect(mockLogger).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: "ORDER_CREATED",
+          orderId: "ord-created-1",
+          orderNumber: 1050,
+        })
+      );
+    });
+
+    it("deve normalizar customerName vazio ou apenas espaços para null em createOrder", async () => {
+      const { OrderService } = await loadModule<OrderServiceModule>("../../services/order.service");
+
+      const variantAurora = createSampleRawVariant({ id: "var-aurora-p", stock: 5 });
+      const createdOrder = createSampleRawOrder({
+        id: "ord-no-name",
+        customerName: null,
+        totalAmount: "89.90",
+      });
+
+      const mockCreateOrder = vi.fn().mockResolvedValue(createdOrder);
+
+      const service = new OrderService({
+        findAll: vi.fn(),
+        findById: vi.fn(),
+        updateStatus: vi.fn(),
+        findVariantsByIds: vi.fn().mockResolvedValue([variantAurora]),
+        createOrder: mockCreateOrder,
+      });
+
+      const result = await service.createOrder({
+        items: [{ variantId: "var-aurora-p", quantity: 1 }],
+        customerName: "   ",
+      });
+
+      expect(mockCreateOrder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          customerName: null,
+        })
+      );
+      expect(result.customerName).toBeNull();
+    });
+
+    it("deve lançar OrderError 400 em createOrder para payload inválido (items ausente/vazio/não-array, variantId inválido, quantity <= 0 ou não-inteiro, customerName inválido ou > 120 chars)", async () => {
+      const { OrderService } = await loadModule<OrderServiceModule>("../../services/order.service");
+
+      const mockFindVariantsByIds = vi.fn();
+      const mockCreateOrder = vi.fn();
+
+      const service = new OrderService({
+        findAll: vi.fn(),
+        findById: vi.fn(),
+        updateStatus: vi.fn(),
+        findVariantsByIds: mockFindVariantsByIds,
+        createOrder: mockCreateOrder,
+      });
+
+      const invalidPayloads: unknown[] = [
+        undefined,
+        {},
+        { items: "not-an-array" },
+        { items: [] },
+        { items: [{ variantId: "", quantity: 1 }] },
+        { items: [{ variantId: "   ", quantity: 1 }] },
+        { items: [{ variantId: 123, quantity: 1 }] },
+        { items: [{ variantId: "var-1", quantity: 0 }] },
+        { items: [{ variantId: "var-1", quantity: -2 }] },
+        { items: [{ variantId: "var-1", quantity: 1.5 }] },
+        { items: [{ variantId: "var-1", quantity: "2" }] },
+        { items: [{ variantId: "var-1", quantity: 1 }], customerName: 123 },
+        { items: [{ variantId: "var-1", quantity: 1 }], customerName: true },
+        { items: [{ variantId: "var-1", quantity: 1 }], customerName: "a".repeat(121) },
+      ];
+
+      for (const payload of invalidPayloads) {
+        await expect(
+          service.createOrder(
+            payload as {
+              items: Array<{ variantId: string; quantity: number }>;
+              customerName?: string | null;
+            }
+          )
+        ).rejects.toMatchObject({
+          statusCode: 400,
+        });
+      }
+
+      expect(mockFindVariantsByIds).not.toHaveBeenCalled();
+      expect(mockCreateOrder).not.toHaveBeenCalled();
+    });
+
+    it("deve lançar OrderError 404 para variação inexistente e 422 para produto inativo ou estoque insuficiente (sem debitar estoque)", async () => {
+      const { OrderService } = await loadModule<OrderServiceModule>("../../services/order.service");
+
+      const inactiveVariant = createSampleRawVariant({
+        id: "var-inactive",
+        stock: 10,
+        product: {
+          id: "prod-inactive",
+          name: "Produto Inativo",
+          price: "79.90",
+          active: false,
+        },
+      });
+      const lowStockVariant = createSampleRawVariant({
+        id: "var-low-stock",
+        stock: 2,
+        product: {
+          id: "prod-low-stock",
+          name: "Produto Estoque Baixo",
+          price: "79.90",
+          active: true,
+        },
+      });
+
+      const mockFindVariantsByIds = vi
+        .fn()
+        .mockResolvedValueOnce([]) // variação não encontrada -> 404
+        .mockResolvedValueOnce([inactiveVariant]) // produto inativo -> 422
+        .mockResolvedValueOnce([lowStockVariant]); // estoque insuficiente para soma (2 + 1 > 2) -> 422
+
+      const mockCreateOrder = vi.fn();
+
+      const service = new OrderService({
+        findAll: vi.fn(),
+        findById: vi.fn(),
+        updateStatus: vi.fn(),
+        findVariantsByIds: mockFindVariantsByIds,
+        createOrder: mockCreateOrder,
+      });
+
+      await expect(
+        service.createOrder({ items: [{ variantId: "var-inexistente", quantity: 1 }] })
+      ).rejects.toMatchObject({ statusCode: 404 });
+
+      await expect(
+        service.createOrder({ items: [{ variantId: "var-inactive", quantity: 1 }] })
+      ).rejects.toMatchObject({ statusCode: 422 });
+
+      await expect(
+        service.createOrder({
+          items: [
+            { variantId: "var-low-stock", quantity: 2 },
+            { variantId: "var-low-stock", quantity: 1 },
+          ],
+        })
+      ).rejects.toMatchObject({ statusCode: 422 });
+
+      expect(mockCreateOrder).not.toHaveBeenCalled();
+      expect(lowStockVariant.stock).toBe(2);
     });
   });
 
