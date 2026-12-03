@@ -61,7 +61,7 @@ export function Alert({ variant = "info", title, children, icon, action, onClose
   return (
     <div
       role="alert"
-      className={`rounded-2xl border p-4 flex items-start justify-between gap-3 ${styles.container}`}
+      className={`rounded-2xl border p-4 flex items-start justify-between gap-3 transition-colors ${styles.container}`}
     >
       <div className="flex items-start gap-3">
         <span

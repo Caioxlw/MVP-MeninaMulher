@@ -28,7 +28,7 @@ jobs:
       commit_message: ${{ steps.tdd.outputs.commit_message }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -37,12 +37,12 @@ jobs:
         env:
           TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          MSG=$(git log -1 --pretty=%B "$TARGET_SHA" | tr '\n' ' ')
+          MSG=$(git log -1 --pretty=%s "$TARGET_SHA")
           echo "commit_message=$MSG" >> "$GITHUB_OUTPUT"
-          echo "Detected commit message: $MSG"
+          echo "Detected commit subject: $MSG"
 
       - name: Check modified paths
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
@@ -85,10 +85,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "npm"
@@ -123,10 +123,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "npm"

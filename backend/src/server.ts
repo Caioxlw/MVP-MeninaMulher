@@ -1,14 +1,15 @@
-import express, { Request, Response } from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import express, { Request, Response } from "express";
 import rateLimit from "express-rate-limit";
-import { prisma } from "./lib/prisma";
 import path from "path";
-import { upload } from "./lib/upload";
+import { prisma } from "./lib/prisma";
+import { handleUploadSingleImage } from "./lib/upload";
 import { requireAdminAuth } from "./middlewares/auth.middleware";
 import { authRoutes } from "./routes/auth.routes";
 import { categoryRoutes } from "./routes/category.routes";
 import { adminColorRoutes, colorRoutes } from "./routes/color.routes";
+import { adminOrderRoutes, publicOrderRoutes } from "./routes/order.routes";
 import { adminProductRoutes, productRoutes } from "./routes/product.routes";
 
 dotenv.config();
@@ -40,6 +41,10 @@ app.use("/api/colors", colorRoutes);
 app.use("/api/admin/colors", adminColorRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/admin/products", adminProductRoutes);
+
+// Rotas de Pedidos (pública: POST /api/orders; administrativas: /api/admin/orders)
+app.use("/api/orders", publicOrderRoutes);
+app.use("/api/admin/orders", adminOrderRoutes);
 
 // Endpoint de Informações da Aplicação
 app.get("/api/info", (_req: Request, res: Response) => {
@@ -88,12 +93,12 @@ app.get("/api/health", async (_req: Request, res: Response) => {
   });
 });
 
-// Endpoint da Task #13: Prova de Conceito de Armazenamento de Fotos (protegido por ADMIN - RF11)
+// Endpoint de Armazenamento de Fotos (protegido por ADMIN - RF11, PBI #13 e #17 com limite de 10 MB)
 app.post(
   "/api/upload",
   apiLimiter,
   requireAdminAuth,
-  upload.single("image"),
+  handleUploadSingleImage,
   (req: Request, res: Response): void => {
     if (!req.file) {
       res.status(400).json({ success: false, message: "Nenhum arquivo enviado." });
@@ -111,7 +116,7 @@ app.post(
         fileName: req.file.filename,
         size: req.file.size,
         mimetype: req.file.mimetype,
-        url: fileUrl, // <--- Link público que será usado no produto
+        url: fileUrl,
       },
     });
   }

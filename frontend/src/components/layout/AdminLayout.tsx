@@ -1,7 +1,8 @@
 import { Archive, LogOut, Package, ShoppingBag } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ROUTES } from "../../routes/routes.config";
+import { clearAdminSession, getAdminSession } from "../../services/authApi";
 
 export interface AdminLayoutProps {
   children?: ReactNode;
@@ -17,8 +18,15 @@ interface AdminNavSection {
   badge?: number;
 }
 
-export function AdminLayout({ children, pendingOrdersCount = 2 }: AdminLayoutProps) {
+export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutProps) {
   const location = useLocation();
+  const navigate = useNavigate();
+  const session = getAdminSession();
+
+  const handleLogout = () => {
+    clearAdminSession();
+    navigate(ROUTES.admin.login, { replace: true });
+  };
 
   const sections: AdminNavSection[] = [
     {
@@ -55,23 +63,20 @@ export function AdminLayout({ children, pendingOrdersCount = 2 }: AdminLayoutPro
       {/* Menu Lateral no Computador (>= 768px) */}
       <aside
         aria-label="Menu lateral do painel administrativo"
-        className="hidden md:flex md:w-60 lg:w-64 md:flex-col md:fixed md:inset-y-0 bg-brand-soft border-r border-brand-border justify-between z-30"
+        className="hidden md:flex md:w-60 lg:w-64 md:flex-col md:fixed md:inset-y-0 bg-brand-surface border-r border-brand-border justify-between z-30"
       >
         <div>
           {/* Logo na Sidebar */}
-          <div className="h-20 px-6 flex flex-col justify-center border-b border-brand-border">
+          <div className="h-16 px-6 flex items-center border-b border-brand-border">
             <Link to={ROUTES.admin.orders} className="no-underline">
-              <span className="font-editorial text-xl font-bold text-brand-primary block leading-tight">
+              <span className="font-editorial text-xl font-bold text-[#520139] block leading-tight">
                 Menina Mulher
-              </span>
-              <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-muted block">
-                Lingerie Boutique
               </span>
             </Link>
           </div>
 
           {/* Links da Sidebar */}
-          <nav aria-label="Navegação lateral do painel" className="p-4 space-y-1.5">
+          <nav aria-label="Navegação lateral do painel" className="p-3 space-y-1">
             {sections.map((section) => {
               const Icon = section.icon;
               const active = isSectionActive(section);
@@ -81,10 +86,10 @@ export function AdminLayout({ children, pendingOrdersCount = 2 }: AdminLayoutPro
                   to={section.path}
                   aria-current={active ? "page" : undefined}
                   data-testid={`admin-sidebar-link-${section.key}`}
-                  className={`touch-target flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold no-underline transition-colors ${
+                  className={`touch-target flex items-center justify-between px-4 py-2.5 rounded-xl text-sm no-underline transition-colors ${
                     active
-                      ? "bg-brand-primary text-white shadow-xs"
-                      : "text-text-secondary hover:bg-brand-surface hover:text-brand-plum"
+                      ? "bg-brand-blush/40 text-brand-primary font-semibold"
+                      : "text-[#520139]/80 font-medium hover:bg-brand-soft hover:text-[#520139]"
                   }`}
                 >
                   <span className="inline-flex items-center gap-3">
@@ -94,7 +99,7 @@ export function AdminLayout({ children, pendingOrdersCount = 2 }: AdminLayoutPro
                   {typeof section.badge === "number" && section.badge > 0 && (
                     <span
                       className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                        active ? "bg-white text-brand-primary" : "bg-brand-primary text-white"
+                        active ? "bg-brand-primary text-white" : "bg-brand-blush text-[#520139]"
                       }`}
                     >
                       {section.badge}
@@ -108,41 +113,35 @@ export function AdminLayout({ children, pendingOrdersCount = 2 }: AdminLayoutPro
 
         {/* Rodapé da Sidebar: Sair do Painel */}
         <div className="p-4 border-t border-brand-border">
-          <Link
-            to={ROUTES.admin.login}
-            className="touch-target flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-text-secondary hover:bg-brand-surface hover:text-brand-primary no-underline transition-colors"
+          <button
+            type="button"
+            data-testid="admin-sidebar-logout"
+            onClick={handleLogout}
+            className="w-full touch-target flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-text-secondary hover:bg-brand-surface hover:text-brand-primary cursor-pointer transition-colors"
           >
             <LogOut className="w-4 h-4" />
             <span>Sair do Painel</span>
-          </Link>
+          </button>
         </div>
       </aside>
 
       {/* Coluna Principal (Cabeçalho + Conteúdo + Navegação Inferior Mobile) */}
       <div className="flex-1 flex flex-col md:pl-60 lg:pl-64 min-w-0">
         {/* Cabeçalho Superior do Painel */}
-        <header className="sticky top-0 z-20 bg-brand-surface border-b border-brand-border px-4 md:px-6 lg:px-8 py-3 md:h-20 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 bg-brand-surface border-b border-brand-border px-4 md:px-6 lg:px-8 py-2.5 md:h-16 flex items-center justify-between gap-3">
           {/* Identificação Mobile (< 768px) */}
           <div className="md:hidden">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-brand-primary block">
-              Menina Mulher
-            </span>
-            <p className="font-editorial text-2xl font-bold text-brand-plum leading-tight">
+            <p className="font-editorial text-xl font-bold text-[#520139] leading-tight">
               {activeSection.label}
             </p>
           </div>
 
           {/* Identificação Desktop (>= 768px) */}
-          <div className="hidden md:flex items-center gap-4">
-            <div>
-              <p className="text-sm font-bold text-text-primary leading-tight">
-                Boutique Menina Mulher
-              </p>
-              <span className="text-xs text-brand-muted">
-                Menina Mulher • Painel de Gestão Exclusiva
-              </span>
-            </div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-brand-blush text-brand-plum">
+          <div className="hidden md:flex items-center gap-3">
+            <p className="text-sm font-semibold text-[#520139] leading-tight">
+              {activeSection.label}
+            </p>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-brand-blush/40 text-[#520139]">
               <span className="w-2 h-2 rounded-full bg-status-success" />
               Boutique Aberta
             </span>
@@ -150,8 +149,8 @@ export function AdminLayout({ children, pendingOrdersCount = 2 }: AdminLayoutPro
 
           {/* Avatar / Selo MM à Direita */}
           <div className="flex items-center gap-3">
-            <span className="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-brand-blush text-brand-plum">
-              <span className="w-2 h-2 rounded-full bg-brand-primary" />
+            <span className="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-brand-blush text-brand-plum whitespace-nowrap shrink-0">
+              <span className="w-2 h-2 rounded-full bg-status-success" />
               Boutique Aberta
             </span>
             <div className="flex items-center gap-2.5">
@@ -159,9 +158,22 @@ export function AdminLayout({ children, pendingOrdersCount = 2 }: AdminLayoutPro
                 MM
               </span>
               <div className="hidden sm:block text-left">
-                <p className="text-xs font-bold text-text-primary leading-tight">Proprietária MM</p>
-                <p className="text-[11px] text-brand-muted">Empresária & Vendedora</p>
+                <p className="text-xs font-bold text-text-primary leading-tight">
+                  {session?.user.name ?? "Proprietária MM"}
+                </p>
+                <p className="text-[11px] text-brand-muted">
+                  {session?.user.email ?? "Empresária & Vendedora"}
+                </p>
               </div>
+              <button
+                type="button"
+                data-testid="admin-mobile-logout"
+                aria-label="Sair do Painel"
+                onClick={handleLogout}
+                className="md:hidden min-w-11 min-h-11 rounded-xl border border-brand-border bg-brand-soft text-brand-plum hover:text-brand-primary inline-flex items-center justify-center cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
             </div>
           </div>
         </header>

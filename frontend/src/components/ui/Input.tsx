@@ -56,10 +56,10 @@ export function Input({
       )}
 
       <div
-        className={`flex items-center min-h-[44px] rounded-xl bg-brand-soft border px-3.5 transition-colors ${
+        className={`flex items-center min-h-[44px] rounded-xl bg-brand-soft border px-3.5 transition-all duration-200 ${
           error
-            ? "border-status-danger bg-status-danger-bg/30"
-            : "border-brand-border focus-within:border-brand-primary focus-within:bg-brand-surface"
+            ? "border-status-danger bg-status-danger-bg/30 focus-within:ring-2 focus-within:ring-status-danger/20"
+            : "border-brand-border focus-within:ring-2 focus-within:ring-brand-blush focus-within:border-brand-primary focus-within:bg-brand-surface"
         }`}
       >
         {leftIcon && (

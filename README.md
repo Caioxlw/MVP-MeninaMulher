@@ -146,6 +146,14 @@ JWT_SECRET="troque-este-segredo-jwt-em-producao"
 DATABASE_URL="postgresql://postgres:SUA_SENHA@localhost:5432/mvp_menina_mulher?schema=public"
 ```
 
+Para testar o redirecionamento de pedidos da Sacola para o seu próprio WhatsApp localmente (sem enviar seu número pessoal em commits para o repositório), crie um arquivo `frontend/.env.local` (ignorado pelo Git) com a variável `VITE_STORE_WHATSAPP_NUMBER`:
+
+```env
+VITE_STORE_WHATSAPP_NUMBER=5511987654321
+```
+
+> ⚠️ **Lembrete Importante (WhatsApp da Loja):** Por padrão, o código versionado utiliza um número fictício de demonstração (`5511987654321`) para evitar o envio de mensagens de teste para números reais durante o desenvolvimento da equipe. **Lembre-se de trocar/configurar `VITE_STORE_WHATSAPP_NUMBER` com o número oficial da loja Menina Mulher antes da homologação final e entrega em produção (`PBI #27` / `PBI #36`).**
+
 Em seguida, aplique as migrações iniciais do Prisma:
 
 ```bash
@@ -224,12 +232,192 @@ docker compose up -d --build
 
 - `GET /api/products/:productId/variants` - Lista todas as variações (`id`, `size`, `color`, `stock`) de um produto ordenadas por tamanho e cor, ou retorna `404 Not Found` se o produto não existir (Público — `RF02`, `RF04`, `US02`, `US03`)
 - `POST /api/products/:productId/variants` - Cria uma variação individual (`{ size, color, stock? }`) ou um lote atômico (`{ variants: [...] }`) em transação, padronizando `size` para `UPPERCASE`, aplicando `trim()` em `color`, validando `stock >= 0` inteiro e bloqueando colisões case-insensitive com `409 Conflict` (`ADMIN` — `RF11`, `RF12`, `RNF09`, `US09`, `US10`)
-- `PATCH /api/products/:productId/variants/:variantId` - Atualiza `size`, `color` e/ou `stock` (`>= 0`) de uma variação pertencente ao produto, bloqueando colisões de combinação com `409 Conflict` (`ADMIN` — `RF11`, `RF12`, `US10`)
+- `PATCH /api/products/:productId/variants/:variantId` - Atualiza `size`, `color` e/ou `stock` (`>= 0`) de uma variação pertencente ao produto, bloqueando colisões de combinação com `409 Conflict` (`ADMIN` — `RF11`, `RF12`, `RF13`, `US10`)
 - `DELETE /api/products/:productId/variants/:variantId` - Remove uma variação sem histórico de vendas ou retorna `409 Conflict` amigável orientando zerar o estoque (`stock = 0`) caso já possua `OrderItem` vinculado (`ADMIN` — `RF11`, `RF12`, `RNF09`)
 
-### Upload de Mídia (`PBI #13`)
+### Ajuste Manual de Estoque (`PBI #19`)
 
-- `POST /api/upload` - Envio de imagem de produto (JPG, PNG, WEBP até 5MB), protegido pelo middleware `requireAdminAuth` (`Authorization: Bearer <token>`) (`ADMIN` — `RF11`, `RF12`)
+Permite à empresária atualizar rapidamente o saldo em estoque (`stock >= 0`) de uma variação após vendas físicas ou reposição de mercadorias (`RF11`, `RF13`, `RNF04`, `RNF09`, `US10`).
+
+- **Endpoint**: `PATCH /api/products/:productId/variants/:variantId`
+- **Acesso**: `ADMIN` (`Authorization: Bearer <token>`)
+- **Parâmetros de Rota**:
+  - `productId`: ID do produto proprietário da variação
+  - `variantId`: ID da variação a ter o saldo atualizado
+
+**Exemplo de Requisição (`cURL`)**:
+
+```bash
+curl -X PATCH http://localhost:3001/api/products/<productId>/variants/<variantId> \
+  -H "Authorization: Bearer <token_admin>" \
+  -H "Content-Type: application/json" \
+  -d '{ "stock": 10 }'
+```
+
+**Respostas Previstas**:
+
+| Status             | Descrição                                                                                                                            |
+| :----------------- | :----------------------------------------------------------------------------------------------------------------------------------- |
+| `200 OK`           | Retorna o objeto completo da variação (`id`, `productId`, `size`, `color`, `stock`, `createdAt`, `updatedAt`) com o saldo atualizado |
+| `400 Bad Request`  | Rejeita valores negativos, decimais, strings não numéricas ou payload sem campos válidos                                             |
+| `401 Unauthorized` | Token JWT ausente, inválido ou expirado                                                                                              |
+| `404 Not Found`    | Produto inexistente ou variação não pertencente ao `productId` informado                                                             |
+
+**Log Estruturado de Auditoria (`STOCK_ADJUSTMENT`)**:
+
+Sempre que o saldo em estoque (`stock`) for efetivamente alterado, a camada de serviço emite no log da aplicação (`console.info`) um evento JSON estruturado:
+
+```json
+{
+  "event": "STOCK_ADJUSTMENT",
+  "productId": "prod_123",
+  "variantId": "var_456",
+  "previousStock": 5,
+  "newStock": 10,
+  "delta": 5,
+  "actorId": "admin_789",
+  "timestamp": "2026-11-12T22:00:00.000Z"
+}
+```
+
+### Disponibilidade por Variação e Validação de Carrinho (`PBI #21`)
+
+Todas as variações retornadas pelas rotas de produtos (`GET /api/products`, `GET /api/products/:id`, `GET /api/admin/products`, `GET /api/admin/products/:id`) e de variações (`GET /api/products/:productId/variants`, `POST`, `PATCH`) incluem o status de disponibilidade calculado dinamicamente a partir de `stock` (`RF04`, `RF05`, `RNF09`, `US03`):
+
+| Regra de Estoque  | `availabilityStatus` | `availabilityLabel`  | `available` |
+| :---------------- | :------------------- | :------------------- | :---------- |
+| `stock === 0`     | `"OUT_OF_STOCK"`     | `"esgotado"`         | `false`     |
+| `1 <= stock <= 3` | `"LOW_STOCK"`        | `"últimas unidades"` | `true`      |
+| `stock > 3`       | `"AVAILABLE"`        | `"disponível"`       | `true`      |
+
+- **Validação de Adição ao Carrinho (`RF05`)**:
+  - **Endpoint**: `POST /api/products/:productId/variants/:variantId/validate-cart` (Público)
+  - **Payload**: `{ "quantity": 1 }` (opcional, padrão `1`)
+  - **Respostas**:
+    - `200 OK`: Variação disponível para a quantidade solicitada (retorna o objeto da variação com os campos de disponibilidade).
+    - `400 Bad Request`: Quantidade inválida (`<= 0` ou não inteira).
+    - `404 Not Found`: Produto ou variação inexistente (ou não pertencente ao produto).
+    - `409 Conflict`: Variação esgotada (`stock === 0`) ou quantidade solicitada superior ao saldo disponível (`quantity > stock`).
+
+### Registro Público de Pedido (`POST /api/orders`)
+
+Permite registrar um novo pedido a partir da sacola antes do redirecionamento para o WhatsApp, sem autenticação obrigatória (protegido por _rate limiting_). Os preços (`unitPrice` como _snapshot_ de `product.price` e `totalAmount`) são calculados exclusivamente no servidor, variações duplicadas em `items` têm suas quantidades agregadas e o pedido é criado com `status: "PENDING"` sem debitar estoque.
+
+- **Endpoint**: `POST /api/orders` (Público, _rate-limited_)
+- **Payload da Requisição (`application/json`)**:
+
+```json
+{
+  "items": [
+    {
+      "variantId": "var_123",
+      "quantity": 2
+    }
+  ],
+  "customerName": "Maria Silva"
+}
+```
+
+- `items` (obrigatório): lista não vazia de itens `{ variantId: string, quantity: number }` (`quantity` inteiro `>= 1`).
+- `customerName` (opcional, `string | null`): nome de identificação informado no pedido. Aplica `trim()`, normaliza strings vazias para `null` e limita a no máximo **120 caracteres** (`RNF06`).
+
+- **Resposta `201 Created`**:
+
+```json
+{
+  "id": "ord_123",
+  "orderNumber": 1001,
+  "status": "PENDING",
+  "customerName": "Maria Silva",
+  "totalAmount": "179.80",
+  "items": [
+    {
+      "id": "oi_456",
+      "variantId": "var_123",
+      "quantity": 2,
+      "unitPrice": "89.90",
+      "size": "M",
+      "color": "Preto",
+      "productName": "Vestido Midi Floral"
+    }
+  ],
+  "createdAt": "2026-12-02T21:40:00.000Z",
+  "updatedAt": "2026-12-02T21:40:00.000Z"
+}
+```
+
+- **Respostas de Erro**:
+  - `400 Bad Request`: Payload inválido (`items` ausente/vazio, `variantId` inválido, `quantity` não inteiro ou `< 1`, `customerName` não string ou com mais de 120 caracteres).
+  - `404 Not Found`: Variação de produto não encontrada.
+  - `422 Unprocessable Entity`: Produto inativo (`active: false`) ou estoque insuficiente para a quantidade solicitada.
+
+### Pedidos Administrativos (`PBI #31` e `PBI #33`)
+
+Permite à empresária listar, consultar detalhes, confirmar (com baixa automática e atômica de estoque) ou cancelar pedidos pendentes registrados pelo fluxo WhatsApp $\rightarrow$ Painel (`RF14`, `RF15`, `RNF05`, `RNF06`, `RNF09`, `US12`):
+
+- `GET /api/admin/orders` - Lista pedidos ordenados por `createdAt desc`, com filtro opcional `?status=PENDING|CONFIRMED|CANCELLED` e paginação (`?page=1&limit=20`, máximo `limit=100`). Retorna `customerName: string | null` e os itens achatados (`variantId`, `quantity`, `unitPrice`, `size`, `color`, `productName`) sem expor dados pessoais sensíveis de clientes (`ADMIN` — `RF14`, `RNF05`, `RNF06`).
+- `GET /api/admin/orders/:id` - Consulta os detalhes completos de um pedido específico e seus itens, ou retorna `404 Not Found` se o pedido não existir (`ADMIN` — `RF14`, `RNF05`, `RNF06`).
+- `PATCH /api/admin/orders/:id/confirm` - Confirma um pedido `PENDING` (`PENDING -> CONFIRMED`) e debita automaticamente o estoque de cada variação em transação atômica (`$transaction`), protegendo contra saldo negativo e confirmações simultâneas (`RNF09`). Retorna `200 OK`, `404 Not Found` se inexistente ou `409 Conflict` se já estiver `CONFIRMED`/`CANCELLED`, se algum item não tiver estoque suficiente (com rollback total) ou em conflito de concorrência (`ADMIN` — `RF15`, `RNF05`, `RNF09`).
+- `PATCH /api/admin/orders/:id/cancel` - Cancela um pedido com status `PENDING` (`PENDING -> CANCELLED`), retornando `200 OK`, `404 Not Found` se inexistente ou `409 Conflict` se já estiver `CONFIRMED` ou `CANCELLED` (`ADMIN` — `RF15`, `RNF05`).
+
+**Exemplo de Resposta (`GET /api/admin/orders`)**:
+
+```json
+{
+  "data": [
+    {
+      "id": "ord_123",
+      "orderNumber": 1001,
+      "status": "PENDING",
+      "customerName": null,
+      "totalAmount": "179.80",
+      "items": [
+        {
+          "id": "oi_456",
+          "variantId": "var_123",
+          "quantity": 2,
+          "unitPrice": "89.90",
+          "size": "M",
+          "color": "Preto",
+          "productName": "Vestido Midi Floral"
+        }
+      ],
+      "createdAt": "2026-12-02T21:40:00.000Z",
+      "updatedAt": "2026-12-02T21:40:00.000Z"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "limit": 20,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+**Log Estruturado de Auditoria (`ORDER_STATUS_CHANGE`)**:
+
+Sempre que um pedido tem seu status alterado via confirmação ou cancelamento, o `OrderService` emite no log da aplicação (`console.info`) um evento JSON estruturado:
+
+```json
+{
+  "event": "ORDER_STATUS_CHANGE",
+  "orderId": "ord_123",
+  "orderNumber": 1001,
+  "previousStatus": "PENDING",
+  "newStatus": "CONFIRMED",
+  "actorId": "admin_789",
+  "timestamp": "2026-11-14T07:10:00.000Z"
+}
+```
+
+### Upload e Galeria de Fotos de Produtos (`PBI #13` e `PBI #17`)
+
+- `POST /api/upload` - Envio avulso de arquivo de imagem (`JPG`, `PNG`, `WEBP` até **10 MB**), protegido pelo middleware `requireAdminAuth` (`Authorization: Bearer <token>`) (`ADMIN` — `RF11`, `RF12`).
+- `GET /api/products/:productId/images` - Lista a galeria de fotos (`id`, `url`, `altText`, `position`) de um produto ordenada por `position ASC` (Público — `RF02`, `RF04`, `US01`).
+- `POST /api/products/:productId/images` - Vincula uma nova foto ao produto por upload de arquivo multipart (`image`, `JPG/PNG/WEBP` até **10 MB**) ou por link JSON (`{ url, altText?, position?, isPrimary? }`), preenchendo automaticamente `altText` com o nome da peça caso não seja informado (`ADMIN` — `RF11`, `RF12`, `RNF02`, `RNF07`, `US09`).
+- `PATCH /api/products/:productId/images/:imageId` - Atualiza `altText` e/ou `position` (permitindo definir uma foto como **Foto Principal / Capa** em `position: 0` e reordenar as demais) (`ADMIN` — `RF11`, `RF12`, `RNF07`, `US11`).
+- `DELETE /api/products/:productId/images/:imageId` - Remove uma foto da galeria do produto e renormaliza as posições restantes (`0, 1, 2...`), mantendo sempre uma foto principal quando houver imagens (`ADMIN` — `RF11`, `RF12`, `US11`).
 
 ---
 

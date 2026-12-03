@@ -45,7 +45,7 @@ function resolveBadge(
     return { label: badgeText ?? "Últimas unidades", variant: "lowStock" };
   }
   if (badgeText) {
-    return { label: badgeText, variant: badgeVariant ?? "brand" };
+    return { label: badgeText, variant: badgeVariant ?? "blush" };
   }
   return null;
 }
@@ -96,18 +96,18 @@ export function ProductCard({
   return (
     <article
       data-testid={`product-card-${id}`}
-      className="bg-brand-surface border border-brand-border rounded-2xl p-3 sm:p-4 flex flex-col justify-between shadow-xs hover:border-brand-primary/30 transition-colors"
+      className="group bg-brand-surface border border-brand-border rounded-2xl overflow-hidden flex flex-col justify-between shadow-xs hover:border-brand-primary/30 hover:shadow-md transition-all duration-300"
     >
       <div>
-        {/* Moldura da Foto + Etiqueta + Favorito */}
-        <div className="relative aspect-3/4 rounded-xl bg-brand-soft border border-brand-border overflow-hidden mb-3 flex flex-col justify-between p-2.5">
+        {/* Foto 3:4 full-bleed no topo + Etiqueta + Favorito flutuante */}
+        <div className="relative aspect-3/4 bg-brand-soft overflow-hidden flex flex-col justify-between p-2.5 sm:p-3">
           {imageUrl ? (
             <img
               src={imageUrl}
               alt={imageAlt ?? name}
               loading="lazy"
-              className={`absolute inset-0 w-full h-full object-cover ${
-                isOutOfStock ? "grayscale opacity-65" : ""
+              className={`absolute inset-0 w-full h-full object-cover transition-transform duration-500 ${
+                isOutOfStock ? "grayscale opacity-65" : "group-hover:scale-[1.03]"
               }`}
             />
           ) : (
@@ -135,7 +135,7 @@ export function ProductCard({
                   isFavorite ? `Remover ${name} dos favoritos` : `Adicionar ${name} aos favoritos`
                 }
                 aria-pressed={isFavorite}
-                className="touch-target rounded-full bg-brand-surface/90 border border-brand-border inline-flex items-center justify-center text-brand-primary shadow-xs hover:bg-brand-surface"
+                className="touch-target min-h-[44px] min-w-[44px] rounded-full bg-white/85 backdrop-blur-xs border border-brand-border/80 inline-flex items-center justify-center text-brand-primary shadow-xs hover:bg-white transition-all cursor-pointer"
               >
                 <Heart className={`w-4 h-4 ${isFavorite ? "fill-brand-primary" : ""}`} />
               </button>
@@ -143,41 +143,54 @@ export function ProductCard({
           </div>
         </div>
 
-        {/* Categoria, Nome e Subtítulo */}
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">
-          {category}
-        </p>
-        <h3 className="font-editorial text-sm sm:text-base font-bold text-brand-plum leading-snug">
-          {name}
-        </h3>
-        {subtitle && <p className="text-xs text-text-secondary mt-0.5">{subtitle}</p>}
+        {/* Informações abaixo da foto */}
+        <div className="p-3.5 sm:p-4 pb-0">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">
+            {category}
+          </p>
+          <h3 className="font-editorial text-sm sm:text-base font-bold text-brand-plum leading-snug mt-0.5">
+            {name}
+          </h3>
+          {subtitle && <p className="text-xs text-text-secondary mt-0.5">{subtitle}</p>}
 
-        {/* Cores e Tamanhos Disponíveis */}
-        {(colors.length > 0 || sizes.length > 0) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5">
-            {colors.length > 0 && (
-              <div className="flex items-center gap-1" aria-label="Cores disponíveis">
-                {colors.map((colorValue) => (
-                  <ColorSwatch
-                    key={colorValue}
-                    colorName={colorValue.startsWith("#") ? undefined : colorValue}
-                    colorHex={colorValue.startsWith("#") ? colorValue : undefined}
-                    size="xs"
-                  />
-                ))}
-              </div>
-            )}
-            {sizes.length > 0 && (
-              <span className="text-[11px] font-medium text-brand-muted">
-                Tam: {sizes.join(", ")}
-              </span>
-            )}
-          </div>
-        )}
+          {/* Cores e Pills de Tamanho */}
+          {(colors.length > 0 || sizes.length > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5">
+              {colors.length > 0 && (
+                <div className="flex items-center gap-1.5" aria-label="Cores disponíveis">
+                  {colors.map((colorValue) => (
+                    <ColorSwatch
+                      key={colorValue}
+                      colorName={colorValue.startsWith("#") ? undefined : colorValue}
+                      colorHex={colorValue.startsWith("#") ? colorValue : undefined}
+                      size="sm"
+                      className="shadow-2xs"
+                    />
+                  ))}
+                </div>
+              )}
+              {sizes.length > 0 && (
+                <div
+                  className="flex flex-wrap items-center gap-1"
+                  aria-label="Tamanhos disponíveis"
+                >
+                  {sizes.map((size) => (
+                    <span
+                      key={size}
+                      className="inline-flex items-center justify-center min-w-[24px] px-2 py-0.5 rounded-full bg-brand-soft border border-brand-border text-[11px] font-semibold text-brand-plum"
+                    >
+                      {size}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Preço + Botão de Ação (>= 44px) */}
-      <div className="mt-3 pt-3 border-t border-brand-border space-y-2.5">
+      <div className="p-3.5 sm:p-4 pt-3 mt-3 border-t border-brand-border space-y-2.5">
         <div className="flex items-baseline justify-between gap-1">
           <span className="text-sm sm:text-base font-bold text-brand-primary">
             {formatPrice(price)}

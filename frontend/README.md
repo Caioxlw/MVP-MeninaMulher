@@ -135,3 +135,37 @@ import { EmptyState } from "./components/ui";
   - **Ajuste Rápido (`-` / `+`)**: Botões acessíveis de no mínimo `44x44 px` (`RNF07`) com bloqueio automático de estoque negativo (`stock >= 0`, `RNF09`).
   - **Cadastro, Edição e Exclusão de Variações (`RF04`, `RF13`, `US10`)**: Normalização de tamanho em `UPPERCASE`, prevenção de duplicidade `(produto, tamanho, cor)` _case-insensitive_ e proteção contra exclusão de variações vinculadas a pedidos.
   - **Busca, Filtros por Status e Exportação CSV**: Filtros rápidos (`Todas`, `Estoque Regular`, `Baixo Estoque`, `Esgotadas`) e geração de planilha auditável.
+
+## Disponibilidade por Variação e Bloqueio de Esgotados (`/produto/:id` — PBI #97)
+
+- **Tela da Loja**: `src/pages/store/StoreProductDetailScreen.tsx`
+- **Serviço de Disponibilidade**: `src/services/availability.ts`
+- **Funcionalidades (`RF04`, `RF05`, `RNF01`, `RNF07`, `US03`)**:
+  - **Etiquetas Textuais Acessíveis**: Indica claramente `Disponível`, `Últimas unidades` ou `Esgotado` em cada opção de cor e tamanho, sem depender apenas de cor (`RNF07`).
+  - **Bloqueio de Variações Esgotadas (`RF05`)**: Cores e tamanhos com `stock === 0` recebem `disabled` e `aria-disabled="true"` (com área mínima de `44x44 px`), impedindo sua seleção e bloqueando o botão **"Adicionar à sacola"** quando a peça está esgotada.
+  - **Trava de Quantidade pelo Estoque**: O seletor `-` / `+` limita a quantidade máxima selecionável pela cliente ao saldo disponível da variação escolhida.
+
+## Login da Empresária e Proteção de Rotas do Painel (`/painel/login` — PBI #99)
+
+- **Tela e Guardião de Rotas**: `src/pages/admin/AdminLoginScreen.tsx` (`AdminLoginScreen` e `ProtectedAdminRoute`)
+- **Serviço de Autenticação**: `src/services/authApi.ts` (`POST /api/auth/login` e `GET /api/auth/me`)
+- **Funcionalidades (`RF11`, `RNF01`, `RNF04`, `RNF05`, `RNF07`)**:
+  - **Proteção de Rotas Privadas (`ProtectedAdminRoute`)**: Redireciona automaticamente acessos não autenticados em `/painel/pedidos`, `/painel/produtos` e `/painel/estoque` para `/painel/login`.
+  - **Autenticação e Sessão**: Armazena o token JWT e dados públicos da empresária em `localStorage`, exibe alertas de erro acessíveis e redireciona para a página solicitada após o login.
+  - **Logout em 1 Toque**: Botão **Sair do Painel** na barra lateral (Desktop) e no cabeçalho (Mobile) encerrando a sessão e bloqueando novo acesso sem login.
+
+## Listagem de Produtos Ativos no Catálogo Público (`/` e `/catalogo` — PBI #20)
+
+- **Serviço de Catálogo**: `src/services/catalogApi.ts` (`GET /api/products` e `GET /api/products/:id`)
+- **Telas Conectadas**: `StoreHomeScreen` (`/`), `StoreCatalogScreen` (`/catalogo` e `/categoria/:slug`) e `StoreProductDetailScreen` (`/produto/:id`)
+- **Funcionalidades (`RF02`, `RNF01`, `RNF02`, `RNF07`, `US01`)**:
+  - **Produtos Ativos do Banco**: Consome `GET /api/products` exibindo exclusivamente peças com `active: true`, com foto principal (`images[0].url` ordenada por `position`) e texto alternativo (`altText`), nome, descrição curta, preço formatado em BRL, tamanhos/cores das variações e etiqueta de disponibilidade.
+  - **Tratamento de Estados de Carregamento e Indisponibilidade**: Exibe indicador de carregamento durante a busca e `Alert` + `EmptyState` com ação **"Tentar novamente"** caso o servidor back-end esteja offline.
+
+## Página de Detalhes do Produto com Galeria, Tamanhos e Cores (`/produto/:id` — PBI #22)
+
+- **Tela de Detalhes**: `src/pages/store/StoreProductDetailScreen.tsx`
+- **Serviço de Detalhes e Galeria**: `src/services/catalogApi.ts` (`fetchPublicProductDetail` e `resolveProductGalleryImages`)
+- **Funcionalidades (`RF04`, `RF05`, `RNF01`, `RNF07`, `US01`, `US03`)**:
+  - **Galeria Interativa de Múltiplas Fotos**: Exibe a foto selecionada com `altText`, contador de imagens (`1 / N`), miniaturas clicáveis (`>= 44x44 px`) com `aria-pressed` e botões **Foto anterior** / **Próxima foto** (`>= 44x44 px`).
+  - **Dados Reais e Tratamento de 404**: Exibe nome, categoria clicável, descrição completa cadastrada no banco, preço em BRL, código de referência e seleção de cores/tamanhos; caso o produto não exista ou esteja oculto (`404`), apresenta `Alert` e `EmptyState` com botão para retornar ao catálogo.

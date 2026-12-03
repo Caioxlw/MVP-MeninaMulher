@@ -43,16 +43,19 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "npm"
 
       - name: Install dependencies
-        run: npm run install:all
+        run: |
+          npm install --workspaces=false --no-package-lock
+          npm --prefix backend install
+          npm --prefix frontend install
 
       - name: Run Linter & Format Check
         run: |
@@ -77,7 +80,7 @@ jobs:
 
     steps:
       - name: Deploy via SSH to Oracle Cloud Infrastructure
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         env:
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
         with:

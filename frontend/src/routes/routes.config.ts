@@ -10,7 +10,6 @@ export const ROUTES = {
     productDetail: "/produto/:id",
     bag: "/sacola",
     favorites: "/favoritos",
-    profile: "/perfil",
     sizeGuide: "/guia-medidas",
   },
   admin: {
@@ -66,12 +65,6 @@ export const STORE_ROUTE_DESCRIPTORS: RouteDescriptor[] = [
     path: ROUTES.store.favorites,
     title: "Meus Favoritos",
     subtitle: "Peças que você salvou para escolher com calma.",
-    section: "store",
-  },
-  {
-    path: ROUTES.store.profile,
-    title: "Perfil da Cliente",
-    subtitle: "Suas medidas favoritas e histórico de pedidos no dispositivo.",
     section: "store",
   },
   {

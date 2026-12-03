@@ -14,7 +14,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary: "bg-brand-primary text-white border-transparent hover:bg-brand-primary-hover shadow-xs",
-  secondary: "bg-brand-surface text-brand-plum border-brand-border hover:bg-brand-soft",
+  secondary:
+    "bg-brand-bg text-brand-plum border-brand-blush hover:bg-brand-soft hover:border-brand-primary/40",
   outline: "bg-transparent text-brand-plum border-brand-plum hover:bg-brand-blush/30",
   ghost: "bg-transparent text-brand-plum border-transparent hover:bg-brand-soft",
   danger:
@@ -61,13 +62,15 @@ export function Button({
       type={type}
       disabled={isDisabled}
       aria-busy={loading || undefined}
-      className={`touch-target inline-flex items-center justify-center gap-2 font-semibold border transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${
+      className={`touch-target inline-flex items-center justify-center gap-2 font-semibold border transition-all duration-200 active:scale-[0.99] cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed disabled:active:scale-100 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${
         fullWidth ? "w-full" : ""
       } ${className}`.trim()}
       {...rest}
     >
       {leftIcon && <span className="inline-flex shrink-0">{leftIcon}</span>}
-      <span>{loading ? "Carregando..." : children}</span>
+      <span className="inline-flex items-center justify-center gap-2">
+        {loading ? "Carregando..." : children}
+      </span>
       {rightIcon && <span className="inline-flex shrink-0">{rightIcon}</span>}
     </button>
   );

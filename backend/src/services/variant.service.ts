@@ -1,4 +1,5 @@
 import type { ProductVariant } from "@prisma/client";
+import { type VariantWithAvailability, withVariantAvailability } from "../lib/availability";
 import { ProductRepository } from "../repositories/product.repository";
 import {
   type CreateVariantData,
@@ -22,11 +23,37 @@ export interface VariantInputItem {
   stock?: unknown;
 }
 
+export type UpdateVariantInput = VariantInputItem;
+
+export interface StockAdjustmentPayload {
+  stock: number;
+}
+
 export type CreateVariantsPayload =
   | VariantInputItem
   | {
       variants?: VariantInputItem[];
     };
+
+export interface VariantServicePort {
+  listByProduct: (productId: string) => Promise<VariantWithAvailability<ProductVariant>[]>;
+  createVariants: (
+    productId: string,
+    payload: CreateVariantsPayload
+  ) => Promise<VariantWithAvailability<ProductVariant> | VariantWithAvailability<ProductVariant>[]>;
+  updateVariant: (
+    productId: string,
+    variantId: string,
+    input: UpdateVariantInput,
+    actorId?: string
+  ) => Promise<VariantWithAvailability<ProductVariant>>;
+  deleteVariant: (productId: string, variantId: string) => Promise<void>;
+  validateCartAvailability: (
+    productId: string,
+    variantId: string,
+    quantity?: unknown
+  ) => Promise<VariantWithAvailability<ProductVariant>>;
+}
 
 export interface VariantRepositoryPort {
   findByProductId: (productId: string) => Promise<ProductVariant[]>;
@@ -49,16 +76,36 @@ export interface ProductExistsPort {
   findAdminById?: (id: string) => Promise<{ id: string } | null>;
 }
 
-export class VariantService {
+export interface StockAdjustmentLogEntry {
+  event: "STOCK_ADJUSTMENT";
+  productId: string;
+  variantId: string;
+  previousStock: number;
+  newStock: number;
+  delta: number;
+  actorId?: string;
+  timestamp: string;
+}
+
+export type StockAdjustmentLogger = (entry: StockAdjustmentLogEntry) => void;
+
+const defaultStockLogger: StockAdjustmentLogger = (entry) => {
+  console.info(JSON.stringify(entry));
+};
+
+export class VariantService implements VariantServicePort {
   private readonly variantRepository: VariantRepositoryPort;
   private readonly productRepository: ProductExistsPort;
+  private readonly stockLogger: StockAdjustmentLogger;
 
   constructor(
     variantRepository: VariantRepositoryPort = new VariantRepository(),
-    productRepository: ProductExistsPort = new ProductRepository()
+    productRepository: ProductExistsPort = new ProductRepository(),
+    stockLogger: StockAdjustmentLogger = defaultStockLogger
   ) {
     this.variantRepository = variantRepository;
     this.productRepository = productRepository;
+    this.stockLogger = stockLogger;
   }
 
   private async ensureProductExists(productId: string): Promise<void> {
@@ -104,15 +151,107 @@ export class VariantService {
     return rawStock;
   }
 
-  async listByProduct(productId: string): Promise<ProductVariant[]> {
-    await this.ensureProductExists(productId);
-    return this.variantRepository.findByProductId(productId);
+  private async findOwnedVariantOrThrow(
+    productId: string,
+    variantId: string
+  ): Promise<ProductVariant> {
+    const existing = await this.variantRepository.findById(variantId);
+    if (!existing || existing.productId !== productId) {
+      throw new VariantError("Variação não encontrada para este produto.", 404);
+    }
+    return existing;
   }
 
+  private async ensureNoColorSizeCollision(
+    productId: string,
+    size: string,
+    color: string,
+    excludeVariantId?: string
+  ): Promise<void> {
+    const collision = await this.variantRepository.findByProductSizeColorInsensitive(
+      productId,
+      size,
+      color,
+      excludeVariantId
+    );
+    if (collision) {
+      const message = excludeVariantId
+        ? `Já existe outra variação com tamanho "${size}" e cor "${color}" para este produto.`
+        : `Já existe uma variação cadastrada com tamanho "${size}" e cor "${color}" para este produto.`;
+      throw new VariantError(message, 409);
+    }
+  }
+
+  private buildUpdateData(input: UpdateVariantInput): UpdateVariantData {
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      throw new VariantError("Dados da variação inválidos.", 400);
+    }
+
+    const updateData: UpdateVariantData = {};
+
+    if (input.size !== undefined) {
+      updateData.size = this.normalizeSize(input.size);
+    }
+    if (input.color !== undefined) {
+      updateData.color = this.normalizeColor(input.color);
+    }
+    if (input.stock !== undefined) {
+      updateData.stock = this.normalizeStock(input.stock, false);
+    }
+
+    if (
+      updateData.size === undefined &&
+      updateData.color === undefined &&
+      updateData.stock === undefined
+    ) {
+      throw new VariantError(
+        "Informe ao menos um campo válido para atualização (size, color ou stock).",
+        400
+      );
+    }
+
+    return updateData;
+  }
+
+  private emitStockAdjustmentLog(params: {
+    productId: string;
+    variantId: string;
+    previousStock: number;
+    newStock: number;
+    actorId?: string;
+  }): void {
+    if (params.newStock === params.previousStock) {
+      return;
+    }
+
+    try {
+      this.stockLogger({
+        event: "STOCK_ADJUSTMENT",
+        productId: params.productId,
+        variantId: params.variantId,
+        previousStock: params.previousStock,
+        newStock: params.newStock,
+        delta: params.newStock - params.previousStock,
+        ...(params.actorId ? { actorId: params.actorId } : {}),
+        timestamp: new Date().toISOString(),
+      });
+    } catch {
+      // Falhas no logger não devem reverter nem falhar a persistência do ajuste de estoque
+    }
+  }
+
+  /** Lista as variações cadastradas para o produto informado com status de disponibilidade calculado. */
+  async listByProduct(productId: string): Promise<VariantWithAvailability<ProductVariant>[]> {
+    await this.ensureProductExists(productId);
+    const variants = await this.variantRepository.findByProductId(productId);
+    return variants.map((variant) => withVariantAvailability(variant));
+  }
+
+  /** Cria uma variação individual ou um lote atômico validando unicidade case-insensitive. */
   async createVariants(
     productId: string,
     payload: CreateVariantsPayload
-  ): Promise<ProductVariant | ProductVariant[]> {
+  ): Promise<VariantWithAvailability<ProductVariant> | VariantWithAvailability<ProductVariant>[]> {
     await this.ensureProductExists(productId);
 
     if (!payload || typeof payload !== "object") {
@@ -156,20 +295,11 @@ export class VariantService {
       }
 
       for (const item of normalizedItems) {
-        const existing = await this.variantRepository.findByProductSizeColorInsensitive(
-          productId,
-          item.size,
-          item.color
-        );
-        if (existing) {
-          throw new VariantError(
-            `Já existe uma variação cadastrada com tamanho "${item.size}" e cor "${item.color}" para este produto.`,
-            409
-          );
-        }
+        await this.ensureNoColorSizeCollision(productId, item.size, item.color);
       }
 
-      return this.variantRepository.createManyAtomic(normalizedItems);
+      const created = await this.variantRepository.createManyAtomic(normalizedItems);
+      return created.map((variant) => withVariantAvailability(variant));
     }
 
     const singleInput = payload as VariantInputItem;
@@ -177,78 +307,96 @@ export class VariantService {
     const color = this.normalizeColor(singleInput.color);
     const stock = this.normalizeStock(singleInput.stock, true);
 
-    const existing = await this.variantRepository.findByProductSizeColorInsensitive(
-      productId,
-      size,
-      color
-    );
-    if (existing) {
-      throw new VariantError(
-        `Já existe uma variação cadastrada com tamanho "${size}" e cor "${color}" para este produto.`,
-        409
-      );
-    }
+    await this.ensureNoColorSizeCollision(productId, size, color);
 
-    return this.variantRepository.create({
+    const created = await this.variantRepository.create({
       productId,
       size,
       color,
       stock,
     });
+    return withVariantAvailability(created);
   }
 
+  /**
+   * Atualiza tamanho, cor e/ou saldo em estoque de uma variação pertencente ao produto,
+   * emitindo evento estruturado de auditoria sempre que `stock` for alterado.
+   */
   async updateVariant(
     productId: string,
     variantId: string,
-    input: VariantInputItem
-  ): Promise<ProductVariant> {
+    input: UpdateVariantInput,
+    actorId?: string
+  ): Promise<VariantWithAvailability<ProductVariant>> {
     await this.ensureProductExists(productId);
-
-    const existing = await this.variantRepository.findById(variantId);
-    if (!existing || existing.productId !== productId) {
-      throw new VariantError("Variação não encontrada para este produto.", 404);
-    }
-
-    const updateData: UpdateVariantData = {};
-
-    if (input.size !== undefined) {
-      updateData.size = this.normalizeSize(input.size);
-    }
-    if (input.color !== undefined) {
-      updateData.color = this.normalizeColor(input.color);
-    }
-    if (input.stock !== undefined) {
-      updateData.stock = this.normalizeStock(input.stock, false);
-    }
-
-    const nextSize = updateData.size ?? existing.size;
-    const nextColor = updateData.color ?? existing.color;
+    const updateData = this.buildUpdateData(input);
+    const existing = await this.findOwnedVariantOrThrow(productId, variantId);
 
     if (updateData.size !== undefined || updateData.color !== undefined) {
-      const collision = await this.variantRepository.findByProductSizeColorInsensitive(
+      await this.ensureNoColorSizeCollision(
         productId,
-        nextSize,
-        nextColor,
+        updateData.size ?? existing.size,
+        updateData.color ?? existing.color,
         variantId
       );
-      if (collision) {
-        throw new VariantError(
-          `Já existe outra variação com tamanho "${nextSize}" e cor "${nextColor}" para este produto.`,
-          409
-        );
-      }
     }
 
-    return this.variantRepository.update(variantId, updateData);
+    const updated = await this.variantRepository.update(variantId, updateData);
+
+    if (updateData.stock !== undefined) {
+      this.emitStockAdjustmentLog({
+        productId,
+        variantId,
+        previousStock: existing.stock,
+        newStock: updated.stock,
+        actorId,
+      });
+    }
+
+    return withVariantAvailability(updated);
   }
 
+  /**
+   * Valida se uma variação pode ser adicionada ao carrinho na quantidade solicitada (`RF05`).
+   * Bloqueia variações esgotadas (`stock === 0`) ou sem saldo suficiente (`quantity > stock`) com 409 Conflict.
+   */
+  async validateCartAvailability(
+    productId: string,
+    variantId: string,
+    rawQuantity: unknown = 1
+  ): Promise<VariantWithAvailability<ProductVariant>> {
+    const quantity = rawQuantity === undefined ? 1 : rawQuantity;
+    if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity <= 0) {
+      throw new VariantError(
+        "A quantidade solicitada deve ser um número inteiro maior que zero.",
+        400
+      );
+    }
+
+    await this.ensureProductExists(productId);
+    const variant = await this.findOwnedVariantOrThrow(productId, variantId);
+
+    if (variant.stock === 0) {
+      throw new VariantError(
+        "Esta variação está esgotada e não pode ser adicionada ao carrinho.",
+        409
+      );
+    }
+
+    if (quantity > variant.stock) {
+      throw new VariantError(
+        `Quantidade solicitada (${quantity}) excede o estoque disponível (${variant.stock}).`,
+        409
+      );
+    }
+
+    return withVariantAvailability(variant);
+  }
+
+  /** Remove uma variação sem histórico de pedidos; caso possua pedidos, orienta zerar o estoque. */
   async deleteVariant(productId: string, variantId: string): Promise<void> {
     await this.ensureProductExists(productId);
-
-    const existing = await this.variantRepository.findById(variantId);
-    if (!existing || existing.productId !== productId) {
-      throw new VariantError("Variação não encontrada para este produto.", 404);
-    }
+    await this.findOwnedVariantOrThrow(productId, variantId);
 
     const linkedToOrders = await this.variantRepository.hasOrderItems(variantId);
     if (linkedToOrders) {

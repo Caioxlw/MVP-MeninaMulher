@@ -26,12 +26,20 @@ export async function seedDatabase(client: PrismaClient = defaultPrisma): Promis
     },
   });
 
-  // 2. Categorias iniciais (RF03, US02)
+  // 2. Categorias oficiais da loja (RF03, US02)
   const categoriesData = [
-    { name: "Conjuntos", slug: "conjuntos" },
-    { name: "Sutiãs", slug: "sutias" },
-    { name: "Calcinhas", slug: "calcinhas" },
-    { name: "Pijamas & Baby Doll", slug: "pijamas-baby-doll" },
+    { name: "Conjunto lingerie com bojo", slug: "conjunto-lingerie-com-bojo" },
+    { name: "Conjunto lingerie sem bojo", slug: "conjunto-lingerie-sem-bojo" },
+    { name: "Baby Doll", slug: "baby-doll" },
+    { name: "Conjuntos ousados", slug: "conjuntos-ousados" },
+    {
+      name: "Calcinhas tradicionais, semi, fio duplo",
+      slug: "calcinhas-tradicionais-semi-fio-duplo",
+    },
+    { name: "Conjunto plus (46,48,50 e 52)", slug: "conjunto-plus-46-48-50-e-52" },
+    { name: "Baby Doll Plus", slug: "baby-doll-plus" },
+    { name: "Conjuntos ousados plus", slug: "conjuntos-ousados-plus" },
+    { name: "Sex Shop", slug: "sex-shop" },
   ];
 
   const categoriesBySlug: Record<string, { id: string }> = {};
@@ -238,7 +246,7 @@ export async function seedDatabase(client: PrismaClient = defaultPrisma): Promis
       price: "89.90",
       active: true,
       featured: true,
-      categoryId: categoriesBySlug["conjuntos"].id,
+      categoryId: categoriesBySlug["conjunto-lingerie-com-bojo"].id,
       images: [
         {
           url: "https://images.unsplash.com/photo-1582533561751-ef6f6ab93a2e?auto=format&fit=crop&w=800&q=80",
@@ -264,7 +272,7 @@ export async function seedDatabase(client: PrismaClient = defaultPrisma): Promis
       price: "59.90",
       active: true,
       featured: true,
-      categoryId: categoriesBySlug["sutias"].id,
+      categoryId: categoriesBySlug["conjunto-lingerie-sem-bojo"].id,
       images: [
         {
           url: "https://images.unsplash.com/photo-1616150638538-ffb0679a3fc4?auto=format&fit=crop&w=800&q=80",
@@ -284,7 +292,7 @@ export async function seedDatabase(client: PrismaClient = defaultPrisma): Promis
       price: "74.90",
       active: true,
       featured: false,
-      categoryId: categoriesBySlug["pijamas-baby-doll"].id,
+      categoryId: categoriesBySlug["baby-doll"].id,
       images: [
         {
           url: "https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?auto=format&fit=crop&w=800&q=80",
@@ -304,7 +312,7 @@ export async function seedDatabase(client: PrismaClient = defaultPrisma): Promis
       price: "29.90",
       active: false, // Oculto (RF12, US11)
       featured: false,
-      categoryId: categoriesBySlug["calcinhas"].id,
+      categoryId: categoriesBySlug["calcinhas-tradicionais-semi-fio-duplo"].id,
       images: [
         {
           url: "https://images.unsplash.com/photo-1583846783214-7229a91b20ed?auto=format&fit=crop&w=800&q=80",
