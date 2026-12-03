@@ -8,6 +8,7 @@ import { upload } from "./lib/upload";
 import { requireAdminAuth } from "./middlewares/auth.middleware";
 import { authRoutes } from "./routes/auth.routes";
 import { categoryRoutes } from "./routes/category.routes";
+import { adminColorRoutes, colorRoutes } from "./routes/color.routes";
 import { adminProductRoutes, productRoutes } from "./routes/product.routes";
 
 dotenv.config();
@@ -33,8 +34,10 @@ app.use("/uploads", express.static(path.resolve(__dirname, "../uploads")));
 // Rotas de Autenticação da Empresária (PBI #3 - RF11, RNF05)
 app.use("/api/auth", authRoutes);
 
-// Rotas de Categorias e Produtos (PBI #16 - RF01, RF02, RF03, RF11, RF12)
+// Rotas de Categorias, Cores e Produtos (PBI #16, Task #262 - RF01, RF02, RF03, RF04, RF11, RF12, RF13)
 app.use("/api/categories", categoryRoutes);
+app.use("/api/colors", colorRoutes);
+app.use("/api/admin/colors", adminColorRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/admin/products", adminProductRoutes);
 

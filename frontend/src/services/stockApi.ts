@@ -1,3 +1,5 @@
+import { resolveColorOption } from "./colorsApi";
+
 export interface StockVariationItem {
   id: string;
   sku: string;
@@ -60,8 +62,10 @@ const COLOR_HEX_MAP: Record<string, string> = {
 };
 
 export function resolveColorHex(colorName: string): string {
+  const resolved = resolveColorOption(colorName);
+  if (resolved?.hexPrimary) return resolved.hexPrimary;
   const key = colorName.trim().toLowerCase();
-  return COLOR_HEX_MAP[key] ?? "#D1025A";
+  return COLOR_HEX_MAP[key] ?? "#9CA3AF";
 }
 
 export function normalizeVariantSize(rawSize: string): string {
