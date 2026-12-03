@@ -35,6 +35,35 @@ export interface FindAllOrdersParams {
   limit: number;
 }
 
+export class OrderConflictError extends Error {
+  public readonly statusCode: number;
+
+  constructor(message: string, statusCode = 409) {
+    super(message);
+    this.name = "OrderConflictError";
+    this.statusCode = statusCode;
+  }
+}
+
+export interface OrderTransactionClient {
+  order: {
+    findUnique: (args: {
+      where: { id: string };
+      include: typeof ORDER_ITEMS_INCLUDE;
+    }) => Promise<RawOrderRecord | null>;
+    updateMany: (args: {
+      where: { id: string; status: OrderStatus };
+      data: { status: OrderStatus };
+    }) => Promise<{ count: number }>;
+  };
+  productVariant: {
+    updateMany: (args: {
+      where: { id: string; stock: { gte: number } };
+      data: { stock: { decrement: number } };
+    }) => Promise<{ count: number }>;
+  };
+}
+
 export interface OrderDbClient {
   order: {
     findMany: (args: {
@@ -55,6 +84,7 @@ export interface OrderDbClient {
       include: typeof ORDER_ITEMS_INCLUDE;
     }) => Promise<RawOrderRecord>;
   };
+  $transaction?: <T>(fn: (tx: OrderTransactionClient) => Promise<T>) => Promise<T>;
 }
 
 const ORDER_ITEMS_INCLUDE = {
@@ -118,6 +148,72 @@ export class OrderRepository {
       where: { id },
       data: { status },
       include: ORDER_ITEMS_INCLUDE,
+    });
+  }
+
+  /**
+   * Confirma um pedido `PENDING` e debita o estoque de cada variação em transação atômica,
+   * protegendo contra saldo negativo e confirmações concorrentes.
+   */
+  async confirmWithStockDebit(id: string): Promise<RawOrderRecord> {
+    if (!this.db.$transaction) {
+      throw new Error("Cliente de banco de dados não suporta transações.");
+    }
+
+    return this.db.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id },
+        include: ORDER_ITEMS_INCLUDE,
+      });
+
+      if (!order) {
+        throw new OrderConflictError("Pedido não encontrado.", 404);
+      }
+
+      if (order.status !== "PENDING") {
+        throw new OrderConflictError(
+          `Não é possível alterar um pedido que já está com status ${order.status}.`,
+          409
+        );
+      }
+
+      const transition = await tx.order.updateMany({
+        where: { id, status: "PENDING" },
+        data: { status: "CONFIRMED" },
+      });
+
+      if (transition.count === 0) {
+        throw new OrderConflictError(
+          "O pedido já foi confirmado ou cancelado por outra requisição.",
+          409
+        );
+      }
+
+      // Ordena por variantId para evitar deadlocks quando pedidos concorrentes compartilham itens
+      const sortedItems = [...(order.items ?? [])].sort((a, b) =>
+        a.variantId.localeCompare(b.variantId)
+      );
+
+      for (const item of sortedItems) {
+        const debited = await tx.productVariant.updateMany({
+          where: { id: item.variantId, stock: { gte: item.quantity } },
+          data: { stock: { decrement: item.quantity } },
+        });
+
+        if (debited.count === 0) {
+          throw new OrderConflictError(
+            `Estoque insuficiente para ${item.variant.product.name} (${item.variant.size} / ${item.variant.color}).`,
+            409
+          );
+        }
+      }
+
+      const updated = await tx.order.findUnique({
+        where: { id },
+        include: ORDER_ITEMS_INCLUDE,
+      });
+
+      return updated ?? { ...order, status: "CONFIRMED" };
     });
   }
 }

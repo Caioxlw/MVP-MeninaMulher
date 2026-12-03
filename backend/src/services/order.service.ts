@@ -1,6 +1,7 @@
 import type { OrderStatus } from "@prisma/client";
 import {
   type FindAllOrdersParams,
+  OrderConflictError,
   OrderRepository,
   type RawOrderRecord,
 } from "../repositories/order.repository";
@@ -67,6 +68,7 @@ export interface OrderRepositoryPort {
   findAll: (params: FindAllOrdersParams) => Promise<{ items: RawOrderRecord[]; total: number }>;
   findById: (id: string) => Promise<RawOrderRecord | null>;
   updateStatus: (id: string, status: OrderStatus) => Promise<RawOrderRecord>;
+  confirmWithStockDebit?: (id: string) => Promise<RawOrderRecord>;
 }
 
 export interface OrderServicePort {
@@ -220,12 +222,21 @@ export class OrderService implements OrderServicePort {
   }
 
   /**
-   * Confirma um pedido com status `PENDING` (`PENDING -> CONFIRMED`).
+   * Confirma um pedido com status `PENDING` (`PENDING -> CONFIRMED`) debitando o estoque atomicamente.
    */
   async confirmOrder(id: string, actorId?: string): Promise<FormattedOrder> {
     return this.transitionPendingOrder(id, "CONFIRMED", actorId, async (order) => {
-      // Ponto de extensão reservado para a baixa atômica de estoque na confirmação (PBI #33).
-      return this.orderRepository.updateStatus(order.id, "CONFIRMED");
+      try {
+        if (this.orderRepository.confirmWithStockDebit) {
+          return await this.orderRepository.confirmWithStockDebit(order.id);
+        }
+        return await this.orderRepository.updateStatus(order.id, "CONFIRMED");
+      } catch (error) {
+        if (error instanceof OrderConflictError) {
+          throw new OrderError(error.message, error.statusCode);
+        }
+        throw error;
+      }
     });
   }
 
