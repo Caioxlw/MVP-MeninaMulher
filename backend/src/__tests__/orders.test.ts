@@ -512,4 +512,103 @@ describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [re
     expect(perolaAfter.stock).toBe(5);
     expect(inactiveAfter.stock).toBe(10);
   });
+
+  it("Cenário 6 (PBI #33 / Task #296 [red]): PATCH /api/admin/orders/:id/confirm deve debitar o estoque de cada variação atomicamente", async () => {
+    const res = await request(app)
+      .patch(`/api/admin/orders/${pendingOrderId}/confirm`)
+      .set("Authorization", `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe("CONFIRMED");
+
+    const [auroraAfter, perolaAfter] = await Promise.all([
+      prisma.productVariant.findUnique({ where: { id: variantAuroraPId } }),
+      prisma.productVariant.findUnique({ where: { id: variantPerolaMId } }),
+    ]);
+
+    expect(auroraAfter?.stock).toBe(7); // 8 - 1
+    expect(perolaAfter?.stock).toBe(4); // 5 - 1
+  });
+
+  it("Cenário 7 (PBI #33 / Task #296 [red]): deve fazer rollback total (409 Conflict) quando algum item não tiver estoque suficiente, sem debitar os demais itens", async () => {
+    await prisma.productVariant.update({
+      where: { id: variantPerolaMId },
+      data: { stock: 0 },
+    });
+
+    const res = await request(app)
+      .patch(`/api/admin/orders/${pendingOrderId}/confirm`)
+      .set("Authorization", `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(409);
+    expect(String(res.body.error ?? "").toLowerCase()).toContain("estoque");
+
+    const [orderAfter, auroraAfter, perolaAfter] = await Promise.all([
+      prisma.order.findUnique({ where: { id: pendingOrderId } }),
+      prisma.productVariant.findUnique({ where: { id: variantAuroraPId } }),
+      prisma.productVariant.findUnique({ where: { id: variantPerolaMId } }),
+    ]);
+
+    expect(orderAfter?.status).toBe(OrderStatus.PENDING);
+    expect(auroraAfter?.stock).toBe(8);
+    expect(perolaAfter?.stock).toBe(0);
+  });
+
+  it("Cenário 8 (PBI #33 / Task #296 [red]): confirmações simultâneas no mesmo pedido ou disputando a última unidade devem permitir apenas 1 sucesso (200) e retornar 409 na concorrente sem estoque negativo", async () => {
+    // Parte A: 2 confirmações simultâneas para o mesmo pedido
+    const [resA1, resA2] = await Promise.all([
+      request(app)
+        .patch(`/api/admin/orders/${pendingOrderId}/confirm`)
+        .set("Authorization", `Bearer ${adminToken}`),
+      request(app)
+        .patch(`/api/admin/orders/${pendingOrderId}/confirm`)
+        .set("Authorization", `Bearer ${adminToken}`),
+    ]);
+
+    const statusesA = [resA1.status, resA2.status].sort((a, b) => a - b);
+    expect(statusesA).toEqual([200, 409]);
+
+    const auroraAfterA = await prisma.productVariant.findUnique({
+      where: { id: variantAuroraPId },
+    });
+    expect(auroraAfterA?.stock).toBe(7); // debitado apenas 1x
+
+    // Parte B: 2 pedidos distintos disputando 1 única unidade restante em estoque
+    await prisma.productVariant.update({
+      where: { id: variantAuroraPId },
+      data: { stock: 1 },
+    });
+
+    const [competingOrder1, competingOrder2] = await Promise.all([
+      prisma.order.create({
+        data: {
+          status: OrderStatus.PENDING,
+          totalAmount: "89.90",
+          items: { create: [{ variantId: variantAuroraPId, quantity: 1, unitPrice: "89.90" }] },
+        },
+      }),
+      prisma.order.create({
+        data: {
+          status: OrderStatus.PENDING,
+          totalAmount: "89.90",
+          items: { create: [{ variantId: variantAuroraPId, quantity: 1, unitPrice: "89.90" }] },
+        },
+      }),
+    ]);
+
+    const [resB1, resB2] = await Promise.all([
+      request(app)
+        .patch(`/api/admin/orders/${competingOrder1.id}/confirm`)
+        .set("Authorization", `Bearer ${adminToken}`),
+      request(app)
+        .patch(`/api/admin/orders/${competingOrder2.id}/confirm`)
+        .set("Authorization", `Bearer ${adminToken}`),
+    ]);
+
+    const statusesB = [resB1.status, resB2.status].sort((a, b) => a - b);
+    expect(statusesB).toEqual([200, 409]);
+
+    const auroraFinal = await prisma.productVariant.findUnique({ where: { id: variantAuroraPId } });
+    expect(auroraFinal?.stock).toBe(0);
+  });
 });

@@ -351,13 +351,13 @@ Permite registrar um novo pedido a partir da sacola antes do redirecionamento pa
   - `404 Not Found`: Variação de produto não encontrada.
   - `422 Unprocessable Entity`: Produto inativo (`active: false`) ou estoque insuficiente para a quantidade solicitada.
 
-### Pedidos Administrativos (`PBI #31`)
+### Pedidos Administrativos (`PBI #31` e `PBI #33`)
 
-Permite à empresária listar, consultar detalhes, confirmar ou cancelar pedidos pendentes registrados pelo fluxo WhatsApp $\rightarrow$ Painel (`RF14`, `RF15`, `RNF05`, `RNF06`, `US12`):
+Permite à empresária listar, consultar detalhes, confirmar (com baixa automática e atômica de estoque) ou cancelar pedidos pendentes registrados pelo fluxo WhatsApp $\rightarrow$ Painel (`RF14`, `RF15`, `RNF05`, `RNF06`, `RNF09`, `US12`):
 
 - `GET /api/admin/orders` - Lista pedidos ordenados por `createdAt desc`, com filtro opcional `?status=PENDING|CONFIRMED|CANCELLED` e paginação (`?page=1&limit=20`, máximo `limit=100`). Retorna `customerName: string | null` e os itens achatados (`variantId`, `quantity`, `unitPrice`, `size`, `color`, `productName`) sem expor dados pessoais sensíveis de clientes (`ADMIN` — `RF14`, `RNF05`, `RNF06`).
 - `GET /api/admin/orders/:id` - Consulta os detalhes completos de um pedido específico e seus itens, ou retorna `404 Not Found` se o pedido não existir (`ADMIN` — `RF14`, `RNF05`, `RNF06`).
-- `PATCH /api/admin/orders/:id/confirm` - Confirma um pedido com status `PENDING` (`PENDING -> CONFIRMED`), retornando `200 OK`, `404 Not Found` se inexistente ou `409 Conflict` se já estiver `CONFIRMED` ou `CANCELLED` (`ADMIN` — `RF15`, `RNF05`).
+- `PATCH /api/admin/orders/:id/confirm` - Confirma um pedido `PENDING` (`PENDING -> CONFIRMED`) e debita automaticamente o estoque de cada variação em transação atômica (`$transaction`), protegendo contra saldo negativo e confirmações simultâneas (`RNF09`). Retorna `200 OK`, `404 Not Found` se inexistente ou `409 Conflict` se já estiver `CONFIRMED`/`CANCELLED`, se algum item não tiver estoque suficiente (com rollback total) ou em conflito de concorrência (`ADMIN` — `RF15`, `RNF05`, `RNF09`).
 - `PATCH /api/admin/orders/:id/cancel` - Cancela um pedido com status `PENDING` (`PENDING -> CANCELLED`), retornando `200 OK`, `404 Not Found` se inexistente ou `409 Conflict` se já estiver `CONFIRMED` ou `CANCELLED` (`ADMIN` — `RF15`, `RNF05`).
 
 **Exemplo de Resposta (`GET /api/admin/orders`)**:
