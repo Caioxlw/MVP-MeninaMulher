@@ -1,8 +1,10 @@
 import type { OrderStatus } from "@prisma/client";
 import {
+  type CreateOrderRepositoryInput,
   type FindAllOrdersParams,
   OrderRepository,
   type RawOrderRecord,
+  type RawOrderVariantRecord,
 } from "../repositories/order.repository";
 
 export class OrderError extends Error {
@@ -29,10 +31,21 @@ export interface FormattedOrder {
   id: string;
   orderNumber: number;
   status: OrderStatus;
+  customerName: string | null;
   totalAmount: string | number;
   items: FormattedOrderItem[];
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface CreateOrderItemInput {
+  variantId: string;
+  quantity: number;
+}
+
+export interface CreateOrderInput {
+  items: CreateOrderItemInput[];
+  customerName?: string | null;
 }
 
 export interface ListOrdersQuery {
@@ -61,17 +74,30 @@ export interface OrderStatusLogEntry {
   timestamp: string;
 }
 
-export type OrderStatusLogger = (entry: OrderStatusLogEntry) => void;
+export interface OrderCreatedLogEntry {
+  event: "ORDER_CREATED";
+  orderId: string;
+  orderNumber: number;
+  status: OrderStatus;
+  totalAmount: string | number;
+  timestamp: string;
+}
+
+export type OrderLogEntry = OrderStatusLogEntry | OrderCreatedLogEntry;
+export type OrderStatusLogger = (entry: OrderLogEntry) => void;
 
 export interface OrderRepositoryPort {
   findAll: (params: FindAllOrdersParams) => Promise<{ items: RawOrderRecord[]; total: number }>;
   findById: (id: string) => Promise<RawOrderRecord | null>;
   updateStatus: (id: string, status: OrderStatus) => Promise<RawOrderRecord>;
+  findVariantsByIds: (variantIds: string[]) => Promise<RawOrderVariantRecord[]>;
+  createOrder: (input: CreateOrderRepositoryInput) => Promise<RawOrderRecord>;
 }
 
 export interface OrderServicePort {
   listOrders: (query?: ListOrdersQuery) => Promise<PaginatedOrdersResult>;
   getOrderById: (id: string) => Promise<FormattedOrder>;
+  createOrder: (payload: CreateOrderInput) => Promise<FormattedOrder>;
   confirmOrder: (id: string, actorId?: string) => Promise<FormattedOrder>;
   cancelOrder: (id: string, actorId?: string) => Promise<FormattedOrder>;
 }
@@ -80,6 +106,7 @@ const VALID_ORDER_STATUSES = new Set<OrderStatus>(["PENDING", "CONFIRMED", "CANC
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
+const MAX_CUSTOMER_NAME_LENGTH = 120;
 
 const defaultOrderLogger: OrderStatusLogger = (entry) => {
   console.info(JSON.stringify(entry));
@@ -100,6 +127,7 @@ function formatOrder(raw: RawOrderRecord): FormattedOrder {
     id: raw.id,
     orderNumber: raw.orderNumber,
     status: raw.status,
+    customerName: raw.customerName ?? null,
     totalAmount: serializeDecimal(raw.totalAmount),
     items: (raw.items ?? []).map((item) => ({
       id: item.id,
@@ -169,6 +197,70 @@ function parseOptionalStatus(rawStatus: unknown): OrderStatus | undefined {
   return normalized;
 }
 
+function parseOptionalCustomerName(rawName: unknown): string | null {
+  if (rawName === undefined || rawName === null) {
+    return null;
+  }
+
+  if (typeof rawName !== "string") {
+    throw new OrderError("O campo 'customerName' deve ser uma string.", 400);
+  }
+
+  const trimmed = rawName.trim();
+  if (trimmed.length > MAX_CUSTOMER_NAME_LENGTH) {
+    throw new OrderError(
+      `O campo 'customerName' não pode exceder ${MAX_CUSTOMER_NAME_LENGTH} caracteres.`,
+      400
+    );
+  }
+
+  return trimmed === "" ? null : trimmed;
+}
+
+function parseCreateOrderPayload(payload: unknown): {
+  customerName: string | null;
+  quantityByVariant: Map<string, number>;
+} {
+  if (!payload || typeof payload !== "object") {
+    throw new OrderError("Payload do pedido inválido.", 400);
+  }
+
+  const record = payload as Record<string, unknown>;
+  if (!Array.isArray(record.items) || record.items.length === 0) {
+    throw new OrderError("O pedido deve conter ao menos um item.", 400);
+  }
+
+  const customerName = parseOptionalCustomerName(record.customerName);
+  const quantityByVariant = new Map<string, number>();
+
+  for (const rawItem of record.items) {
+    if (!rawItem || typeof rawItem !== "object") {
+      throw new OrderError("Item do pedido inválido.", 400);
+    }
+
+    const item = rawItem as Record<string, unknown>;
+    if (typeof item.variantId !== "string" || item.variantId.trim() === "") {
+      throw new OrderError("O campo 'variantId' de cada item deve ser uma string válida.", 400);
+    }
+
+    if (
+      typeof item.quantity !== "number" ||
+      !Number.isInteger(item.quantity) ||
+      item.quantity < 1
+    ) {
+      throw new OrderError(
+        "O campo 'quantity' de cada item deve ser um número inteiro maior ou igual a 1.",
+        400
+      );
+    }
+
+    const variantId = item.variantId.trim();
+    quantityByVariant.set(variantId, (quantityByVariant.get(variantId) ?? 0) + item.quantity);
+  }
+
+  return { customerName, quantityByVariant };
+}
+
 /**
  * Camada de regras de negócio de pedidos administrativos (`Order` - RF14, RF15, RNF06).
  */
@@ -220,6 +312,58 @@ export class OrderService implements OrderServicePort {
   }
 
   /**
+   * Cria um pedido (`PENDING`) validando produto ativo, estoque suficiente e calculando preços no servidor.
+   */
+  async createOrder(payload: CreateOrderInput): Promise<FormattedOrder> {
+    const { customerName, quantityByVariant } = parseCreateOrderPayload(payload);
+    const variantIds = Array.from(quantityByVariant.keys());
+    const variants = await this.orderRepository.findVariantsByIds(variantIds);
+    const variantById = new Map(variants.map((variant) => [variant.id, variant]));
+
+    const itemsToCreate: CreateOrderRepositoryInput["items"] = [];
+    let totalCents = 0;
+
+    for (const [variantId, quantity] of quantityByVariant.entries()) {
+      const variant = variantById.get(variantId);
+      if (!variant) {
+        throw new OrderError("Variação de produto não encontrada.", 404);
+      }
+
+      if (!variant.product.active) {
+        throw new OrderError(`O produto "${variant.product.name}" não está disponível.`, 422);
+      }
+
+      if (variant.stock < quantity) {
+        throw new OrderError(
+          `Estoque insuficiente para a variação selecionada de "${variant.product.name}".`,
+          422
+        );
+      }
+
+      const unitPrice = serializeDecimal(variant.product.price);
+      totalCents += Math.round(Number(unitPrice) * 100) * quantity;
+      itemsToCreate.push({ variantId, quantity, unitPrice });
+    }
+
+    const created = await this.orderRepository.createOrder({
+      customerName,
+      totalAmount: (totalCents / 100).toFixed(2),
+      items: itemsToCreate,
+    });
+
+    this.emitLog({
+      event: "ORDER_CREATED",
+      orderId: created.id,
+      orderNumber: created.orderNumber,
+      status: created.status,
+      totalAmount: serializeDecimal(created.totalAmount),
+      timestamp: new Date().toISOString(),
+    });
+
+    return formatOrder(created);
+  }
+
+  /**
    * Confirma um pedido com status `PENDING` (`PENDING -> CONFIRMED`).
    */
   async confirmOrder(id: string, actorId?: string): Promise<FormattedOrder> {
@@ -268,36 +412,24 @@ export class OrderService implements OrderServicePort {
 
     const updated = await persistTransition(existing);
 
-    this.emitStatusChangeLog({
+    this.emitLog({
+      event: "ORDER_STATUS_CHANGE",
       orderId: updated.id,
       orderNumber: updated.orderNumber,
       previousStatus: existing.status,
       newStatus: updated.status,
-      actorId,
+      ...(actorId ? { actorId } : {}),
+      timestamp: new Date().toISOString(),
     });
 
     return formatOrder(updated);
   }
 
-  private emitStatusChangeLog(params: {
-    orderId: string;
-    orderNumber: number;
-    previousStatus: OrderStatus;
-    newStatus: OrderStatus;
-    actorId?: string;
-  }): void {
+  private emitLog(entry: OrderLogEntry): void {
     try {
-      this.orderLogger({
-        event: "ORDER_STATUS_CHANGE",
-        orderId: params.orderId,
-        orderNumber: params.orderNumber,
-        previousStatus: params.previousStatus,
-        newStatus: params.newStatus,
-        ...(params.actorId ? { actorId: params.actorId } : {}),
-        timestamp: new Date().toISOString(),
-      });
+      this.orderLogger(entry);
     } catch {
-      // Falhas no logger não devem reverter a transição de status do pedido
+      // Falhas no logger não devem interromper o fluxo do pedido
     }
   }
 }
