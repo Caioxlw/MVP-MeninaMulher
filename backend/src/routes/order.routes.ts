@@ -3,6 +3,7 @@ import rateLimit from "express-rate-limit";
 import { OrderController } from "../controllers/order.controller";
 import { requireAdminAuth } from "../middlewares/auth.middleware";
 
+const publicOrderRoutes = Router();
 const adminOrderRoutes = Router();
 const orderController = new OrderController();
 
@@ -13,6 +14,10 @@ const orderLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Rota pública de criação de pedido em /api/orders (RF07, RNF05)
+publicOrderRoutes.use(orderLimiter);
+publicOrderRoutes.post("/", orderController.create);
+
 adminOrderRoutes.use(orderLimiter);
 adminOrderRoutes.use(requireAdminAuth);
 
@@ -22,4 +27,4 @@ adminOrderRoutes.get("/:id", orderController.getById);
 adminOrderRoutes.patch("/:id/confirm", orderController.confirm);
 adminOrderRoutes.patch("/:id/cancel", orderController.cancel);
 
-export { adminOrderRoutes };
+export { adminOrderRoutes, publicOrderRoutes };

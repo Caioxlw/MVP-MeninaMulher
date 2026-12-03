@@ -38,6 +38,15 @@ export class OrderController {
     }
   };
 
+  create = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const created = await this.orderService.createOrder(req.body);
+      res.status(201).json(created);
+    } catch (error) {
+      this.handleError(error, res);
+    }
+  };
+
   confirm = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const confirmed = await this.orderService.confirmOrder(extractOrderId(req), req.user?.id);

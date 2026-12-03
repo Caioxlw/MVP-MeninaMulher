@@ -8,7 +8,7 @@ import { handleUploadSingleImage } from "./lib/upload";
 import { requireAdminAuth } from "./middlewares/auth.middleware";
 import { authRoutes } from "./routes/auth.routes";
 import { categoryRoutes } from "./routes/category.routes";
-import { adminOrderRoutes } from "./routes/order.routes";
+import { adminOrderRoutes, publicOrderRoutes } from "./routes/order.routes";
 import { adminProductRoutes, productRoutes } from "./routes/product.routes";
 
 dotenv.config();
@@ -39,7 +39,8 @@ app.use("/api/categories", categoryRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/admin/products", adminProductRoutes);
 
-// Rotas Administrativas de Pedidos (PBI #31 - RF14, RF15, RNF05)
+// Rotas de Pedidos (pública: POST /api/orders; administrativas: /api/admin/orders)
+app.use("/api/orders", publicOrderRoutes);
 app.use("/api/admin/orders", adminOrderRoutes);
 
 // Endpoint de Informações da Aplicação
