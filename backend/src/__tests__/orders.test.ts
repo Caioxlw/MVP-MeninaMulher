@@ -188,7 +188,7 @@ describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [re
       status: "PENDING",
     });
     expect(typeof firstOrder.orderNumber).toBe("number");
-    expect(firstOrder).not.toHaveProperty("customerName");
+    expect(firstOrder.customerName).toBeNull();
     expect(firstOrder).not.toHaveProperty("customerPhone");
     expect(firstOrder).not.toHaveProperty("customerEmail");
 
@@ -339,6 +339,178 @@ describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [re
       .patch("/api/admin/orders/00000000-0000-4000-9000-999999999999/cancel")
       .set("Authorization", `Bearer ${adminToken}`);
     expect(cancelMissingRes.status).toBe(404);
+  });
+
+  it("Cenário 6: POST /api/orders deve criar pedidos sequencialmente sem token admin (201 Created), calcular preços no servidor, tratar customerName e exibir imediatamente no painel admin", async () => {
+    const firstRes = await request(app)
+      .post("/api/orders")
+      .send({
+        customerName: "  Maria Clara  ",
+        items: [
+          { variantId: variantAuroraPId, quantity: 2 },
+          { variantId: variantPerolaMId, quantity: 1 },
+        ],
+      });
+
+    expect(firstRes.status).toBe(201);
+    expect(firstRes.body).toMatchObject({
+      status: "PENDING",
+      customerName: "Maria Clara",
+    });
+    expect(typeof firstRes.body.id).toBe("string");
+    expect(typeof firstRes.body.orderNumber).toBe("number");
+    expect(Number(firstRes.body.totalAmount)).toBeCloseTo(239.7, 2);
+    expect(firstRes.body.items).toHaveLength(2);
+    expect(firstRes.body.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          variantId: variantAuroraPId,
+          quantity: 2,
+          productName: "Conjunto Renda Aurora",
+        }),
+        expect.objectContaining({
+          variantId: variantPerolaMId,
+          quantity: 1,
+          productName: "Sutiã Renda Pérola",
+        }),
+      ])
+    );
+
+    const auroraItem = firstRes.body.items.find(
+      (item: { variantId: string }) => item.variantId === variantAuroraPId
+    );
+    expect(Number(auroraItem.unitPrice)).toBeCloseTo(89.9, 2);
+
+    const secondRes = await request(app)
+      .post("/api/orders")
+      .send({
+        customerName: "   ",
+        items: [{ variantId: variantPerolaMId, quantity: 2 }],
+      });
+
+    expect(secondRes.status).toBe(201);
+    expect(secondRes.body).toMatchObject({
+      status: "PENDING",
+      customerName: null,
+    });
+    expect(secondRes.body.orderNumber).toBe(firstRes.body.orderNumber + 1);
+    expect(Number(secondRes.body.totalAmount)).toBeCloseTo(119.8, 2);
+
+    // Visibilidade imediata na listagem administrativa filtrada por status=PENDING
+    const adminListRes = await request(app)
+      .get("/api/admin/orders?status=PENDING")
+      .set("Authorization", `Bearer ${adminToken}`);
+
+    expect(adminListRes.status).toBe(200);
+    expect(adminListRes.body.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: firstRes.body.id,
+          orderNumber: firstRes.body.orderNumber,
+          status: "PENDING",
+          customerName: "Maria Clara",
+        }),
+        expect.objectContaining({
+          id: secondRes.body.id,
+          orderNumber: secondRes.body.orderNumber,
+          status: "PENDING",
+          customerName: null,
+        }),
+      ])
+    );
+
+    // Visibilidade imediata no detalhe administrativo GET /api/admin/orders/:id
+    const adminDetailRes = await request(app)
+      .get(`/api/admin/orders/${firstRes.body.id}`)
+      .set("Authorization", `Bearer ${adminToken}`);
+
+    expect(adminDetailRes.status).toBe(200);
+    expect(adminDetailRes.body).toMatchObject({
+      id: firstRes.body.id,
+      orderNumber: firstRes.body.orderNumber,
+      status: "PENDING",
+      customerName: "Maria Clara",
+    });
+    expect(adminDetailRes.body.items).toHaveLength(2);
+  });
+
+  it("Cenário 7: POST /api/orders deve rejeitar payloads inválidos (400), variação inexistente (404), produto inativo (422) e estoque insuficiente (422) sem criar pedido nem alterar estoque", async () => {
+    const category = await prisma.category.findFirstOrThrow();
+    const inactiveProduct = await prisma.product.create({
+      data: {
+        name: "Body Renda Descontinuado",
+        description: "Produto inativo",
+        price: "99.90",
+        active: false,
+        categoryId: category.id,
+      },
+    });
+    const inactiveVariant = await prisma.productVariant.create({
+      data: {
+        productId: inactiveProduct.id,
+        size: "G",
+        color: "Preto",
+        stock: 10,
+      },
+    });
+
+    const initialOrderCount = await prisma.order.count();
+
+    // 400: items vazio
+    const emptyItemsRes = await request(app).post("/api/orders").send({ items: [] });
+    expect(emptyItemsRes.status).toBe(400);
+
+    // 400: quantity <= 0
+    const zeroQtyRes = await request(app)
+      .post("/api/orders")
+      .send({ items: [{ variantId: variantAuroraPId, quantity: 0 }] });
+    expect(zeroQtyRes.status).toBe(400);
+
+    const negativeQtyRes = await request(app)
+      .post("/api/orders")
+      .send({ items: [{ variantId: variantAuroraPId, quantity: -2 }] });
+    expect(negativeQtyRes.status).toBe(400);
+
+    // 404: variação inexistente
+    const notFoundVariantRes = await request(app)
+      .post("/api/orders")
+      .send({
+        items: [{ variantId: "00000000-0000-4000-9000-999999999999", quantity: 1 }],
+      });
+    expect(notFoundVariantRes.status).toBe(404);
+
+    // 422: produto inativo (active: false)
+    const inactiveProductRes = await request(app)
+      .post("/api/orders")
+      .send({
+        items: [{ variantId: inactiveVariant.id, quantity: 1 }],
+      });
+    expect(inactiveProductRes.status).toBe(422);
+
+    // 422: estoque insuficiente (variantPerolaM tem stock = 5)
+    const insufficientStockRes = await request(app)
+      .post("/api/orders")
+      .send({
+        items: [{ variantId: variantPerolaMId, quantity: 6 }],
+      });
+    expect(insufficientStockRes.status).toBe(422);
+
+    // Nenhum pedido deve ter sido criado e nenhum estoque alterado
+    expect(await prisma.order.count()).toBe(initialOrderCount);
+
+    const auroraAfter = await prisma.productVariant.findUniqueOrThrow({
+      where: { id: variantAuroraPId },
+    });
+    const perolaAfter = await prisma.productVariant.findUniqueOrThrow({
+      where: { id: variantPerolaMId },
+    });
+    const inactiveAfter = await prisma.productVariant.findUniqueOrThrow({
+      where: { id: inactiveVariant.id },
+    });
+
+    expect(auroraAfter.stock).toBe(8);
+    expect(perolaAfter.stock).toBe(5);
+    expect(inactiveAfter.stock).toBe(10);
   });
 
   it("Cenário 6 (PBI #33 / Task #296 [red]): PATCH /api/admin/orders/:id/confirm deve debitar o estoque de cada variação atomicamente", async () => {

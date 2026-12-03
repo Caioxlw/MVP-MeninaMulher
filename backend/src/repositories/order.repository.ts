@@ -23,10 +23,35 @@ export interface RawOrderRecord {
   id: string;
   orderNumber: number;
   status: OrderStatus;
+  customerName: string | null;
   totalAmount: unknown;
   items: RawOrderItemRecord[];
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface RawOrderVariantRecord {
+  id: string;
+  size: string;
+  color: string;
+  stock: number;
+  productId: string;
+  product: {
+    id: string;
+    name: string;
+    price: unknown;
+    active: boolean;
+  };
+}
+
+export interface CreateOrderRepositoryInput {
+  customerName: string | null;
+  totalAmount: number | string;
+  items: Array<{
+    variantId: string;
+    quantity: number;
+    unitPrice: number | string;
+  }>;
 }
 
 export interface FindAllOrdersParams {
@@ -83,6 +108,27 @@ export interface OrderDbClient {
       data: { status: OrderStatus };
       include: typeof ORDER_ITEMS_INCLUDE;
     }) => Promise<RawOrderRecord>;
+    create: (args: {
+      data: {
+        customerName: string | null;
+        status: OrderStatus;
+        totalAmount: number | string;
+        items: {
+          create: Array<{
+            variantId: string;
+            quantity: number;
+            unitPrice: number | string;
+          }>;
+        };
+      };
+      include: typeof ORDER_ITEMS_INCLUDE;
+    }) => Promise<RawOrderRecord>;
+  };
+  productVariant: {
+    findMany: (args: {
+      where: { id: { in: string[] } };
+      include: typeof VARIANT_WITH_PRODUCT_INCLUDE;
+    }) => Promise<RawOrderVariantRecord[]>;
   };
   $transaction?: <T>(fn: (tx: OrderTransactionClient) => Promise<T>) => Promise<T>;
 }
@@ -95,6 +141,17 @@ const ORDER_ITEMS_INCLUDE = {
           product: true,
         },
       },
+    },
+  },
+} as const;
+
+const VARIANT_WITH_PRODUCT_INCLUDE = {
+  product: {
+    select: {
+      id: true,
+      name: true,
+      price: true,
+      active: true,
     },
   },
 } as const;
@@ -147,6 +204,43 @@ export class OrderRepository {
     return this.db.order.update({
       where: { id },
       data: { status },
+      include: ORDER_ITEMS_INCLUDE,
+    });
+  }
+
+  /**
+   * Busca variações pelos IDs incluindo os dados essenciais do produto associado.
+   */
+  async findVariantsByIds(variantIds: string[]): Promise<RawOrderVariantRecord[]> {
+    if (variantIds.length === 0) {
+      return [];
+    }
+
+    return this.db.productVariant.findMany({
+      where: {
+        id: { in: variantIds },
+      },
+      include: VARIANT_WITH_PRODUCT_INCLUDE,
+    });
+  }
+
+  /**
+   * Cria um pedido (`PENDING`) e seus itens com snapshot de preço unitário em uma única operação atômica.
+   */
+  async createOrder(input: CreateOrderRepositoryInput): Promise<RawOrderRecord> {
+    return this.db.order.create({
+      data: {
+        customerName: input.customerName,
+        status: "PENDING",
+        totalAmount: input.totalAmount,
+        items: {
+          create: input.items.map((item) => ({
+            variantId: item.variantId,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+          })),
+        },
+      },
       include: ORDER_ITEMS_INCLUDE,
     });
   }
