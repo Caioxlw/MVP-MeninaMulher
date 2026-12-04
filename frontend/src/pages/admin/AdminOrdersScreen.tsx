@@ -1,13 +1,15 @@
-import { RefreshCw, ShoppingBag } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { CheckCircle2, ClipboardCheck, RefreshCw, ShoppingBag, XCircle } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Alert, Badge, Button, EmptyState } from "../../components/ui";
+import { Alert, Badge, Button, EmptyState, Modal } from "../../components/ui";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
   type AdminOrder,
   type OrderStatusFilter,
   OrdersApiError,
   type OrdersPaginationMeta,
+  cancelAdminOrder,
+  confirmAdminOrder,
   formatOrderDateTime,
   formatOrderNumber,
   getAdminOrders,
@@ -20,6 +22,18 @@ export interface AdminOrdersScreenProps {
   descriptor: RouteDescriptor;
   renderOrderActions?: (order: AdminOrder) => ReactNode;
 }
+
+type PendingOrderAction = {
+  order: AdminOrder;
+  type: "CONFIRM" | "CANCEL";
+};
+
+type ActionFeedbackState = {
+  variant: "success" | "error";
+  title: string;
+  message: string;
+  isInsufficientStock?: boolean;
+};
 
 const ORDER_STATUS_FILTERS: Array<{ id: OrderStatusFilter; label: string }> = [
   { id: "ALL", label: "Todos" },
@@ -97,6 +111,18 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const [pendingAction, setPendingAction] = useState<PendingOrderAction | null>(null);
+  const [isSubmittingAction, setIsSubmittingAction] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<ActionFeedbackState | null>(null);
+  const actionFeedbackRef = useRef<HTMLDivElement>(null);
+
+  // No celular o alerta pode ficar fora da tela depois que o modal fecha: rola até ele e foca
+  useEffect(() => {
+    const node = actionFeedbackRef.current;
+    if (!actionFeedback || !node) return;
+    node.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    node.focus({ preventScroll: true });
+  }, [actionFeedback]);
 
   const redirectToLogin = useCallback(() => {
     navigate(ROUTES.admin.login, {
@@ -139,13 +165,146 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   const handleFilterChange = (nextFilter: OrderStatusFilter) => {
     setIsLoading(true);
     setErrorMessage(null);
+    setActionFeedback(null);
     setStatusFilter(nextFilter);
   };
 
   const handleRetry = () => {
     setIsLoading(true);
     setErrorMessage(null);
+    setActionFeedback(null);
     setReloadTick((tick) => tick + 1);
+  };
+
+  /** Recarrega a lista sem o esqueleto de carregamento e sem apagar o alerta da última ação. */
+  const reloadOrdersSilently = () => {
+    setReloadTick((tick) => tick + 1);
+  };
+
+  const handleCloseActionModal = () => {
+    if (isSubmittingAction) return;
+    setPendingAction(null);
+  };
+
+  const handleExecuteOrderAction = async () => {
+    if (!pendingAction || isSubmittingAction) return;
+    const { order, type } = pendingAction;
+
+    setIsSubmittingAction(true);
+    setActionFeedback(null);
+
+    try {
+      const updatedOrder =
+        type === "CONFIRM" ? await confirmAdminOrder(order.id) : await cancelAdminOrder(order.id);
+
+      if (statusFilter === "PENDING") {
+        const remainingOrders = orders.filter((item) => item.id !== updatedOrder.id);
+        const remainingTotal = Math.max(0, meta.total - 1);
+        setOrders(remainingOrders);
+        setMeta((prev) => ({ ...prev, total: remainingTotal }));
+
+        // A tela carrega só a 1ª página: se ela esvaziar e ainda houver pendentes, busca de novo
+        if (remainingOrders.length === 0 && remainingTotal > 0) {
+          reloadOrdersSilently();
+        }
+      } else {
+        setOrders((prev) =>
+          prev.map((item) => (item.id === updatedOrder.id ? updatedOrder : item))
+        );
+      }
+
+      const orderTag = formatOrderNumber(updatedOrder.orderNumber);
+      setPendingAction(null);
+      setActionFeedback(
+        type === "CONFIRM"
+          ? {
+              variant: "success",
+              title: `Pedido ${orderTag} confirmado com sucesso`,
+              message:
+                "O status foi atualizado para Confirmado e as peças foram debitadas automaticamente do estoque.",
+            }
+          : {
+              variant: "success",
+              title: `Pedido ${orderTag} cancelado`,
+              message:
+                "O pedido foi marcado como Cancelado e nenhuma peça foi debitada do estoque.",
+            }
+      );
+    } catch (err: unknown) {
+      if (err instanceof OrdersApiError && err.code === "UNAUTHORIZED") {
+        setPendingAction(null);
+        redirectToLogin();
+        return;
+      }
+
+      setPendingAction(null);
+      const apiError = err instanceof OrdersApiError ? err : null;
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Não foi possível atualizar o status do pedido. Tente novamente.";
+      const isInsufficientStock = apiError?.conflictReason === "INSUFFICIENT_STOCK";
+      const isOutdatedOrder =
+        apiError?.code === "NOT_FOUND" || (apiError?.code === "CONFLICT" && !isInsufficientStock);
+      const orderTag = formatOrderNumber(order.orderNumber);
+
+      setActionFeedback({
+        variant: "error",
+        title: isInsufficientStock
+          ? `Estoque insuficiente para o pedido ${orderTag}`
+          : isOutdatedOrder
+            ? `O pedido ${orderTag} já tinha sido alterado`
+            : "Erro ao processar ação do pedido",
+        message: isOutdatedOrder ? `${message} A lista foi atualizada.` : message,
+        isInsufficientStock,
+      });
+
+      // O pedido mudou em outra sessão (ou sumiu): busca o status real em vez de manter o card antigo
+      if (isOutdatedOrder) {
+        reloadOrdersSilently();
+      }
+    } finally {
+      setIsSubmittingAction(false);
+    }
+  };
+
+  const renderDefaultOrderActions = (order: AdminOrder): ReactNode => {
+    if (order.status !== "PENDING") {
+      return null;
+    }
+
+    const orderTag = formatOrderNumber(order.orderNumber);
+
+    return (
+      <>
+        <Button
+          variant="danger"
+          size="sm"
+          disabled={isSubmittingAction}
+          leftIcon={<XCircle className="w-4 h-4" />}
+          aria-label={`Cancelar pedido ${orderTag}`}
+          onClick={() => {
+            setActionFeedback(null);
+            setPendingAction({ order, type: "CANCEL" });
+          }}
+        >
+          Cancelar Pedido
+        </Button>
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={isSubmittingAction}
+          leftIcon={<CheckCircle2 className="w-4 h-4" />}
+          aria-label={`Confirmar pedido ${orderTag}`}
+          onClick={() => {
+            setActionFeedback(null);
+            setPendingAction({ order, type: "CONFIRM" });
+          }}
+        >
+          Confirmar Pedido
+        </Button>
+      </>
+    );
   };
 
   const emptyCopy = EMPTY_COPY_BY_FILTER[statusFilter];
@@ -205,6 +364,32 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
         })}
       </div>
 
+      {/* Feedback de confirmação, cancelamento ou aviso de estoque insuficiente (RF15) */}
+      {actionFeedback && (
+        <div
+          ref={actionFeedbackRef}
+          tabIndex={-1}
+          data-testid="order-action-feedback"
+          className="outline-none scroll-mt-24"
+        >
+          <Alert
+            variant={actionFeedback.variant}
+            role={actionFeedback.variant === "success" ? "status" : "alert"}
+            title={actionFeedback.title}
+            onClose={() => setActionFeedback(null)}
+            action={
+              actionFeedback.isInsufficientStock ? (
+                <Button variant="secondary" size="sm" onClick={() => navigate(ROUTES.admin.stock)}>
+                  Ajustar Estoque
+                </Button>
+              ) : undefined
+            }
+          >
+            {actionFeedback.message}
+          </Alert>
+        </div>
+      )}
+
       {/* Área principal: carregamento, erro, vazio ou lista de pedidos */}
       {isLoading ? (
         <OrdersLoadingSkeleton />
@@ -239,7 +424,9 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
           {orders.map((order) => {
             const statusMeta = getOrderStatusMeta(order.status);
             const totalPieces = order.items.reduce((sum, item) => sum + item.quantity, 0);
-            const actionsNode = renderOrderActions?.(order);
+            const actionsNode = renderOrderActions
+              ? renderOrderActions(order)
+              : renderDefaultOrderActions(order);
 
             return (
               <article
@@ -303,7 +490,7 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
                   ))}
                 </ul>
 
-                {/* Container preparado para ações de confirmação/cancelamento (PBI #98) */}
+                {/* Container de ações de confirmação/cancelamento (PBI #98) */}
                 <div
                   data-testid={`order-actions-${order.id}`}
                   className={
@@ -319,6 +506,71 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
           })}
         </section>
       )}
+
+      {/* Modal de confirmação em 2 cliques (RNF04) */}
+      <Modal
+        isOpen={pendingAction !== null}
+        onClose={handleCloseActionModal}
+        subtitle={
+          pendingAction
+            ? pendingAction.type === "CONFIRM"
+              ? `CONFIRMAÇÃO • PEDIDO ${formatOrderNumber(pendingAction.order.orderNumber)}`
+              : `CANCELAMENTO • PEDIDO ${formatOrderNumber(pendingAction.order.orderNumber)}`
+            : undefined
+        }
+        title={
+          pendingAction?.type === "CANCEL"
+            ? "Cancelar Pedido Pendente?"
+            : "Confirmar Pedido & Baixa no Estoque"
+        }
+        description={
+          pendingAction?.type === "CANCEL"
+            ? "Ao cancelar, este pedido ficará marcado como Cancelado e nenhuma peça será debitada do estoque."
+            : "Ao confirmar este pedido, as peças abaixo serão debitadas automaticamente do estoque da loja:"
+        }
+        icon={
+          pendingAction?.type === "CANCEL" ? (
+            <XCircle className="w-5 h-5" />
+          ) : (
+            <ClipboardCheck className="w-5 h-5" />
+          )
+        }
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={handleCloseActionModal}
+              disabled={isSubmittingAction}
+            >
+              Voltar
+            </Button>
+            <Button
+              variant={pendingAction?.type === "CANCEL" ? "danger" : "primary"}
+              loading={isSubmittingAction}
+              onClick={() => void handleExecuteOrderAction()}
+            >
+              {pendingAction?.type === "CANCEL" ? "Sim, Cancelar Pedido" : "Sim, Confirmar Pedido"}
+            </Button>
+          </>
+        }
+      >
+        {pendingAction && (
+          <div className="bg-brand-soft rounded-xl p-3 space-y-2 border border-brand-border">
+            {pendingAction.order.items.map((item) => (
+              <div key={item.id} className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-text-primary">
+                  {item.productName} ({item.size} · {item.color})
+                </span>
+                <Badge variant={pendingAction.type === "CANCEL" ? "neutral" : "outOfStock"}>
+                  {pendingAction.type === "CANCEL"
+                    ? `${item.quantity} un.`
+                    : `-${item.quantity} un. do estoque`}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

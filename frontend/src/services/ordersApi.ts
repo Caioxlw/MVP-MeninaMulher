@@ -42,17 +42,28 @@ export interface GetAdminOrdersParams {
   limit?: number;
 }
 
-export type OrdersApiErrorCode = "UNAUTHORIZED" | "VALIDATION" | "OFFLINE" | "UNKNOWN";
+export type OrdersApiErrorCode =
+  "UNAUTHORIZED" | "VALIDATION" | "CONFLICT" | "NOT_FOUND" | "OFFLINE" | "UNKNOWN";
+
+/** Motivo do `409 Conflict`, enviado pela API no campo `code` do corpo do erro. */
+export type OrdersConflictReason = "INSUFFICIENT_STOCK" | "STATUS_CHANGED";
 
 export class OrdersApiError extends Error {
   readonly code: OrdersApiErrorCode;
   readonly status: number | null;
+  readonly conflictReason: OrdersConflictReason | null;
 
-  constructor(code: OrdersApiErrorCode, message: string, status: number | null = null) {
+  constructor(
+    code: OrdersApiErrorCode,
+    message: string,
+    status: number | null = null,
+    conflictReason: OrdersConflictReason | null = null
+  ) {
     super(message);
     this.name = "OrdersApiError";
     this.code = code;
     this.status = status;
+    this.conflictReason = conflictReason;
   }
 }
 
@@ -126,6 +137,93 @@ function buildOrdersUrl(params: GetAdminOrdersParams = {}): string {
   return qs ? `/api/admin/orders?${qs}` : "/api/admin/orders";
 }
 
+function extractApiErrorMessage(errBody: unknown): string | null {
+  if (!errBody || typeof errBody !== "object") {
+    return null;
+  }
+  const record = errBody as { error?: unknown; message?: unknown };
+  if (typeof record.error === "string" && record.error.trim()) {
+    return record.error.trim();
+  }
+  if (typeof record.message === "string" && record.message.trim()) {
+    return record.message.trim();
+  }
+  return null;
+}
+
+function extractConflictReason(errBody: unknown): OrdersConflictReason | null {
+  if (!errBody || typeof errBody !== "object") {
+    return null;
+  }
+  const code = (errBody as { code?: unknown }).code;
+  return code === "INSUFFICIENT_STOCK" || code === "STATUS_CHANGED" ? code : null;
+}
+
+async function fetchAdminOrdersApi(
+  url: string,
+  init: RequestInit = {},
+  options: {
+    validationMessage: string;
+    unknownMessage: string;
+    conflictMessage?: string;
+    notFoundMessage?: string;
+  }
+): Promise<unknown> {
+  const token = getAdminSession()?.token;
+  const headers: Record<string, string> = {
+    ...((init.headers as Record<string, string> | undefined) ?? {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, headers });
+  } catch {
+    throw new OrdersApiError("OFFLINE", OFFLINE_MESSAGE);
+  }
+
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      clearAdminSession();
+      throw new OrdersApiError("UNAUTHORIZED", SESSION_EXPIRED_MESSAGE, response.status);
+    }
+    if (response.status >= 500) {
+      throw new OrdersApiError("OFFLINE", OFFLINE_MESSAGE, response.status);
+    }
+
+    const errBody = await response.json().catch(() => null);
+    const apiMessage = extractApiErrorMessage(errBody);
+
+    if (response.status === 404) {
+      throw new OrdersApiError(
+        "NOT_FOUND",
+        apiMessage ?? options.notFoundMessage ?? "Pedido não encontrado.",
+        response.status
+      );
+    }
+    if (response.status === 409) {
+      throw new OrdersApiError(
+        "CONFLICT",
+        apiMessage ??
+          options.conflictMessage ??
+          "Não foi possível concluir a ação por conflito de estoque ou status.",
+        response.status,
+        extractConflictReason(errBody)
+      );
+    }
+    if (response.status === 400) {
+      throw new OrdersApiError(
+        "VALIDATION",
+        apiMessage ?? options.validationMessage,
+        response.status
+      );
+    }
+    throw new OrdersApiError("UNKNOWN", apiMessage ?? options.unknownMessage, response.status);
+  }
+
+  return response.json().catch(() => null);
+}
+
 export function sortOrdersNewestFirst(orders: AdminOrder[]): AdminOrder[] {
   return [...orders].sort((a, b) => parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt));
 }
@@ -147,51 +245,16 @@ export function getOrderStatusMeta(status: OrderStatus): { label: string; varian
 export async function getAdminOrders(
   params: GetAdminOrdersParams = {}
 ): Promise<PaginatedOrdersResult> {
-  const token = getAdminSession()?.token;
-  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-
-  let response: Response;
-  try {
-    response = await fetch(buildOrdersUrl(params), { headers });
-  } catch {
-    throw new OrdersApiError("OFFLINE", OFFLINE_MESSAGE);
-  }
-
-  if (!response.ok) {
-    if (response.status === 401 || response.status === 403) {
-      clearAdminSession();
-      throw new OrdersApiError("UNAUTHORIZED", SESSION_EXPIRED_MESSAGE, response.status);
+  const rawBody = await fetchAdminOrdersApi(
+    buildOrdersUrl(params),
+    {},
+    {
+      validationMessage: "Parâmetros inválidos para consulta de pedidos.",
+      unknownMessage: "Não foi possível carregar os pedidos. Tente de novo.",
     }
-    if (response.status >= 500) {
-      throw new OrdersApiError("OFFLINE", OFFLINE_MESSAGE, response.status);
-    }
+  );
 
-    const errBody = (await response.json().catch(() => null)) as {
-      error?: unknown;
-      message?: unknown;
-    } | null;
-    const apiMessage =
-      typeof errBody?.error === "string" && errBody.error.trim()
-        ? errBody.error
-        : typeof errBody?.message === "string" && errBody.message.trim()
-          ? errBody.message
-          : null;
-
-    if (response.status === 400) {
-      throw new OrdersApiError(
-        "VALIDATION",
-        apiMessage ?? "Parâmetros inválidos para consulta de pedidos.",
-        response.status
-      );
-    }
-    throw new OrdersApiError(
-      "UNKNOWN",
-      apiMessage ?? "Não foi possível carregar os pedidos. Tente de novo.",
-      response.status
-    );
-  }
-
-  const body = (await response.json().catch(() => null)) as {
+  const body = rawBody as {
     data?: unknown;
     meta?: Partial<OrdersPaginationMeta>;
   } | null;
@@ -199,7 +262,7 @@ export async function getAdminOrders(
     throw new OrdersApiError(
       "UNKNOWN",
       "Resposta inesperada ao carregar pedidos administrativos.",
-      response.status
+      200
     );
   }
 
@@ -219,4 +282,58 @@ export async function getAdminOrders(
   };
 
   return { data: orders, meta };
+}
+
+/**
+ * Confirma um pedido pendente (`PATCH /api/admin/orders/:id/confirm`), realizando a baixa
+ * automática do estoque na API (`PBI #98` / `PBI #31` / `PBI #33` — `RF15`, `US12`).
+ */
+export async function confirmAdminOrder(orderId: string): Promise<AdminOrder> {
+  const cleanId = orderId.trim();
+  if (!cleanId) {
+    throw new OrdersApiError("VALIDATION", "ID do pedido inválido.", 400);
+  }
+
+  const rawBody = await fetchAdminOrdersApi(
+    `/api/admin/orders/${encodeURIComponent(cleanId)}/confirm`,
+    { method: "PATCH" },
+    {
+      validationMessage: "ID do pedido inválido para confirmação.",
+      conflictMessage: "Não foi possível confirmar o pedido por conflito de estoque ou status.",
+      unknownMessage: "Não foi possível confirmar o pedido. Tente novamente.",
+    }
+  );
+
+  if (!rawBody || typeof rawBody !== "object" || !("id" in rawBody)) {
+    throw new OrdersApiError("UNKNOWN", "Resposta inesperada ao confirmar o pedido.", 200);
+  }
+
+  return normalizeOrder(rawBody as RawOrder);
+}
+
+/**
+ * Cancela um pedido pendente (`PATCH /api/admin/orders/:id/cancel`) sem debitar estoque
+ * (`PBI #98` / `PBI #31` — `RF15`).
+ */
+export async function cancelAdminOrder(orderId: string): Promise<AdminOrder> {
+  const cleanId = orderId.trim();
+  if (!cleanId) {
+    throw new OrdersApiError("VALIDATION", "ID do pedido inválido.", 400);
+  }
+
+  const rawBody = await fetchAdminOrdersApi(
+    `/api/admin/orders/${encodeURIComponent(cleanId)}/cancel`,
+    { method: "PATCH" },
+    {
+      validationMessage: "ID do pedido inválido para cancelamento.",
+      conflictMessage: "Não é possível cancelar um pedido que já foi finalizado.",
+      unknownMessage: "Não foi possível cancelar o pedido. Tente novamente.",
+    }
+  );
+
+  if (!rawBody || typeof rawBody !== "object" || !("id" in rawBody)) {
+    throw new OrdersApiError("UNKNOWN", "Resposta inesperada ao cancelar o pedido.", 200);
+  }
+
+  return normalizeOrder(rawBody as RawOrder);
 }

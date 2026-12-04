@@ -1,8 +1,10 @@
 import type { OrderStatus } from "@prisma/client";
 import {
+  buildStatusChangedMessage,
   type CreateOrderRepositoryInput,
   type FindAllOrdersParams,
   OrderConflictError,
+  type OrderConflictCode,
   OrderRepository,
   type RawOrderRecord,
   type RawOrderVariantRecord,
@@ -10,11 +12,13 @@ import {
 
 export class OrderError extends Error {
   public readonly statusCode: number;
+  public readonly code?: OrderConflictCode;
 
-  constructor(message: string, statusCode = 400) {
+  constructor(message: string, statusCode = 400, code?: OrderConflictCode) {
     super(message);
     this.name = "OrderError";
     this.statusCode = statusCode;
+    this.code = code;
   }
 }
 
@@ -377,7 +381,7 @@ export class OrderService implements OrderServicePort {
         return await this.orderRepository.updateStatus(order.id, "CONFIRMED");
       } catch (error) {
         if (error instanceof OrderConflictError) {
-          throw new OrderError(error.message, error.statusCode);
+          throw new OrderError(error.message, error.statusCode, error.code);
         }
         throw error;
       }
@@ -415,10 +419,7 @@ export class OrderService implements OrderServicePort {
     const existing = await this.findExistingOrderOrThrow(id);
 
     if (existing.status !== "PENDING") {
-      throw new OrderError(
-        `Não é possível alterar um pedido que já está com status ${existing.status}.`,
-        409
-      );
+      throw new OrderError(buildStatusChangedMessage(existing.status), 409, "STATUS_CHANGED");
     }
 
     const updated = await persistTransition(existing);
