@@ -7,10 +7,10 @@ import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
   buildWhatsAppCheckoutUrl,
   buildWhatsAppOrderMessageLines,
-  consumeNextLocalOrderNumber,
   formatOrderCurrencyBRL,
   formatOrderNumberTag,
   peekNextLocalOrderNumber,
+  resolveOrderNumberForCheckout,
 } from "../../services/whatsappOrderMessage";
 
 interface LastSentOrderState {
@@ -35,6 +35,8 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   );
   const [lastSentOrder, setLastSentOrder] = useState<LastSentOrderState | null>(null);
   const [copiedMessage, setCopiedMessage] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const orderTag = formatOrderNumberTag(previewOrderNumber);
   const messageInput = {
@@ -46,23 +48,40 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     notes,
   };
   const whatsappMessageLines = buildWhatsAppOrderMessageLines(messageInput);
-  const whatsappCheckoutUrl = buildWhatsAppCheckoutUrl(messageInput);
 
-  const handleSendToWhatsApp = () => {
-    const currentOrderTag = orderTag;
-    const currentMessageText = whatsappMessageLines.join("\n");
-    const currentWhatsappUrl = whatsappCheckoutUrl;
+  const handleSendToWhatsApp = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setSubmitError(null);
 
-    window.open(currentWhatsappUrl, "_blank", "noopener,noreferrer");
+    try {
+      const result = await resolveOrderNumberForCheckout(items, undefined, customerName);
+      const finalOrderTag = formatOrderNumberTag(result.orderNumber);
+      const finalMessageInput = {
+        ...messageInput,
+        orderNumber: result.orderNumber,
+      };
+      const finalMessageText = buildWhatsAppOrderMessageLines(finalMessageInput).join("\n");
+      const finalWhatsappUrl = buildWhatsAppCheckoutUrl(finalMessageInput);
 
-    consumeNextLocalOrderNumber();
-    setPreviewOrderNumber(peekNextLocalOrderNumber());
-    setLastSentOrder({
-      orderTag: currentOrderTag,
-      whatsappUrl: currentWhatsappUrl,
-      messageText: currentMessageText,
-    });
-    setCopiedMessage(false);
+      window.open(finalWhatsappUrl, "_blank", "noopener,noreferrer");
+
+      setPreviewOrderNumber(peekNextLocalOrderNumber());
+      setLastSentOrder({
+        orderTag: finalOrderTag,
+        whatsappUrl: finalWhatsappUrl,
+        messageText: finalMessageText,
+      });
+      setCopiedMessage(false);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível registrar seu pedido. Tente novamente."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCopyOrderMessage = async (textToCopy: string) => {
@@ -279,9 +298,20 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
               </pre>
             </div>
 
-            <Button variant="primary" fullWidth onClick={handleSendToWhatsApp}>
+            {submitError && (
+              <Alert variant="error" title="Não foi possível enviar o pedido">
+                {submitError}
+              </Alert>
+            )}
+
+            <Button
+              variant="primary"
+              fullWidth
+              disabled={isSubmitting}
+              onClick={() => void handleSendToWhatsApp()}
+            >
               <MessageCircle className="w-4 h-4" />
-              Enviar Pedido pelo WhatsApp
+              {isSubmitting ? "Registrando pedido..." : "Enviar Pedido pelo WhatsApp"}
             </Button>
 
             {lastSentOrder && (

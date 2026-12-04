@@ -130,11 +130,24 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
       })
     );
 
-    const apiResult = await resolveOrderNumberForCheckout(MOCK_ITEMS);
+    const apiResult = await resolveOrderNumberForCheckout(MOCK_ITEMS, undefined, "  Camila  ");
     expect(apiResult).toEqual({ orderNumber: 1088, source: "api" });
     expect(peekNextLocalOrderNumber()).toBe(1089);
 
-    // 2. Quando a API falha ou está offline, faz fallback para o próximo número sequencial local
+    // 2. Quando a API retorna erro de validação/estoque (422), propaga a mensagem
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 422,
+        json: async () => ({ error: "Estoque insuficiente para a variação selecionada." }),
+      })
+    );
+    await expect(resolveOrderNumberForCheckout(MOCK_ITEMS)).rejects.toThrow(
+      "Estoque insuficiente para a variação selecionada."
+    );
+
+    // 3. Quando a API falha ou está offline, faz fallback para o próximo número sequencial local
     vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error("Offline")));
     const localResult = await resolveOrderNumberForCheckout(MOCK_ITEMS);
     expect(localResult).toEqual({ orderNumber: 1089, source: "local" });

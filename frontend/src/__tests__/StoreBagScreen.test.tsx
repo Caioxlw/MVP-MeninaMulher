@@ -176,7 +176,9 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
 
-    expect(openSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledTimes(1);
+    });
     const [url, target, features] = openSpy.mock.calls[0];
     expect(url).toMatch(/^https:\/\/wa\.me\/5511987654321\?text=/);
     expect(target).toBe("_blank");
@@ -205,5 +207,45 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     await waitFor(() => {
       expect(screen.getByText("Mensagem copiada!")).toBeInTheDocument();
     });
+  });
+
+  it("registra o pedido em POST /api/orders com customerName e usa o orderNumber oficial no WhatsApp", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "ord-42", orderNumber: 42, status: "PENDING" }), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderBagScreen(SAMPLE_ITEMS);
+
+    fireEvent.change(screen.getByPlaceholderText("Ex.: Amanda Ferreira"), {
+      target: { value: "  Amanda Ferreira  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledTimes(1);
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        items: [
+          { variantId: "var-1", quantity: 1 },
+          { variantId: "var-2", quantity: 2 },
+        ],
+        customerName: "Amanda Ferreira",
+      }),
+    });
+
+    const decoded = decodeURIComponent(String(openSpy.mock.calls[0][0]).split("?text=")[1]);
+    expect(decoded).toContain("Pedido: #42");
+    expect(screen.getByTestId("whatsapp-sent-confirmation")).toHaveTextContent(
+      "Pedido #42 pronto para envio no WhatsApp!"
+    );
   });
 });

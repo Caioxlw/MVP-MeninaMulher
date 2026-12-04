@@ -124,10 +124,13 @@ export function consumeNextLocalOrderNumber(
  */
 export async function resolveOrderNumberForCheckout(
   items: CartItem[],
-  storage: Storage | undefined = globalThis.localStorage
+  storage: Storage | undefined = globalThis.localStorage,
+  customerName?: string
 ): Promise<CheckoutOrderNumberResult> {
+  const trimmedCustomer = customerName?.trim();
+  let response: Response;
   try {
-    const response = await fetch("/api/orders", {
+    response = await fetch("/api/orders", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -137,31 +140,45 @@ export async function resolveOrderNumberForCheckout(
           variantId: item.variantId,
           quantity: item.quantity,
         })),
+        ...(trimmedCustomer ? { customerName: trimmedCustomer } : {}),
       }),
     });
-
-    if (response.ok) {
-      const data: unknown = await response.json();
-      if (
-        data &&
-        typeof data === "object" &&
-        "orderNumber" in data &&
-        typeof (data as { orderNumber?: unknown }).orderNumber === "number"
-      ) {
-        const apiOrderNumber = (data as { orderNumber: number }).orderNumber;
-        try {
-          storage?.setItem(ORDER_NUMBER_STORAGE_KEY, String(apiOrderNumber));
-        } catch {
-          // Ignora falha de storage
-        }
-        return {
-          orderNumber: apiOrderNumber,
-          source: "api",
-        };
-      }
-    }
   } catch {
-    // Fallback para sequência local quando offline ou endpoint ainda não publicado
+    // Fallback para sequência local quando offline
+    return {
+      orderNumber: consumeNextLocalOrderNumber(storage),
+      source: "local",
+    };
+  }
+
+  if (response.ok) {
+    const data: unknown = await response.json();
+    if (
+      data &&
+      typeof data === "object" &&
+      "orderNumber" in data &&
+      typeof (data as { orderNumber?: unknown }).orderNumber === "number"
+    ) {
+      const apiOrderNumber = (data as { orderNumber: number }).orderNumber;
+      try {
+        storage?.setItem(ORDER_NUMBER_STORAGE_KEY, String(apiOrderNumber));
+      } catch {
+        // Ignora falha de storage
+      }
+      return {
+        orderNumber: apiOrderNumber,
+        source: "api",
+      };
+    }
+  }
+
+  if (response.status >= 400 && response.status < 500 && response.status !== 404) {
+    const errBody = (await response.json().catch(() => null)) as { error?: unknown } | null;
+    const message =
+      typeof errBody?.error === "string" && errBody.error.trim()
+        ? errBody.error
+        : "Não foi possível registrar o pedido. Verifique os itens da sacola.";
+    throw new Error(message);
   }
 
   return {
