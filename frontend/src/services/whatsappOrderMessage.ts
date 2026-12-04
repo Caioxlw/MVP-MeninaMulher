@@ -2,7 +2,7 @@ import type { CartItem } from "../types/cart";
 
 export const ORDER_NUMBER_STORAGE_KEY = "menina-mulher:last-order-number";
 export const INITIAL_ORDER_NUMBER = 1001;
-export const DEFAULT_STORE_WHATSAPP_NUMBER = "5511987654321";
+export const DEFAULT_STORE_WHATSAPP_NUMBER = "5581999295127";
 
 export interface WhatsAppOrderMessageInput {
   orderNumber?: number | string;

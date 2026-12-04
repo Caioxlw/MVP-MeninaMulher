@@ -180,7 +180,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
       expect(openSpy).toHaveBeenCalledTimes(1);
     });
     const [url, target, features] = openSpy.mock.calls[0];
-    expect(url).toMatch(/^https:\/\/wa\.me\/5511987654321\?text=/);
+    expect(url).toMatch(/^https:\/\/wa\.me\/5581999295127\?text=/);
     expect(target).toBe("_blank");
     expect(features).toBe("noopener,noreferrer");
 
