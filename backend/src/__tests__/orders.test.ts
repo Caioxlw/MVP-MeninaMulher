@@ -611,4 +611,45 @@ describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [re
     const auroraFinal = await prisma.productVariant.findUnique({ where: { id: variantAuroraPId } });
     expect(auroraFinal?.stock).toBe(0);
   });
+
+  it("Cenário 9 (PBI #98 / Task #306): o 409 deve trazer code INSUFFICIENT_STOCK ou STATUS_CHANGED e o status em português", async () => {
+    // Pedido já cancelado -> STATUS_CHANGED com status traduzido
+    const confirmCancelledRes = await request(app)
+      .patch(`/api/admin/orders/${cancelledOrderId}/confirm`)
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(confirmCancelledRes.status).toBe(409);
+    expect(confirmCancelledRes.body).toEqual({
+      error: "Não é possível alterar um pedido que já está com status Cancelado.",
+      code: "STATUS_CHANGED",
+    });
+
+    // Pedido já confirmado -> STATUS_CHANGED com status traduzido
+    const cancelConfirmedRes = await request(app)
+      .patch(`/api/admin/orders/${confirmedOrderId}/cancel`)
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(cancelConfirmedRes.status).toBe(409);
+    expect(cancelConfirmedRes.body).toEqual({
+      error: "Não é possível alterar um pedido que já está com status Confirmado.",
+      code: "STATUS_CHANGED",
+    });
+
+    // Estoque insuficiente -> INSUFFICIENT_STOCK, pedido continua pendente
+    await prisma.productVariant.update({
+      where: { id: variantPerolaMId },
+      data: { stock: 0 },
+    });
+    const insufficientRes = await request(app)
+      .patch(`/api/admin/orders/${pendingOrderId}/confirm`)
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(insufficientRes.status).toBe(409);
+    expect(insufficientRes.body.code).toBe("INSUFFICIENT_STOCK");
+    expect(String(insufficientRes.body.error).toLowerCase()).toContain("estoque insuficiente");
+
+    // 404 continua sem code
+    const missingRes = await request(app)
+      .patch("/api/admin/orders/00000000-0000-4000-9000-999999999999/confirm")
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(missingRes.status).toBe(404);
+    expect(missingRes.body).toEqual({ error: "Pedido não encontrado." });
+  });
 });

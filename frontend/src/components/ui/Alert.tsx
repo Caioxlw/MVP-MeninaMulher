@@ -10,6 +10,8 @@ export interface AlertProps {
   icon?: ReactNode;
   action?: ReactNode;
   onClose?: () => void;
+  /** `alert` (padrão) interrompe o leitor de tela; `status` anuncia sem interromper (ex.: sucesso). */
+  role?: "alert" | "status";
 }
 
 const ALERT_STYLES: Record<AlertVariant, { container: string; iconWrap: string }> = {
@@ -55,12 +57,20 @@ function defaultIcon(variant: AlertVariant) {
  * </Alert>
  * ```
  */
-export function Alert({ variant = "info", title, children, icon, action, onClose }: AlertProps) {
+export function Alert({
+  variant = "info",
+  title,
+  children,
+  icon,
+  action,
+  onClose,
+  role = "alert",
+}: AlertProps) {
   const styles = ALERT_STYLES[variant];
 
   return (
     <div
-      role="alert"
+      role={role}
       className={`rounded-2xl border p-4 flex items-start justify-between gap-3 transition-colors ${styles.container}`}
     >
       <div className="flex items-start gap-3">

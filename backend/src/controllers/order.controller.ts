@@ -67,7 +67,9 @@ export class OrderController {
 
   private handleError(error: unknown, res: Response): void {
     if (error instanceof OrderError) {
-      res.status(error.statusCode).json({ error: error.message });
+      res
+        .status(error.statusCode)
+        .json(error.code ? { error: error.message, code: error.code } : { error: error.message });
       return;
     }
 
