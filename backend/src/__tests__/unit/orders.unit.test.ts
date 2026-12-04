@@ -1186,4 +1186,174 @@ describe("Unidade — Camadas de Pedidos Administrativos (PBI #31 / Task #198 [r
       expect(mockLogger).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe("Código do conflito 409 e status em português (PBI #98 / Task #306)", () => {
+    type ConflictCode = "INSUFFICIENT_STOCK" | "STATUS_CHANGED";
+
+    interface ConflictRepositoryModule {
+      OrderConflictError: new (
+        message: string,
+        statusCode?: number,
+        code?: ConflictCode
+      ) => Error & { statusCode: number; code?: ConflictCode };
+      OrderRepository: new (dbClient?: unknown) => {
+        confirmWithStockDebit: (id: string) => Promise<RawOrderRecord>;
+      };
+    }
+
+    interface ConflictServiceModule {
+      OrderError: new (
+        message: string,
+        statusCode?: number,
+        code?: ConflictCode
+      ) => Error & { statusCode: number; code?: ConflictCode };
+      OrderService: OrderServiceModule["OrderService"];
+    }
+
+    function createTransactionalRepo(
+      OrderRepository: ConflictRepositoryModule["OrderRepository"],
+      tx: {
+        findUnique: ReturnType<typeof vi.fn>;
+        orderUpdateMany?: ReturnType<typeof vi.fn>;
+        variantUpdateMany?: ReturnType<typeof vi.fn>;
+      }
+    ) {
+      return new OrderRepository({
+        order: { findMany: vi.fn(), count: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+        $transaction: async (fn: (client: unknown) => Promise<unknown>) =>
+          fn({
+            order: {
+              findUnique: tx.findUnique,
+              updateMany: tx.orderUpdateMany ?? vi.fn().mockResolvedValue({ count: 1 }),
+            },
+            productVariant: {
+              updateMany: tx.variantUpdateMany ?? vi.fn().mockResolvedValue({ count: 1 }),
+            },
+          }),
+      });
+    }
+
+    it("OrderRepository.confirmWithStockDebit deve marcar o 409 com code INSUFFICIENT_STOCK ou STATUS_CHANGED", async () => {
+      const { OrderRepository } = await loadModule<ConflictRepositoryModule>(
+        "../../repositories/order.repository"
+      );
+      const pendingOrder = createSampleRawOrder({ id: "ord-tx", status: "PENDING" });
+
+      const repoInsufficient = createTransactionalRepo(OrderRepository, {
+        findUnique: vi.fn().mockResolvedValue(pendingOrder),
+        variantUpdateMany: vi.fn().mockResolvedValueOnce({ count: 0 }),
+      });
+      await expect(repoInsufficient.confirmWithStockDebit("ord-tx")).rejects.toMatchObject({
+        statusCode: 409,
+        code: "INSUFFICIENT_STOCK",
+      });
+
+      const repoConcurrent = createTransactionalRepo(OrderRepository, {
+        findUnique: vi.fn().mockResolvedValue(pendingOrder),
+        orderUpdateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      });
+      await expect(repoConcurrent.confirmWithStockDebit("ord-tx")).rejects.toMatchObject({
+        statusCode: 409,
+        code: "STATUS_CHANGED",
+      });
+
+      const repoAlreadyCancelled = createTransactionalRepo(OrderRepository, {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue(createSampleRawOrder({ id: "ord-tx", status: "CANCELLED" })),
+      });
+      const error = await repoAlreadyCancelled.confirmWithStockDebit("ord-tx").catch((e) => e);
+      expect(error).toMatchObject({ statusCode: 409, code: "STATUS_CHANGED" });
+      expect(error.message).toContain("Cancelado");
+      expect(error.message).not.toContain("CANCELLED");
+    });
+
+    it("OrderService deve responder 409 STATUS_CHANGED com o status em português ao alterar pedido já finalizado", async () => {
+      const { OrderService } = await loadModule<ConflictServiceModule>(
+        "../../services/order.service"
+      );
+
+      const service = new OrderService({
+        findAll: vi.fn(),
+        findById: vi
+          .fn()
+          .mockResolvedValueOnce(createSampleRawOrder({ status: "CONFIRMED" }))
+          .mockResolvedValueOnce(createSampleRawOrder({ status: "CANCELLED" })),
+        updateStatus: vi.fn(),
+      });
+
+      const confirmedError = await service.confirmOrder("ord-1").catch((e) => e);
+      expect(confirmedError).toMatchObject({ statusCode: 409, code: "STATUS_CHANGED" });
+      expect(confirmedError.message).toBe(
+        "Não é possível alterar um pedido que já está com status Confirmado."
+      );
+
+      const cancelledError = await service.cancelOrder("ord-1").catch((e) => e);
+      expect(cancelledError).toMatchObject({ statusCode: 409, code: "STATUS_CHANGED" });
+      expect(cancelledError.message).toBe(
+        "Não é possível alterar um pedido que já está com status Cancelado."
+      );
+    });
+
+    it("OrderService.confirmOrder deve preservar o code do OrderConflictError vindo do repositório", async () => {
+      const { OrderService } = await loadModule<ConflictServiceModule>(
+        "../../services/order.service"
+      );
+      const { OrderConflictError } = await loadModule<ConflictRepositoryModule>(
+        "../../repositories/order.repository"
+      );
+
+      const service = new OrderService({
+        findAll: vi.fn(),
+        findById: vi.fn().mockResolvedValue(createSampleRawOrder({ status: "PENDING" })),
+        updateStatus: vi.fn(),
+        confirmWithStockDebit: vi
+          .fn()
+          .mockRejectedValue(
+            new OrderConflictError(
+              "Estoque insuficiente para Sutiã Renda Pérola (M / Branco).",
+              409,
+              "INSUFFICIENT_STOCK"
+            )
+          ),
+      });
+
+      await expect(service.confirmOrder("ord-1")).rejects.toMatchObject({
+        statusCode: 409,
+        code: "INSUFFICIENT_STOCK",
+        message: "Estoque insuficiente para Sutiã Renda Pérola (M / Branco).",
+      });
+    });
+
+    it("OrderController deve incluir o code no corpo do erro apenas quando ele existir", async () => {
+      const { OrderController } = await loadModule<OrderControllerModule>(
+        "../../controllers/order.controller"
+      );
+      const { OrderError } = await loadModule<ConflictServiceModule>(
+        "../../services/order.service"
+      );
+
+      const controller = new OrderController({
+        listOrders: vi.fn(),
+        getOrderById: vi.fn(),
+        confirmOrder: vi
+          .fn()
+          .mockRejectedValue(new OrderError("Estoque insuficiente.", 409, "INSUFFICIENT_STOCK")),
+        cancelOrder: vi.fn().mockRejectedValue(new OrderError("Pedido não encontrado.", 404)),
+      });
+
+      const confirmRes = createMockResponse();
+      await controller.confirm({ params: { id: "ord-1" } } as unknown as Request, confirmRes);
+      expect(confirmRes.status).toHaveBeenCalledWith(409);
+      expect(confirmRes.json).toHaveBeenCalledWith({
+        error: "Estoque insuficiente.",
+        code: "INSUFFICIENT_STOCK",
+      });
+
+      const cancelRes = createMockResponse();
+      await controller.cancel({ params: { id: "ord-1" } } as unknown as Request, cancelRes);
+      expect(cancelRes.status).toHaveBeenCalledWith(404);
+      expect(cancelRes.json).toHaveBeenCalledWith({ error: "Pedido não encontrado." });
+    });
+  });
 });

@@ -60,13 +60,31 @@ export interface FindAllOrdersParams {
   limit: number;
 }
 
+/**
+ * Motivo de um conflito (409) na alteração de status do pedido, para o cliente da API decidir a ação
+ * sem depender do texto da mensagem (`PBI #98` / `RF15`).
+ */
+export type OrderConflictCode = "INSUFFICIENT_STOCK" | "STATUS_CHANGED";
+
+const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  PENDING: "Pendente",
+  CONFIRMED: "Confirmado",
+  CANCELLED: "Cancelado",
+};
+
+export function buildStatusChangedMessage(status: OrderStatus): string {
+  return `Não é possível alterar um pedido que já está com status ${ORDER_STATUS_LABELS[status] ?? status}.`;
+}
+
 export class OrderConflictError extends Error {
   public readonly statusCode: number;
+  public readonly code?: OrderConflictCode;
 
-  constructor(message: string, statusCode = 409) {
+  constructor(message: string, statusCode = 409, code?: OrderConflictCode) {
     super(message);
     this.name = "OrderConflictError";
     this.statusCode = statusCode;
+    this.code = code;
   }
 }
 
@@ -266,8 +284,9 @@ export class OrderRepository {
 
       if (order.status !== "PENDING") {
         throw new OrderConflictError(
-          `Não é possível alterar um pedido que já está com status ${order.status}.`,
-          409
+          buildStatusChangedMessage(order.status),
+          409,
+          "STATUS_CHANGED"
         );
       }
 
@@ -279,7 +298,8 @@ export class OrderRepository {
       if (transition.count === 0) {
         throw new OrderConflictError(
           "O pedido já foi confirmado ou cancelado por outra requisição.",
-          409
+          409,
+          "STATUS_CHANGED"
         );
       }
 
@@ -297,7 +317,8 @@ export class OrderRepository {
         if (debited.count === 0) {
           throw new OrderConflictError(
             `Estoque insuficiente para ${item.variant.product.name} (${item.variant.size} / ${item.variant.color}).`,
-            409
+            409,
+            "INSUFFICIENT_STOCK"
           );
         }
       }

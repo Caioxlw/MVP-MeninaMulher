@@ -3,6 +3,8 @@ import { clearAdminSession, getAdminSession, seedDemoAdminSession } from "../ser
 import {
   type AdminOrder,
   OrdersApiError,
+  cancelAdminOrder,
+  confirmAdminOrder,
   formatOrderDateTime,
   formatOrderNumber,
   getAdminOrders,
@@ -319,6 +321,175 @@ describe("Serviço de pedidos administrativos — ordersApi (Task #221 / PBI #30
       const result = await getAdminOrders();
 
       expect(result.meta).toEqual({ page: 1, limit: 20, total: 0, totalPages: 0 });
+    });
+  });
+});
+
+describe("Confirmação e cancelamento de pedidos — ordersApi (Task #307 / PBI #98)", () => {
+  const API_ORDER_CONFIRMED = {
+    ...API_ORDER_OLDER,
+    status: "CONFIRMED" as const,
+    updatedAt: "2026-11-18T11:00:00.000Z",
+  };
+  const API_ORDER_CANCELLED = {
+    ...API_ORDER_OLDER,
+    status: "CANCELLED" as const,
+    updatedAt: "2026-11-18T11:05:00.000Z",
+  };
+
+  const ACTIONS = [
+    {
+      name: "confirmAdminOrder",
+      action: confirmAdminOrder,
+      path: "/api/admin/orders/ord-1/confirm",
+      response: API_ORDER_CONFIRMED,
+      expectedStatus: "CONFIRMED",
+    },
+    {
+      name: "cancelAdminOrder",
+      action: cancelAdminOrder,
+      path: "/api/admin/orders/ord-1/cancel",
+      response: API_ORDER_CANCELLED,
+      expectedStatus: "CANCELLED",
+    },
+  ] as const;
+
+  beforeEach(() => {
+    seedDemoAdminSession();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    clearAdminSession();
+  });
+
+  describe.each(ACTIONS)("$name", ({ action, path, response, expectedStatus }) => {
+    it("envia PATCH autenticado para o endpoint do pedido e normaliza o pedido retornado", async () => {
+      const fetchMock = mockFetch(jsonResponse(response));
+
+      const order = await action("ord-1");
+
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe(path);
+      expect(init.method).toBe("PATCH");
+      expect((init.headers as Record<string, string>).Authorization).toBe(
+        `Bearer ${getAdminSession()?.token}`
+      );
+      expect(order.status).toBe(expectedStatus);
+      expect(order.totalAmount).toBe(159.8);
+      expect(order.items[0].unitPrice).toBe(119.9);
+      expect(order.items.map((item) => item.productName)).toEqual([
+        "Sutiã Renda Noir",
+        "Calcinha Algodão Doce",
+      ]);
+    });
+
+    it("faz trim e codifica o ID na URL", async () => {
+      const fetchMock = mockFetch(jsonResponse(response));
+
+      await action("  ord/1 ?x  ");
+
+      expect(fetchMock.mock.calls[0][0]).toBe(path.replace("ord-1", "ord%2F1%20%3Fx"));
+    });
+
+    it("lança VALIDATION sem chamar a API quando o ID está vazio", async () => {
+      const fetchMock = mockFetch();
+
+      const error = await captureError(action("   "));
+
+      expect(error).toBeInstanceOf(OrdersApiError);
+      expect(error.code).toBe("VALIDATION");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("preserva a mensagem da API e o motivo INSUFFICIENT_STOCK em 409", async () => {
+      mockFetch(
+        jsonResponse(
+          {
+            error: "Estoque insuficiente para Sutiã Renda Noir (M / Preto).",
+            code: "INSUFFICIENT_STOCK",
+          },
+          409
+        )
+      );
+
+      const error = await captureError(action("ord-1"));
+
+      expect(error.code).toBe("CONFLICT");
+      expect(error.status).toBe(409);
+      expect(error.conflictReason).toBe("INSUFFICIENT_STOCK");
+      expect(error.message).toBe("Estoque insuficiente para Sutiã Renda Noir (M / Preto).");
+    });
+
+    it("preserva a mensagem da API e o motivo STATUS_CHANGED em 409", async () => {
+      mockFetch(
+        jsonResponse(
+          {
+            error: "Não é possível alterar um pedido que já está com status Cancelado.",
+            code: "STATUS_CHANGED",
+          },
+          409
+        )
+      );
+
+      const error = await captureError(action("ord-1"));
+
+      expect(error.code).toBe("CONFLICT");
+      expect(error.conflictReason).toBe("STATUS_CHANGED");
+      expect(error.message).toBe(
+        "Não é possível alterar um pedido que já está com status Cancelado."
+      );
+    });
+
+    it("usa conflictReason null e mensagem padrão quando o 409 vem sem code e sem error", async () => {
+      mockFetch(jsonResponse({ code: "OUTRO_MOTIVO" }, 409));
+
+      const error = await captureError(action("ord-1"));
+
+      expect(error.code).toBe("CONFLICT");
+      expect(error.conflictReason).toBeNull();
+      expect(error.message.length).toBeGreaterThan(0);
+    });
+
+    it("lança NOT_FOUND com a mensagem da API em 404", async () => {
+      mockFetch(jsonResponse({ error: "Pedido não encontrado." }, 404));
+
+      const error = await captureError(action("ord-1"));
+
+      expect(error.code).toBe("NOT_FOUND");
+      expect(error.status).toBe(404);
+      expect(error.message).toBe("Pedido não encontrado.");
+    });
+
+    it.each([401, 403])(
+      "limpa a sessão e lança UNAUTHORIZED com mensagem de sessão expirada em %i",
+      async (status) => {
+        mockFetch(jsonResponse({ error: "Token inválido" }, status));
+
+        const error = await captureError(action("ord-1"));
+
+        expect(error.code).toBe("UNAUTHORIZED");
+        expect(error.status).toBe(status);
+        expect(error.message).toBe("Sua sessão expirou. Entre novamente.");
+        expect(getAdminSession()).toBeNull();
+      }
+    );
+
+    it("lança OFFLINE em falha de rede", async () => {
+      mockFetch(new TypeError("Failed to fetch"));
+
+      const error = await captureError(action("ord-1"));
+
+      expect(error.code).toBe("OFFLINE");
+      expect(error.status).toBeNull();
+    });
+
+    it("lança UNKNOWN quando a resposta de sucesso não traz o pedido", async () => {
+      mockFetch(jsonResponse({ ok: true }));
+
+      const error = await captureError(action("ord-1"));
+
+      expect(error.code).toBe("UNKNOWN");
     });
   });
 });
