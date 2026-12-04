@@ -328,7 +328,7 @@ describe("AdminOrdersScreen — Listagem e Filtragem de Pedidos no Painel (Issue
     expect(isAdminAuthenticated()).toBe(false);
   });
 
-  it("prepara o container de ações futuras (PBI #98) em cada pedido e suporta renderOrderActions", async () => {
+  it("renderiza o container de ações em cada pedido e permite substituir as ações padrão via renderOrderActions (PBI #98)", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
@@ -352,5 +352,517 @@ describe("AdminOrdersScreen — Listagem e Filtragem de Pedidos no Painel (Issue
     const actionsContainer = await screen.findByTestId("order-actions-ord-1");
     expect(actionsContainer).toBeDefined();
     expect(within(actionsContainer).getByTestId("custom-action-ord-1")).toBeDefined();
+    expect(
+      within(actionsContainer).queryByRole("button", { name: /Confirmar pedido #0001/ })
+    ).toBeNull();
   });
+});
+
+const ORDER_SECOND_PENDING = {
+  ...ORDER_OLDER_PENDING,
+  id: "ord-2",
+  orderNumber: 2,
+  createdAt: "2026-11-17T08:00:00.000Z",
+  updatedAt: "2026-11-17T08:00:00.000Z",
+  items: [{ ...ORDER_OLDER_PENDING.items[0], id: "item-5" }],
+};
+
+function withStatus(order: typeof ORDER_OLDER_PENDING, status: "CONFIRMED" | "CANCELLED") {
+  return { ...order, status, updatedAt: "2026-11-18T11:00:00.000Z" };
+}
+
+function paginatedBodyWithTotal(orders: unknown[], total: number) {
+  return {
+    data: orders,
+    meta: { page: 1, limit: 20, total, totalPages: Math.ceil(total / 20) },
+  };
+}
+
+/** Chamadas de fetch feitas até agora, como `[url, method]`. */
+function fetchCalls(fetchMock: ReturnType<typeof vi.fn>): Array<[string, string]> {
+  return fetchMock.mock.calls.map(([url, init]) => [
+    String(url),
+    (init as RequestInit | undefined)?.method ?? "GET",
+  ]);
+}
+
+async function findOrderCard(orderId: string) {
+  return screen.findByTestId(`order-card-${orderId}`);
+}
+
+function getActionDialog() {
+  return screen.getByRole("dialog");
+}
+
+describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #307 / PBI #98)", () => {
+  // O jsdom não implementa scrollIntoView; um teste o substitui por um mock
+  const originalScrollIntoView = Element.prototype.scrollIntoView;
+
+  beforeEach(() => {
+    seedDemoAdminSession();
+  });
+
+  afterEach(() => {
+    cleanup();
+    clearAdminSession();
+    vi.unstubAllGlobals();
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  });
+
+  it("exibe Confirmar Pedido e Cancelar Pedido apenas nos pedidos PENDING, com área de toque >= 44px (RNF07)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse(paginatedBody([ORDER_NEWER_CONFIRMED, ORDER_CANCELLED, ORDER_OLDER_PENDING]))
+        )
+    );
+
+    renderAdminOrdersRoute();
+
+    const pendingCard = await findOrderCard("ord-1");
+    const confirmBtn = within(pendingCard).getByRole("button", { name: "Confirmar pedido #0001" });
+    const cancelBtn = within(pendingCard).getByRole("button", { name: "Cancelar pedido #0001" });
+
+    for (const btn of [confirmBtn, cancelBtn]) {
+      expect(btn.className).toContain("touch-target");
+      expect(btn.className).toContain("min-h-[44px]");
+      expect((btn as HTMLButtonElement).disabled).toBe(false);
+    }
+
+    for (const orderId of ["ord-42", "ord-19"]) {
+      const card = screen.getByTestId(`order-card-${orderId}`);
+      expect(within(card).queryByRole("button")).toBeNull();
+    }
+  });
+
+  it("confirma em 2 cliques: abre o modal com as peças a debitar, envia o PATCH só no 2º clique e atualiza o card na aba Todos (RNF04, US12)", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
+      .mockResolvedValueOnce(jsonResponse(withStatus(ORDER_OLDER_PENDING, "CONFIRMED")));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderAdminOrdersRoute();
+
+    const card = await findOrderCard("ord-1");
+
+    // 1º clique: abre o modal sem chamar a API
+    fireEvent.click(within(card).getByRole("button", { name: "Confirmar pedido #0001" }));
+
+    const dialog = getActionDialog();
+    expect(dialog.getAttribute("aria-label")).toBe("Confirmar Pedido & Baixa no Estoque");
+    expect(within(dialog).getByText("CONFIRMAÇÃO • PEDIDO #0001")).toBeDefined();
+    expect(within(dialog).getByText("Sutiã Renda Noir (M · Preto)")).toBeDefined();
+    expect(within(dialog).getByText("Calcinha Algodão Doce (P · Nude)")).toBeDefined();
+    expect(within(dialog).getAllByText("-1 un. do estoque")).toHaveLength(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 2º clique: confirma
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sim, Confirmar Pedido" }));
+
+    const feedback = await screen.findByTestId("order-action-feedback");
+    expect(fetchCalls(fetchMock)).toEqual([
+      ["/api/admin/orders", "GET"],
+      ["/api/admin/orders/ord-1/confirm", "PATCH"],
+    ]);
+    const [, patchInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect((patchInit.headers as Record<string, string>).Authorization).toMatch(/^Bearer .+/);
+
+    // Modal fechado, card atualizado e sem botões de ação
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const updatedCard = screen.getByTestId("order-card-ord-1");
+    expect(updatedCard.getAttribute("data-order-status")).toBe("CONFIRMED");
+    expect(within(updatedCard).getByText("Confirmado")).toBeDefined();
+    expect(within(updatedCard).queryByRole("button")).toBeNull();
+
+    // Alerta de sucesso acessível, sem interromper o leitor de tela, rolado e focado
+    const successAlert = within(feedback).getByRole("status");
+    expect(within(successAlert).getByText("Pedido #0001 confirmado com sucesso")).toBeDefined();
+    expect(within(successAlert).getByText(/debitadas automaticamente do estoque/)).toBeDefined();
+    expect(within(feedback).queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(feedback);
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
+  });
+
+  it("cancela em 2 cliques sem debitar estoque e atualiza o card para Cancelado (RF15)", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
+      .mockResolvedValueOnce(jsonResponse(withStatus(ORDER_OLDER_PENDING, "CANCELLED")));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderAdminOrdersRoute();
+
+    const card = await findOrderCard("ord-1");
+    fireEvent.click(within(card).getByRole("button", { name: "Cancelar pedido #0001" }));
+
+    const dialog = getActionDialog();
+    expect(dialog.getAttribute("aria-label")).toBe("Cancelar Pedido Pendente?");
+    expect(within(dialog).getByText("CANCELAMENTO • PEDIDO #0001")).toBeDefined();
+    expect(within(dialog).getByText(/nenhuma peça será debitada do estoque/)).toBeDefined();
+    expect(within(dialog).getAllByText("1 un.")).toHaveLength(2);
+    expect(within(dialog).queryByText(/do estoque$/)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sim, Cancelar Pedido" }));
+
+    const feedback = await screen.findByTestId("order-action-feedback");
+    expect(fetchCalls(fetchMock)[1]).toEqual(["/api/admin/orders/ord-1/cancel", "PATCH"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const updatedCard = screen.getByTestId("order-card-ord-1");
+    expect(updatedCard.getAttribute("data-order-status")).toBe("CANCELLED");
+    expect(within(updatedCard).getByText("Cancelado")).toBeDefined();
+    expect(within(updatedCard).queryByRole("button")).toBeNull();
+
+    const successAlert = within(feedback).getByRole("status");
+    expect(within(successAlert).getByText("Pedido #0001 cancelado")).toBeDefined();
+    expect(within(successAlert).getByText(/nenhuma peça foi debitada/)).toBeDefined();
+  });
+
+  it("na aba Pendentes remove o pedido confirmado e atualiza o total sem recarregar a lista", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse(paginatedBody([ORDER_OLDER_PENDING, ORDER_SECOND_PENDING]))
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(paginatedBody([ORDER_OLDER_PENDING, ORDER_SECOND_PENDING]))
+      )
+      .mockResolvedValueOnce(jsonResponse(withStatus(ORDER_OLDER_PENDING, "CONFIRMED")));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderAdminOrdersRoute();
+    await findOrderCard("ord-1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Pendentes" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith("/api/admin/orders?status=PENDING", expect.anything());
+    });
+    const card = await findOrderCard("ord-1");
+    expect(screen.getByText("2 pedidos")).toBeDefined();
+
+    fireEvent.click(within(card).getByRole("button", { name: "Confirmar pedido #0001" }));
+    fireEvent.click(
+      within(getActionDialog()).getByRole("button", { name: "Sim, Confirmar Pedido" })
+    );
+
+    await screen.findByText("Pedido #0001 confirmado com sucesso");
+    expect(screen.queryByTestId("order-card-ord-1")).toBeNull();
+    expect(screen.getByTestId("order-card-ord-2")).toBeDefined();
+    expect(screen.getByText("1 pedido")).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("na aba Pendentes mostra o estado vazio quando o último pedido pendente é cancelado", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
+      .mockResolvedValueOnce(jsonResponse(withStatus(ORDER_OLDER_PENDING, "CANCELLED")));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderAdminOrdersRoute();
+    await findOrderCard("ord-1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Pendentes" }));
+    const card = await findOrderCard("ord-1");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Cancelar pedido #0001" }));
+    fireEvent.click(
+      within(getActionDialog()).getByRole("button", { name: "Sim, Cancelar Pedido" })
+    );
+
+    await screen.findByText("Pedido #0001 cancelado");
+    expect(screen.getByRole("heading", { name: "Nenhum pedido pendente" })).toBeDefined();
+    expect(screen.getByText("0 pedidos")).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("na aba Pendentes recarrega em segundo plano quando a página esvazia mas ainda há pendentes, mantendo o alerta de sucesso", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
+      .mockResolvedValueOnce(jsonResponse(paginatedBodyWithTotal([ORDER_OLDER_PENDING], 2)))
+      .mockResolvedValueOnce(jsonResponse(withStatus(ORDER_OLDER_PENDING, "CONFIRMED")))
+      .mockResolvedValueOnce(jsonResponse(paginatedBodyWithTotal([ORDER_SECOND_PENDING], 1)));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderAdminOrdersRoute();
+    await findOrderCard("ord-1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Pendentes" }));
+    const card = await findOrderCard("ord-1");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Confirmar pedido #0001" }));
+    fireEvent.click(
+      within(getActionDialog()).getByRole("button", { name: "Sim, Confirmar Pedido" })
+    );
+
+    await findOrderCard("ord-2");
+    expect(fetchCalls(fetchMock)).toEqual([
+      ["/api/admin/orders", "GET"],
+      ["/api/admin/orders?status=PENDING", "GET"],
+      ["/api/admin/orders/ord-1/confirm", "PATCH"],
+      ["/api/admin/orders?status=PENDING", "GET"],
+    ]);
+    expect(screen.queryByTestId("order-card-ord-1")).toBeNull();
+    expect(screen.queryByRole("status", { name: /Carregando pedidos/i })).toBeNull();
+    expect(screen.getByText("Pedido #0001 confirmado com sucesso")).toBeDefined();
+  });
+
+  it("fecha o modal pelo botão Voltar sem chamar a API e mantém o pedido pendente", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderAdminOrdersRoute();
+    const card = await findOrderCard("ord-1");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Confirmar pedido #0001" }));
+    const backBtn = within(getActionDialog()).getByRole("button", { name: "Voltar" });
+    expect(backBtn.className).toContain("touch-target");
+    fireEvent.click(backBtn);
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(card.getAttribute("data-order-status")).toBe("PENDING");
+    expect(within(card).getByRole("button", { name: "Confirmar pedido #0001" })).toBeDefined();
+    expect(screen.queryByTestId("order-action-feedback")).toBeNull();
+  });
+
+  it("bloqueia cliques duplicados e o fechamento do modal enquanto a requisição está em andamento", async () => {
+    let resolvePatch!: (res: Response) => void;
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse(paginatedBody([ORDER_OLDER_PENDING, ORDER_SECOND_PENDING]))
+      )
+      .mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          resolvePatch = resolve;
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderAdminOrdersRoute();
+    const card = await findOrderCard("ord-1");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Confirmar pedido #0001" }));
+    const dialog = getActionDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sim, Confirmar Pedido" }));
+
+    const loadingBtn = await within(dialog).findByRole("button", { name: /Carregando/ });
+    expect((loadingBtn as HTMLButtonElement).disabled).toBe(true);
+    expect(loadingBtn.getAttribute("aria-busy")).toBe("true");
+    expect(
+      (within(dialog).getByRole("button", { name: "Voltar" }) as HTMLButtonElement).disabled
+    ).toBe(true);
+
+    // Os botões dos outros pedidos também ficam bloqueados
+    const otherCard = screen.getByTestId("order-card-ord-2");
+    expect(
+      (
+        within(otherCard).getByRole("button", {
+          name: "Confirmar pedido #0002",
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
+
+    // Novo clique e tecla Escape não disparam outra requisição nem fecham o modal
+    fireEvent.click(loadingBtn);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("dialog")).toBeDefined();
+
+    resolvePatch(jsonResponse(withStatus(ORDER_OLDER_PENDING, "CONFIRMED")));
+
+    await screen.findByText("Pedido #0001 confirmado com sucesso");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("em 409 por estoque insuficiente exibe alerta com a mensagem da API, mantém o pedido pendente e leva ao Controle de Estoque (RF15)", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            error: "Estoque insuficiente para Sutiã Renda Noir (M / Preto).",
+            code: "INSUFFICIENT_STOCK",
+          },
+          409
+        )
+      )
+      // Requisições da tela de estoque após a navegação
+      .mockResolvedValue(jsonResponse(paginatedBody([])));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderAdminOrdersRoute();
+    const card = await findOrderCard("ord-1");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Confirmar pedido #0001" }));
+    fireEvent.click(
+      within(getActionDialog()).getByRole("button", { name: "Sim, Confirmar Pedido" })
+    );
+
+    const feedback = await screen.findByTestId("order-action-feedback");
+    const errorAlert = within(feedback).getByRole("alert");
+    expect(within(errorAlert).getByText("Estoque insuficiente para o pedido #0001")).toBeDefined();
+    expect(
+      within(errorAlert).getByText("Estoque insuficiente para Sutiã Renda Noir (M / Preto).")
+    ).toBeDefined();
+    expect(document.activeElement).toBe(feedback);
+
+    // Sem falso positivo: o pedido continua pendente e a lista não é recarregada
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(card.getAttribute("data-order-status")).toBe("PENDING");
+    expect(within(card).getByText("Pendente")).toBeDefined();
+    expect(within(card).getByRole("button", { name: "Confirmar pedido #0001" })).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const stockBtn = within(errorAlert).getByRole("button", { name: "Ajustar Estoque" });
+    expect(stockBtn.className).toContain("touch-target");
+    fireEvent.click(stockBtn);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Controle de Estoque" })
+    ).toBeDefined();
+  });
+
+  it.each([
+    {
+      cenario: "409 STATUS_CHANGED",
+      status: 409,
+      body: {
+        error: "Não é possível alterar um pedido que já está com status Cancelado.",
+        code: "STATUS_CHANGED",
+      },
+      expectedMessage:
+        "Não é possível alterar um pedido que já está com status Cancelado. A lista foi atualizada.",
+    },
+    {
+      cenario: "404 Not Found",
+      status: 404,
+      body: { error: "Pedido não encontrado." },
+      expectedMessage: "Pedido não encontrado. A lista foi atualizada.",
+    },
+  ])(
+    "em $cenario avisa que o pedido já tinha sido alterado e recarrega a lista com o status real",
+    async ({ status, body, expectedMessage }) => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
+        .mockResolvedValueOnce(jsonResponse(body, status))
+        .mockResolvedValueOnce(
+          jsonResponse(paginatedBody([withStatus(ORDER_OLDER_PENDING, "CANCELLED")]))
+        );
+      vi.stubGlobal("fetch", fetchMock);
+
+      renderAdminOrdersRoute();
+      const card = await findOrderCard("ord-1");
+
+      fireEvent.click(within(card).getByRole("button", { name: "Confirmar pedido #0001" }));
+      fireEvent.click(
+        within(getActionDialog()).getByRole("button", { name: "Sim, Confirmar Pedido" })
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("order-card-ord-1").getAttribute("data-order-status")).toBe(
+          "CANCELLED"
+        );
+      });
+      expect(fetchCalls(fetchMock)).toEqual([
+        ["/api/admin/orders", "GET"],
+        ["/api/admin/orders/ord-1/confirm", "PATCH"],
+        ["/api/admin/orders", "GET"],
+      ]);
+
+      const errorAlert = within(screen.getByTestId("order-action-feedback")).getByRole("alert");
+      expect(within(errorAlert).getByText("O pedido #0001 já tinha sido alterado")).toBeDefined();
+      expect(within(errorAlert).getByText(expectedMessage)).toBeDefined();
+      expect(within(errorAlert).queryByRole("button", { name: "Ajustar Estoque" })).toBeNull();
+    }
+  );
+
+  it("em falha de rede exibe erro genérico sem atalho de estoque e sem recarregar a lista", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderAdminOrdersRoute();
+    const card = await findOrderCard("ord-1");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Cancelar pedido #0001" }));
+    fireEvent.click(
+      within(getActionDialog()).getByRole("button", { name: "Sim, Cancelar Pedido" })
+    );
+
+    const errorAlert = within(await screen.findByTestId("order-action-feedback")).getByRole(
+      "alert"
+    );
+    expect(within(errorAlert).getByText("Erro ao processar ação do pedido")).toBeDefined();
+    expect(within(errorAlert).getByText(/Não foi possível conectar ao servidor/)).toBeDefined();
+    expect(within(errorAlert).queryByRole("button", { name: "Ajustar Estoque" })).toBeNull();
+    expect(card.getAttribute("data-order-status")).toBe("PENDING");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("permite fechar o alerta de resultado da ação", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
+        .mockResolvedValueOnce(jsonResponse(withStatus(ORDER_OLDER_PENDING, "CONFIRMED")))
+    );
+
+    renderAdminOrdersRoute();
+    const card = await findOrderCard("ord-1");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Confirmar pedido #0001" }));
+    fireEvent.click(
+      within(getActionDialog()).getByRole("button", { name: "Sim, Confirmar Pedido" })
+    );
+
+    const feedback = await screen.findByTestId("order-action-feedback");
+    fireEvent.click(within(feedback).getByRole("button", { name: "Fechar aviso" }));
+
+    expect(screen.queryByTestId("order-action-feedback")).toBeNull();
+  });
+
+  it.each([401, 403])(
+    "redireciona para /painel/login e encerra a sessão quando a confirmação retorna %i",
+    async (status) => {
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
+          .mockResolvedValueOnce(jsonResponse({ error: "Token inválido" }, status))
+      );
+
+      renderAdminOrdersRoute();
+      const card = await findOrderCard("ord-1");
+
+      fireEvent.click(within(card).getByRole("button", { name: "Confirmar pedido #0001" }));
+      fireEvent.click(
+        within(getActionDialog()).getByRole("button", { name: "Sim, Confirmar Pedido" })
+      );
+
+      expect(
+        await screen.findByRole("heading", { name: "Boas-vindas ao Painel de Gestão" })
+      ).toBeDefined();
+      expect(isAdminAuthenticated()).toBe(false);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
+  );
 });

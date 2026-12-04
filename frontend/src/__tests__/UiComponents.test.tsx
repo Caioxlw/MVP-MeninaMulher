@@ -194,4 +194,20 @@ describe("Task #115 — Biblioteca de Componentes Base Reutilizáveis e Acessív
     fireEvent.click(screen.getByRole("button", { name: "Explorar Coleção" }));
     expect(onEmptyAction).toHaveBeenCalledTimes(1);
   });
+
+  it("Alert: usa role alert por padrão e role status quando informado, para avisos que não devem interromper o leitor de tela (PBI #98)", () => {
+    render(
+      <div>
+        <Alert variant="error" title="Estoque insuficiente">
+          Ajuste o estoque antes de confirmar.
+        </Alert>
+        <Alert variant="success" role="status" title="Pedido confirmado">
+          As peças foram debitadas do estoque.
+        </Alert>
+      </div>
+    );
+
+    expect(screen.getByRole("alert").textContent).toContain("Estoque insuficiente");
+    expect(screen.getByRole("status").textContent).toContain("Pedido confirmado");
+  });
 });
