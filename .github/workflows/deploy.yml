@@ -118,7 +118,7 @@ jobs:
 
             echo "Waiting for application health check..."
             for i in $(seq 1 20); do
-              if HEALTH_OUT=$(docker compose exec -T frontend wget -qO- http://localhost/api/health 2>/dev/null) \
+              if HEALTH_OUT=$(docker compose exec -T frontend wget -qO- http://127.0.0.1/api/health 2>/dev/null) \
                 && docker compose ps --status running --services | grep -qx caddy; then
                 echo "Health check passed! Application is live."
                 echo "$HEALTH_OUT"
