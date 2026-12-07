@@ -1,144 +1,165 @@
 # Menina Mulher: Catálogo Online e Pedidos via WhatsApp 🌸
 
-Projeto acadêmico de **Engenharia de Software do IFPE** desenvolvido com a finalidade de resolver um problema real da loja **Menina Mulher**, modernizando a experiência de compra das clientes e a gestão de estoque da loja.
+Projeto acadêmico de **Engenharia de Software do IFPE** desenvolvido para resolver um problema real da loja **Menina Mulher Lingerie** (Belo Jardim/PE), modernizando a experiência de compra das clientes e a gestão de catálogo, pedidos e estoque da empresária.
 
-Ambiente de desenvolvimento full-stack moderno construído com **Express.js**, **React (Vite)**, **TypeScript** e **PostgreSQL** gerenciado via **Prisma ORM**, com esteira completa de **CI/CD no GitHub Actions** e deploy automatizado na **Oracle Cloud Infrastructure (OCI)** via **Docker Compose**.
+Aplicação full-stack construída com **React 19 (Vite + Tailwind CSS v4)**, **Express.js**, **TypeScript** e **PostgreSQL 18** gerenciado via **Prisma ORM**, com esteira completa de **CI/CD no GitHub Actions** e deploy automatizado na **Oracle Cloud Infrastructure (OCI)** via **Docker Compose** e **Caddy 2 (HTTPS automático)** em [meninamulher.me](https://meninamulher.me).
 
 ---
 
 ## 📌 Contexto e Problema
 
-O problema central está na experiência de venda: a **Menina Mulher** não oferece às clientes um canal visual, simples e automatizado para conhecer as peças e realizar pedidos.
+O problema central estava na experiência de venda: a **Menina Mulher** não contava com um canal visual, simples e automatizado para apresentar as peças e organizar os pedidos antes do atendimento no WhatsApp.
 
-| Aspecto                    | Cenário Atual                                                                                                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Qual é o problema?**     | A venda depende de conversa e conferência manual por mensagem. Faltam um catálogo com fotos e um pedido já organizado, limitando a experiência da cliente e a diferenciação da loja. |
-| **Onde acontece?**         | No atendimento de vendas da loja, principalmente pelo WhatsApp e no contato com clientes pelo celular.                                                                               |
-| **Quem é afetado?**        | A empresária, que monta e confere os pedidos manualmente, e as clientes, que têm uma jornada de compra pouco interativa.                                                             |
-| **Como é resolvido hoje?** | Os pedidos são tratados por conversa e o estoque é controlado em planilhas separadas (ferramentas gratuitas testadas anteriormente apresentaram limitações).                         |
-| **Consequências**          | Atendimento lento e repetitivo, risco de erro ao anotar tamanho, cor e quantidade, compra menos atrativa e falta de diferencial competitivo.                                         |
+| Aspecto                     | Cenário Anterior                                                                                                                                                                    |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Qual era o problema?**    | A venda dependia de conversa e conferência manual por mensagem. Faltavam um catálogo com fotos e um pedido já organizado, limitando a experiência da cliente e a agilidade da loja. |
+| **Onde acontecia?**         | No atendimento de vendas da loja, principalmente pelo WhatsApp e no contato com clientes pelo celular.                                                                              |
+| **Quem era afetado?**       | A empresária, que montava e conferia os pedidos manualmente, e as clientes, que tinham uma jornada de compra pouco interativa.                                                      |
+| **Como era resolvido?**     | Os pedidos eram tratados por conversa e o estoque controlado em planilhas separadas (ferramentas gratuitas testadas anteriormente apresentaram limitações).                         |
+| **Consequências superadas** | Atendimento lento e repetitivo, risco de erro ao anotar tamanho, cor e quantidade, compra menos atrativa e falta de sincronização entre vitrine e estoque.                          |
 
 ---
 
 ## 👥 Usuários e Público-Alvo
 
-| Perfil                 | Quem é                                                 | Necessidades                                                                                                                                                                                   |
+| Perfil                 | Quem é                                                 | Necessidades atendidas                                                                                                                                                                         |
 | ---------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Usuário principal**  | Clientes da loja (compram principalmente pelo celular) | Ver as peças com fotos, preço, tamanhos e cores; montar o pedido com poucos toques; saber o valor total antes de enviar; falar com a loja sem precisar repetir informações.                    |
-| **Usuário secundário** | Empresária, dona da loja                               | Manter o catálogo atualizado sem conhecimento técnico; receber pedidos completos e padronizados no WhatsApp; controlar o estoque no próprio sistema com baixa automática ao confirmar pedidos. |
+| **Usuário principal**  | Clientes da loja (compram principalmente pelo celular) | Ver as peças com fotos, preço, tamanhos e cores; favoritar peças; montar a sacola com poucos toques; saber o valor total antes de enviar; abrir o WhatsApp com o pedido já formatado.          |
+| **Usuário secundário** | Empresária, dona da loja                               | Manter produtos, fotos, paleta de cores, preços e variações sem conhecimento técnico; receber pedidos padronizados no WhatsApp; confirmar ou cancelar pedidos com baixa automática no estoque. |
 
 ---
 
-## 🎯 Objetivos do Projeto
+## 💡 Solução e Funcionalidades Implementadas
 
-### Objetivo Geral
+A solução entrega uma vitrine online _mobile-first_ integrada a um painel administrativo protegido por autenticação JWT:
 
-Desenvolver um site de catálogo (_landing page_) para a **Menina Mulher** que torne a compra mais fácil e interativa, contando com fotos, catálogo e carrinho de compras, enviando o pedido pronto para o WhatsApp da loja e integrando um controle de estoque simples no mesmo sistema.
+1. **Página inicial e catálogo online** com busca, destaques, navegação por categorias oficiais e galeria de fotos por peça.
+2. **Paleta de cores e controle de estoque por variação (tamanho + cor)**, exibindo disponibilidade em tempo real (_disponível_, _últimas unidades_ ou _esgotado_) e bloqueando opções sem saldo.
+3. **Lista de favoritos e sacola de compras** persistidas no navegador (`localStorage`), com ajuste de quantidade, validação de saldo e cálculo automático do total.
+4. **Registro prévio de pedido (`POST /api/orders`) e checkout via WhatsApp (`wa.me`)** com número sequencial do pedido (`#1001+`), itens, quantidades, observações e total pré-preenchidos.
+5. **Painel administrativo da empresária (`/painel/*`)**:
+   - Login seguro com hash `scrypt` e sessão JWT.
+   - Cadastro, edição, destaque e ocultação/reativação de produtos.
+   - Upload de fotos (`JPG`, `PNG`, `WEBP` até 10 MB), definição de capa e ordenação de galeria.
+   - Cadastro de cores na paleta da loja (sólida, bicolor ou estampa) e gestão rápida de estoque por grade.
+   - Listagem de pedidos por status (`Pendente`, `Confirmado`, `Cancelado`) com **baixa automática e atômica de estoque** na confirmação.
+6. **Guia de medidas e tamanhos** dedicado para busto/tórax e cintura/quadril.
 
-### Objetivos Específicos
+### Fora do Escopo do MVP
 
-- Apresentar o catálogo com fotos, preços, tamanhos e cores de forma confortável no celular (_mobile-first_).
-- Permitir que a cliente monte o pedido em um carrinho com o valor total calculado automaticamente.
-- Gerar automaticamente a mensagem do pedido organizada e abrir o WhatsApp da loja com ela já preenchida.
-- Oferecer à empresária um painel administrativo simples para manter produtos, fotos, preços e estoque.
-- Garantir o controle de estoque no próprio sistema, realizando a baixa automática quando um pedido é confirmado, sem alterar a rotina de fechamento de vendas pelo WhatsApp.
+- Pagamento online (o fechamento financeiro permanece no atendimento via WhatsApp).
+- Login e cadastro de clientes (privacidade por design — `RNF06`).
+- Relatórios financeiros avançados, gestão de fornecedores, cupons de desconto e avaliações de produtos.
 
 ---
 
-## 💡 Proposta da Solução e Escopo do MVP
+## 🛠️ Stack Tecnológica
 
-A solução consiste em uma vitrine online pensada primeiro para o celular, funcionando como ponto de partida da venda. A cliente navega pelo catálogo, escolhe tamanho e cor, monta o carrinho e, com um toque, abre o WhatsApp da loja com o pedido padronizado (peças, tamanhos, cores, quantidades e total). Não há pagamento online: o fechamento da venda continua na conversa com a empresária.
-
-Por trás do site, um painel administrativo simples permite cadastrar produtos, fotos, preços e controlar o estoque de cada variação de tamanho e cor. Quando a empresária confirma no painel um pedido recebido no WhatsApp, o sistema debita as peças do estoque automaticamente e atualiza a disponibilidade exibida no site.
-
-### Funcionalidades Indispensáveis (Dentro do Escopo)
-
-1. **Catálogo online** com fotos, descrição, preço, tamanhos e cores.
-2. **Controle de estoque por tamanho e cor**, exibindo a disponibilidade no site (_disponível_, _últimas unidades_ ou _esgotado_) e bloqueando opções esgotadas.
-3. **Carrinho de compras** com adição, remoção, ajuste de quantidade e cálculo do total.
-4. **Geração automática da mensagem do pedido** e redirecionamento para o WhatsApp da loja.
-5. **Registro e gestão de pedidos** (número único e status), permitindo confirmação ou cancelamento pela empresária com **baixa automática no estoque**.
-6. **Painel administrativo protegido por login** para cadastro, edição e ocultação de produtos, fotos, preços e estoque.
-7. **Guia de medidas e tamanhos** (conteúdo estático).
-8. **Página inicial (_landing page_)** com apresentação da loja e navegação por categorias em versão simplificada.
-
-### Fora do Escopo Inicial
-
-- Pagamento online.
-- Recursos avançados de estoque (relatórios, alertas de reposição, gestão de fornecedores e custo de peças).
-- Importação automática de planilhas de estoque (possível evolução futura).
-- Login e cadastro de clientes.
-- Cupons de desconto, avaliações de produtos, provador virtual e vídeos nos produtos.
-
-### Tecnologias Previstas
-
-- **Front-end**: React (Vite) com TypeScript.
-- **Back-end**: Node.js com Express.js e TypeScript.
-- **Banco de Dados Relacional**: PostgreSQL gerenciado via Prisma ORM.
-- **Armazenamento de Mídia**: Serviço em nuvem (ex.: S3 ou Cloudinary), armazenando apenas os links no banco.
-- **Integração WhatsApp**: Link de conversa (`wa.me`) com mensagem pré-preenchida.
+- **Front-end**: React 19, Vite 8, TypeScript, Tailwind CSS v4, React Router v7 e Lucide Icons.
+- **Back-end**: Node.js 22, Express.js, TypeScript, Multer e `express-rate-limit`.
+- **Banco de Dados**: PostgreSQL 18 com Prisma ORM.
+- **Autenticação e Segurança**: Hash de senha com `crypto.scrypt` em tempo constante, JWT (`Authorization: Bearer`), CORS restrito por origem e headers de segurança no proxy.
+- **Qualidade e Testes**: Vitest, Testing Library (Frontend), Supertest (Backend), Oxlint, Prettier e Husky + `lint-staged`.
+- **Infraestrutura e CI/CD**: Docker multi-stage, Nginx, Caddy 2 (TLS/HTTPS automático), GitHub Actions (Lint, Build, Testes, SAST e Deploy Contínuo na OCI).
 
 ---
 
 ## 🏛️ Estrutura do Projeto
 
-O projeto é organizado com separação clara de responsabilidades entre frontend, backend e automação de CI/CD:
-
-```
+```text
 MVP-MeninaMulher/
 ├── .agents/
-│   └── skills/
-│       └── git-branch/        # Skill de padronização e automação de branches
+│   └── skills/                # Skills de automação (git-branch, pbi-manager, tdd, design-taste-frontend)
 ├── .github/
 │   ├── ISSUE_TEMPLATE/        # Templates padronizados de Epic, PBI, Task e Bug
-│   ├── workflows/             # Pipelines de CI/CD (Lint, Testes, Build, SAST e Deploy OCI)
+│   ├── workflows/             # Pipelines de CI/CD (build, tests, static_analysis, security e deploy OCI)
 │   ├── dependabot.yml         # Monitoramento semanal de dependências
 │   └── pull_request_template.md
 ├── .husky/                    # Git hooks (formatação automática pre-commit com lint-staged)
-├── .vscode/                   # Configurações padronizadas do editor (formatOnSave)
 ├── docs/
-│   ├── documento-de-projeto.md # Documento oficial de escopo, requisitos (RF/RNF) e User Stories
+│   ├── documento-de-projeto.md # Escopo, requisitos (RF/RNF), personas e User Stories
 │   └── mer-banco-de-dados.md  # Diagrama Entidade-Relacionamento (MER) e regras do banco
-├── backend/                   # API REST com Express.js, Prisma e Vitest
+├── backend/                   # API REST em camadas (Controllers -> Services -> Repositories)
 │   ├── prisma/
-│   │   └── schema.prisma      # Modelos de dados e migrações do PostgreSQL
+│   │   ├── schema.prisma      # Modelos PostgreSQL (User, Category, ColorOption, Product, Order...)
+│   │   └── seed.ts            # Seed idempotente (admin, categorias, cores, catálogo e pedidos)
 │   ├── src/
-│   │   ├── __tests__/         # Testes unitários por camada e de integração (Supertest + Vitest)
-│   │   ├── controllers/       # Camada HTTP (controllers de entrada e saída)
-│   │   ├── lib/               # Utilitários e instância singleton do PrismaClient
-│   │   ├── middlewares/       # Middlewares Express (ex.: requireAdminAuth)
-│   │   ├── repositories/      # Camada de acesso a dados (isolamento 100% do PrismaClient)
-│   │   ├── routes/            # Definição de rotas Express
-│   │   ├── services/          # Camada de regras de negócio e validações de domínio
-│   │   └── server.ts          # Servidor Express e endpoints da API
-│   ├── Dockerfile             # Build multi-stage de produção do Backend
-│   └── tsconfig.json          # Configuração TypeScript do Node
-├── frontend/                  # Aplicação Web com React, Vite, TypeScript e Vitest
+│   │   ├── __tests__/         # Testes unitários e de integração (Vitest + Supertest)
+│   │   ├── controllers/       # Camada HTTP (entrada, saída e tratamento de erros)
+│   │   ├── lib/               # Singleton PrismaClient, JWT/scrypt e upload Multer
+│   │   ├── middlewares/       # Autenticação administrativa (requireAdminAuth)
+│   │   ├── repositories/      # Acesso a dados isolando o PrismaClient e transações
+│   │   ├── routes/            # Rotas públicas e administrativas da API
+│   │   ├── services/          # Regras de negócio, validações e logs de auditoria
+│   │   └── server.ts          # Configuração Express, rate-limit, /uploads e health check
+│   └── Dockerfile             # Build multi-stage de produção do Backend
+├── frontend/                  # SPA Mobile-First em React + TypeScript + Tailwind CSS v4
 │   ├── src/
-│   │   ├── __tests__/         # Testes de componentes (React Testing Library)
-│   │   ├── App.tsx            # Dashboard de status e boas-vindas do MVP
-│   │   └── main.tsx           # Ponto de entrada React
+│   │   ├── __tests__/         # Testes de telas, fluxos e unidades (Vitest + Testing Library)
+│   │   ├── components/        # Layouts (loja/painel) e componentes visuais reutilizáveis
+│   │   ├── config/            # Dados institucionais e categorias oficiais (storeConfig.ts)
+│   │   ├── contexts/          # Estado global da sacola e favoritos (StoreContext.tsx)
+│   │   ├── pages/
+│   │   │   ├── store/         # Vitrine pública (Início, Catálogo, Produto, Sacola, Favoritos, Guia)
+│   │   │   └── admin/         # Painel da empresária (Login, Pedidos, Produtos, Formulário, Estoque)
+│   │   ├── routes/            # Mapa central de rotas e proteção de rotas administrativas
+│   │   └── services/          # Clientes HTTP da API, disponibilidade e mensagem do WhatsApp
 │   ├── Dockerfile             # Build multi-stage com Nginx para produção
-│   ├── nginx.conf             # Proxy reverso (/api -> backend:3001) e suporte SPA
-│   └── vite.config.ts         # Configuração do Vite e Vitest
-├── docker-compose.yml         # Orquestração de containers (PostgreSQL 18 + Backend + Frontend)
-├── package.json               # Orquestrador de scripts raiz (workspaces)
+│   └── nginx.conf             # Servidor estático SPA e proxy interno
+├── Caddyfile                  # Reverse proxy HTTPS/TLS (/api, /uploads e frontend) em produção
+├── docker-compose.yml         # Orquestração (PostgreSQL 18 + Backend + Frontend + Caddy)
+├── package.json               # Workspaces e scripts unificados na raiz
 ├── CONTRIBUTING.md            # Guia de contribuição e fluxo hierárquico de branches
-└── README.md                  # Documentação do projeto
+└── README.md                  # Documentação principal do projeto
 ```
 
 ---
 
-## 🚀 Como Executar
+## 🧭 Mapa de Rotas do Frontend
+
+### Vitrine Pública
+
+| Rota               | Tela                       | Descrição                                                            |
+| ------------------ | -------------------------- | -------------------------------------------------------------------- |
+| `/`                | `StoreHomeScreen`          | Página inicial da boutique com destaques, categorias e apresentação  |
+| `/catalogo`        | `StoreCatalogScreen`       | Catálogo completo com busca e filtros por categoria                  |
+| `/categoria/:slug` | `StoreCatalogScreen`       | Listagem filtrada por coleção/categoria específica                   |
+| `/produto/:id`     | `StoreProductDetailScreen` | Galeria de fotos, seleção de cor/tamanho, disponibilidade e sacola   |
+| `/sacola`          | `StoreBagScreen`           | Revisão de itens, nome opcional, observações e envio para o WhatsApp |
+| `/favoritos`       | `StoreFavoritesScreen`     | Lista de peças salvas pela cliente no dispositivo                    |
+| `/guia-medidas`    | `StoreSizeGuideScreen`     | Tabelas de medidas para sutiãs/tops, calcinhas e grade plus size     |
+
+### Painel da Empresária (`ADMIN`)
+
+| Rota                          | Tela                     | Descrição                                                               |
+| ----------------------------- | ------------------------ | ----------------------------------------------------------------------- |
+| `/painel/login`               | `AdminLoginScreen`       | Autenticação exclusiva da empresária                                    |
+| `/painel/pedidos`             | `AdminOrdersScreen`      | Gestão de pedidos por status, confirmação com baixa de estoque e recusa |
+| `/painel/produtos`            | `AdminProductsScreen`    | Listagem completa do catálogo (ativos e ocultos), busca e visibilidade  |
+| `/painel/produtos/novo`       | `AdminProductFormScreen` | Cadastro de peça, fotos, categoria, preço e grade inicial               |
+| `/painel/produtos/:id/editar` | `AdminProductFormScreen` | Edição de dados cadastrais, galeria de imagens e variações              |
+| `/painel/estoque`             | `AdminStockScreen`       | Ajuste rápido de quantidades em estoque por tamanho e cor               |
+
+---
+
+## 🚀 Como Executar Localmente
 
 ### 1. Pré-requisitos
 
-- **Node.js**: v18+ (recomendado v22+)
-- **PostgreSQL 18**: Serviço local ativo na porta `5432` **OU** **Docker** (`docker compose up -d postgres`)
+- **Node.js**: v20+ (recomendado **v22 LTS**)
+- **PostgreSQL 18**: instância local na porta `5432` **ou** container Docker (`docker compose up -d postgres`)
 
-### 2. Configurar o Banco de Dados e Variáveis de Ambiente
+### 2. Instalar Dependências
 
-Abra o arquivo [`backend/.env`](file:///backend/.env) (crie a partir de [`backend/.env.example`](file:///backend/.env.example) se necessário) e ajuste o segredo JWT e a senha do seu usuário `postgres`:
+Na raiz do repositório:
+
+```bash
+npm run install:all
+```
+
+### 3. Configurar Variáveis de Ambiente
+
+Crie o arquivo `backend/.env` a partir de [`backend/.env.example`](./backend/.env.example):
 
 ```env
 PORT=3001
@@ -146,62 +167,72 @@ JWT_SECRET="troque-este-segredo-jwt-em-producao"
 DATABASE_URL="postgresql://postgres:SUA_SENHA@localhost:5432/mvp_menina_mulher?schema=public"
 ```
 
-Para testar o redirecionamento de pedidos da Sacola para o seu próprio WhatsApp localmente (sem enviar seu número pessoal em commits para o repositório), crie um arquivo `frontend/.env.local` (ignorado pelo Git) com a variável `VITE_STORE_WHATSAPP_NUMBER`:
+Opcionalmente, para customizar o número de destino do checkout do WhatsApp no ambiente local sem alterar arquivos versionados, crie `frontend/.env.local`:
 
 ```env
-VITE_STORE_WHATSAPP_NUMBER=5511987654321
+VITE_STORE_WHATSAPP_NUMBER=5581999295127
 ```
 
-> ⚠️ **Lembrete Importante (WhatsApp da Loja):** Por padrão, o código versionado utiliza um número fictício de demonstração (`5511987654321`) para evitar o envio de mensagens de teste para números reais durante o desenvolvimento da equipe. **Lembre-se de trocar/configurar `VITE_STORE_WHATSAPP_NUMBER` com o número oficial da loja Menina Mulher antes da homologação final e entrega em produção (`PBI #27` / `PBI #36`).**
+> ⚠️ **Nota sobre o WhatsApp no Checkout:** Quando `VITE_STORE_WHATSAPP_NUMBER` não está definida, o checkout utiliza o número de teste configurado em `DEFAULT_STORE_WHATSAPP_NUMBER` (`5581999295127`) para evitar disparos acidentais durante testes. Em produção/homologação final, defina `VITE_STORE_WHATSAPP_NUMBER` com o número oficial de atendimento da loja (`5581993720496`).
 
-Em seguida, aplique as migrações iniciais do Prisma:
+### 4. Preparar o Banco de Dados (Migrations + Seed)
 
 ```bash
 npm run db:migrate
+npm run db:seed
 ```
 
-### 3. Iniciar o Ambiente de Desenvolvimento
+O comando `npm run db:seed` popula categorias oficiais, paleta inicial de cores, peças de exemplo e a conta administrativa padrão para desenvolvimento:
 
-Execute na raiz do projeto para subir simultaneamente o **Backend** e o **Frontend**:
+- **E-mail**: `joana@meninamulher.com`
+- **Senha**: `MeninaMulher@2026`
+
+### 5. Iniciar o Ambiente de Desenvolvimento
 
 ```bash
 npm run dev
 ```
 
-- **Frontend**: [http://localhost:5173](http://localhost:5173)
-- **Backend API**: [http://localhost:3001](http://localhost:3001)
-- **Health Check da API**: [http://localhost:3001/api/health](http://localhost:3001/api/health)
+- **Frontend (Loja)**: `http://localhost:5173`
+- **Painel da Empresária**: `http://localhost:5173/painel/login`
+- **Backend API**: `http://localhost:3001`
+- **Health Check**: `http://localhost:3001/api/health`
 
 ---
 
 ## 📜 Scripts Disponíveis na Raiz
 
-| Comando                 | Descrição                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------ |
-| `npm run dev`           | Inicia backend (porta 3001) e frontend (porta 5173) simultaneamente            |
-| `npm run dev:backend`   | Inicia apenas o servidor Express com `tsx watch`                               |
-| `npm run dev:frontend`  | Inicia apenas o frontend React com `vite`                                      |
-| `npm run build`         | Compila TypeScript do backend (`tsc`) e faz o build do frontend (`vite build`) |
-| `npm test`              | Executa a suíte de testes automatizados (`vitest`) no backend e no frontend    |
-| `npm run test:coverage` | Executa os testes do backend gerando relatório de cobertura (`v8`)             |
-| `npm run lint`          | Executa análise estática (`oxlint`) no backend e no frontend                   |
-| `npm run format`        | Formata automaticamente os arquivos do repositório com Prettier                |
-| `npm run format:check`  | Verifica se todos os arquivos seguem o padrão de formatação do Prettier        |
-| `npm run db:migrate`    | Executa as migrações do Prisma em desenvolvimento (`prisma migrate dev`)       |
-| `npm run db:deploy`     | Aplica migrações pendentes em CI/Produção (`prisma migrate deploy`)            |
-| `npm run db:generate`   | Regenera o cliente Prisma tipado (`prisma generate`)                           |
-| `npm run db:seed`       | Popula o banco de dados com dados iniciais idempotentes para desenvolvimento   |
-| `npm run db:studio`     | Abre o painel visual do Prisma Studio no navegador                             |
+| Comando                 | Descrição                                                                |
+| ----------------------- | ------------------------------------------------------------------------ |
+| `npm run install:all`   | Instala dependências da raiz, do `backend` e do `frontend`               |
+| `npm run dev`           | Inicia backend (`:3001`) e frontend (`:5173`) simultaneamente            |
+| `npm run dev:backend`   | Inicia apenas o servidor Express em modo watch (`tsx watch`)             |
+| `npm run dev:frontend`  | Inicia apenas o servidor de desenvolvimento Vite                         |
+| `npm run build`         | Compila o TypeScript do backend e gera o bundle de produção do frontend  |
+| `npm test`              | Executa todas as suítes de testes automatizados (`backend` + `frontend`) |
+| `npm run test:backend`  | Executa apenas os testes unitários e de integração do backend            |
+| `npm run test:frontend` | Executa apenas os testes de componentes e fluxos do frontend             |
+| `npm run test:coverage` | Executa os testes do backend com relatório de cobertura (`v8`)           |
+| `npm run lint`          | Executa análise estática com `oxlint` no backend e no frontend           |
+| `npm run format`        | Formata automaticamente os arquivos do projeto com Prettier              |
+| `npm run format:check`  | Verifica a formatação dos arquivos no padrão do Prettier                 |
+| `npm run db:migrate`    | Cria/aplica migrações Prisma em desenvolvimento (`prisma migrate dev`)   |
+| `npm run db:deploy`     | Aplica migrações pendentes em CI/Produção (`prisma migrate deploy`)      |
+| `npm run db:generate`   | Regenera o Prisma Client tipado (`prisma generate`)                      |
+| `npm run db:seed`       | Popula o banco com dados iniciais idempotentes (`prisma/seed.ts`)        |
+| `npm run db:studio`     | Abre a interface visual do Prisma Studio                                 |
 
 ---
 
 ## 🐳 Execução com Docker Compose (Produção / OCI)
 
-Para subir toda a aplicação containerizada (PostgreSQL 18 + Backend Express + Frontend Nginx na porta `80`):
+A stack completa de produção orquestra **PostgreSQL 18**, **Backend Express**, **Frontend Nginx** e **Caddy 2** (portas `80` e `443`, com redirecionamento `www` $\rightarrow$ domínio canônico e persistência de banco, certificados e uploads em volumes Docker):
 
 ```bash
 docker compose up -d --build
 ```
+
+Em pushes na branch `main`, o workflow [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) executa o _Safety Gate_ completo (lint, formatação, migrações em PostgreSQL 18, testes automatizados e build) antes de atualizar os containers via SSH na VM da **Oracle Cloud Infrastructure** e validar `/api/health`.
 
 ---
 
@@ -209,80 +240,42 @@ docker compose up -d --build
 
 ### Infraestrutura e Diagnóstico
 
-- `GET /api/info` - Metadados e versão da API (Público)
-- `GET /api/health` - Verificação de integridade da API e conectividade com o PostgreSQL (Público)
+- `GET /api/info` — Metadados e versão da API (Público).
+- `GET /api/health` — Integridade da aplicação e latência de conexão com o PostgreSQL (Público).
 
-### Autenticação e Controle de Acesso (`PBI #3`)
+### Autenticação (`PBI #3`)
 
-- `POST /api/auth/login` - Autentica a empresária (`email` e `password`), valida o hash `scrypt` em tempo constante e retorna `{ token, user: { id, name, email, role } }` sem expor `passwordHash` (Público — `RF11`, `RNF05`)
-- `GET /api/auth/me` - Valida o header `Authorization: Bearer <token>`, confirma que a conta segue ativa no banco e retorna os dados públicos da empresária (`ADMIN` — `RF11`)
+- `POST /api/auth/login` — Autentica a empresária (`email`, `password`) com verificação `scrypt` em tempo constante e retorna `{ token, user: { id, name, email, role } }` sem expor `passwordHash` (Público — `RF11`, `RNF05`).
+- `GET /api/auth/me` — Valida `Authorization: Bearer <token>`, confirma conta ativa no banco e retorna os dados da administradora (`ADMIN` — `RF11`).
 
-### Categorias e Produtos (`PBI #16`)
+### Categorias, Paleta de Cores e Produtos (`PBI #16` e `Task #262`)
 
-- `GET /api/categories` - Lista todas as categorias (`id`, `name`, `slug`) ordenadas por nome para navegação no site e select no painel (Público — `RF03`, `US02`)
-- `GET /api/products` - Lista **apenas produtos ativos (`active: true`)** para a vitrine pública, suportando filtros `?featured=true`, `?categoryId=` e `?category=<slug>` (Público — `RF01`, `RF02`, `RF03`, `US01`, `US07`)
-- `GET /api/products/:id` - Retorna os dados de um produto **ativo (`active: true`)** ou `404 Not Found` caso não exista ou esteja oculto (Público — `RF02`, `RF04`, `US11`)
-- `GET /api/admin/products` - Lista **todos os produtos (ativos e ocultos)** para gestão no painel da empresária (`ADMIN` — `RF11`, `RF12`)
-- `GET /api/admin/products/:id` - Retorna os dados de qualquer produto (ativo ou oculto) para edição no painel (`ADMIN` — `RF11`, `RF12`)
-- `POST /api/products` - Cadastra um novo produto validando `name` não vazio, `price >= 0` e existência de `categoryId` (`ADMIN` — `RF11`, `RF12`, `RNF09`, `US09`)
-- `PATCH /api/products/:id` - Atualiza dados do produto (nome, descrição, preço, categoria, destaque) e permite ocultar (`active: false`) ou reativar (`active: true`) peças no catálogo (`ADMIN` — `RF11`, `RF12`, `US11`)
-- `DELETE /api/products/:id` - Exclui fisicamente um produto sem pedidos vinculados ou retorna `409 Conflict` amigável orientando ocultá-lo (`active: false`) caso alguma variação já possua `OrderItem` registrado (`ADMIN` — `RF11`, `RF12`, `RNF09`)
+- `GET /api/categories` — Lista todas as categorias (`id`, `name`, `slug`) ordenadas por nome (Público — `RF03`, `US02`).
+- `GET /api/colors` — Lista as cores da paleta fechada (`SOLID`, `BICOLOR`, `PATTERN`), com busca opcional `?search=` (Público — `RF04`, `RF13`).
+- `POST /api/admin/colors` — Cadastra nova cor na paleta validando hexadecimais (`#RRGGBB`) ou imagem/URL de estampa e unicidade por slug com `409 Conflict` (`ADMIN` — `RF11`, `RF13`).
+- `GET /api/products` — Lista apenas produtos ativos (`active: true`), suportando `?featured=true`, `?categoryId=` e `?category=<slug>` (Público — `RF01–RF03`).
+- `GET /api/products/:id` — Retorna detalhes de um produto ativo ou `404 Not Found` se inexistente/oculto (Público — `RF02`, `RF04`).
+- `GET /api/admin/products` — Lista todos os produtos (ativos e ocultos) para gestão no painel (`ADMIN` — `RF11`, `RF12`).
+- `GET /api/admin/products/:id` — Retorna qualquer produto (ativo ou oculto) para edição (`ADMIN` — `RF11`, `RF12`).
+- `POST /api/products` — Cadastra novo produto validando `name`, `price >= 0` e `categoryId` (`ADMIN` — `RF11`, `RF12`, `RNF09`).
+- `PATCH /api/products/:id` — Atualiza dados cadastrais, destaque (`featured`) e visibilidade (`active: true | false`) (`ADMIN` — `RF11`, `RF12`, `US11`).
+- `DELETE /api/products/:id` — Exclui fisicamente um produto sem vendas vinculadas ou retorna `409 Conflict` orientando ocultá-lo caso possua `OrderItem` (`ADMIN` — `RF12`, `RNF09`).
 
-### Variações de Produto e Estoque (`PBI #18`)
+### Upload e Galeria de Fotos (`PBI #13` e `PBI #17`)
 
-- `GET /api/products/:productId/variants` - Lista todas as variações (`id`, `size`, `color`, `stock`) de um produto ordenadas por tamanho e cor, ou retorna `404 Not Found` se o produto não existir (Público — `RF02`, `RF04`, `US02`, `US03`)
-- `POST /api/products/:productId/variants` - Cria uma variação individual (`{ size, color, stock? }`) ou um lote atômico (`{ variants: [...] }`) em transação, padronizando `size` para `UPPERCASE`, aplicando `trim()` em `color`, validando `stock >= 0` inteiro e bloqueando colisões case-insensitive com `409 Conflict` (`ADMIN` — `RF11`, `RF12`, `RNF09`, `US09`, `US10`)
-- `PATCH /api/products/:productId/variants/:variantId` - Atualiza `size`, `color` e/ou `stock` (`>= 0`) de uma variação pertencente ao produto, bloqueando colisões de combinação com `409 Conflict` (`ADMIN` — `RF11`, `RF12`, `RF13`, `US10`)
-- `DELETE /api/products/:productId/variants/:variantId` - Remove uma variação sem histórico de vendas ou retorna `409 Conflict` amigável orientando zerar o estoque (`stock = 0`) caso já possua `OrderItem` vinculado (`ADMIN` — `RF11`, `RF12`, `RNF09`)
+- `POST /api/upload` — Upload avulso de imagem (`JPG`, `PNG`, `WEBP` até **10 MB**) servido em `/uploads/<filename>` (`ADMIN` — `RF11`, `RF12`).
+- `GET /api/products/:productId/images` — Lista a galeria de fotos ordenada por `position ASC` (Público — `RF02`, `RF04`).
+- `POST /api/products/:productId/images` — Vincula foto ao produto via multipart (`image`) ou JSON (`{ url, altText?, position?, isPrimary? }`) (`ADMIN` — `RF12`, `RNF02`, `RNF07`).
+- `PATCH /api/products/:productId/images/:imageId` — Atualiza `altText` e/ou `position` (incluindo definição de capa em `position: 0`) (`ADMIN` — `RF12`, `US11`).
+- `DELETE /api/products/:productId/images/:imageId` — Remove foto e renormaliza as posições restantes (`0, 1, 2...`) (`ADMIN` — `RF12`, `US11`).
 
-### Ajuste Manual de Estoque (`PBI #19`)
+### Variações, Estoque e Disponibilidade (`PBI #18`, `PBI #19` e `PBI #21`)
 
-Permite à empresária atualizar rapidamente o saldo em estoque (`stock >= 0`) de uma variação após vendas físicas ou reposição de mercadorias (`RF11`, `RF13`, `RNF04`, `RNF09`, `US10`).
-
-- **Endpoint**: `PATCH /api/products/:productId/variants/:variantId`
-- **Acesso**: `ADMIN` (`Authorization: Bearer <token>`)
-- **Parâmetros de Rota**:
-  - `productId`: ID do produto proprietário da variação
-  - `variantId`: ID da variação a ter o saldo atualizado
-
-**Exemplo de Requisição (`cURL`)**:
-
-```bash
-curl -X PATCH http://localhost:3001/api/products/<productId>/variants/<variantId> \
-  -H "Authorization: Bearer <token_admin>" \
-  -H "Content-Type: application/json" \
-  -d '{ "stock": 10 }'
-```
-
-**Respostas Previstas**:
-
-| Status             | Descrição                                                                                                                            |
-| :----------------- | :----------------------------------------------------------------------------------------------------------------------------------- |
-| `200 OK`           | Retorna o objeto completo da variação (`id`, `productId`, `size`, `color`, `stock`, `createdAt`, `updatedAt`) com o saldo atualizado |
-| `400 Bad Request`  | Rejeita valores negativos, decimais, strings não numéricas ou payload sem campos válidos                                             |
-| `401 Unauthorized` | Token JWT ausente, inválido ou expirado                                                                                              |
-| `404 Not Found`    | Produto inexistente ou variação não pertencente ao `productId` informado                                                             |
-
-**Log Estruturado de Auditoria (`STOCK_ADJUSTMENT`)**:
-
-Sempre que o saldo em estoque (`stock`) for efetivamente alterado, a camada de serviço emite no log da aplicação (`console.info`) um evento JSON estruturado:
-
-```json
-{
-  "event": "STOCK_ADJUSTMENT",
-  "productId": "prod_123",
-  "variantId": "var_456",
-  "previousStock": 5,
-  "newStock": 10,
-  "delta": 5,
-  "actorId": "admin_789",
-  "timestamp": "2026-11-12T22:00:00.000Z"
-}
-```
-
-### Disponibilidade por Variação e Validação de Carrinho (`PBI #21`)
-
-Todas as variações retornadas pelas rotas de produtos (`GET /api/products`, `GET /api/products/:id`, `GET /api/admin/products`, `GET /api/admin/products/:id`) e de variações (`GET /api/products/:productId/variants`, `POST`, `PATCH`) incluem o status de disponibilidade calculado dinamicamente a partir de `stock` (`RF04`, `RF05`, `RNF09`, `US03`):
+- `GET /api/products/:productId/variants` — Lista variações (`id`, `size`, `color`, `stock`) com campos dinâmicos de disponibilidade (Público — `RF02`, `RF04`).
+- `POST /api/products/:productId/variants` — Cria variação única ou lote atômico (`{ variants: [...] }`), normalizando `size` em `UPPERCASE` e bloqueando duplicidades com `409 Conflict` (`ADMIN` — `RF12`, `RNF09`).
+- `PATCH /api/products/:productId/variants/:variantId` — Atualiza `size`, `color` e/ou `stock >= 0`, emitindo log estruturado `STOCK_ADJUSTMENT` sempre que o saldo muda (`ADMIN` — `RF13`, `RNF09`).
+- `DELETE /api/products/:productId/variants/:variantId` — Remove variação sem histórico de pedidos ou retorna `409 Conflict` orientando zerar o estoque (`ADMIN` — `RF12`, `RNF09`).
+- `POST /api/products/:productId/variants/:variantId/validate-cart` — Valida se há estoque disponível para a `quantity` desejada na sacola, retornando `200 OK` ou `409 Conflict` (Público — `RF05`).
 
 | Regra de Estoque  | `availabilityStatus` | `availabilityLabel`  | `available` |
 | :---------------- | :------------------- | :------------------- | :---------- |
@@ -290,139 +283,18 @@ Todas as variações retornadas pelas rotas de produtos (`GET /api/products`, `G
 | `1 <= stock <= 3` | `"LOW_STOCK"`        | `"últimas unidades"` | `true`      |
 | `stock > 3`       | `"AVAILABLE"`        | `"disponível"`       | `true`      |
 
-- **Validação de Adição ao Carrinho (`RF05`)**:
-  - **Endpoint**: `POST /api/products/:productId/variants/:variantId/validate-cart` (Público)
-  - **Payload**: `{ "quantity": 1 }` (opcional, padrão `1`)
-  - **Respostas**:
-    - `200 OK`: Variação disponível para a quantidade solicitada (retorna o objeto da variação com os campos de disponibilidade).
-    - `400 Bad Request`: Quantidade inválida (`<= 0` ou não inteira).
-    - `404 Not Found`: Produto ou variação inexistente (ou não pertencente ao produto).
-    - `409 Conflict`: Variação esgotada (`stock === 0`) ou quantidade solicitada superior ao saldo disponível (`quantity > stock`).
+### Pedidos Públicos e Administrativos (`POST /api/orders`, `PBI #31`, `PBI #33` e `PBI #98`)
 
-### Registro Público de Pedido (`POST /api/orders`)
-
-Permite registrar um novo pedido a partir da sacola antes do redirecionamento para o WhatsApp, sem autenticação obrigatória (protegido por _rate limiting_). Os preços (`unitPrice` como _snapshot_ de `product.price` e `totalAmount`) são calculados exclusivamente no servidor, variações duplicadas em `items` têm suas quantidades agregadas e o pedido é criado com `status: "PENDING"` sem debitar estoque.
-
-- **Endpoint**: `POST /api/orders` (Público, _rate-limited_)
-- **Payload da Requisição (`application/json`)**:
-
-```json
-{
-  "items": [
-    {
-      "variantId": "var_123",
-      "quantity": 2
-    }
-  ],
-  "customerName": "Maria Silva"
-}
-```
-
-- `items` (obrigatório): lista não vazia de itens `{ variantId: string, quantity: number }` (`quantity` inteiro `>= 1`).
-- `customerName` (opcional, `string | null`): nome de identificação informado no pedido. Aplica `trim()`, normaliza strings vazias para `null` e limita a no máximo **120 caracteres** (`RNF06`).
-
-- **Resposta `201 Created`**:
-
-```json
-{
-  "id": "ord_123",
-  "orderNumber": 1001,
-  "status": "PENDING",
-  "customerName": "Maria Silva",
-  "totalAmount": "179.80",
-  "items": [
-    {
-      "id": "oi_456",
-      "variantId": "var_123",
-      "quantity": 2,
-      "unitPrice": "89.90",
-      "size": "M",
-      "color": "Preto",
-      "productName": "Vestido Midi Floral"
-    }
-  ],
-  "createdAt": "2026-12-02T21:40:00.000Z",
-  "updatedAt": "2026-12-02T21:40:00.000Z"
-}
-```
-
-- **Respostas de Erro**:
-  - `400 Bad Request`: Payload inválido (`items` ausente/vazio, `variantId` inválido, `quantity` não inteiro ou `< 1`, `customerName` não string ou com mais de 120 caracteres).
-  - `404 Not Found`: Variação de produto não encontrada.
-  - `422 Unprocessable Entity`: Produto inativo (`active: false`) ou estoque insuficiente para a quantidade solicitada.
-
-### Pedidos Administrativos (`PBI #31` e `PBI #33`)
-
-Permite à empresária listar, consultar detalhes, confirmar (com baixa automática e atômica de estoque) ou cancelar pedidos pendentes registrados pelo fluxo WhatsApp $\rightarrow$ Painel (`RF14`, `RF15`, `RNF05`, `RNF06`, `RNF09`, `US12`):
-
-- `GET /api/admin/orders` - Lista pedidos ordenados por `createdAt desc`, com filtro opcional `?status=PENDING|CONFIRMED|CANCELLED` e paginação (`?page=1&limit=20`, máximo `limit=100`). Retorna `customerName: string | null` e os itens achatados (`variantId`, `quantity`, `unitPrice`, `size`, `color`, `productName`) sem expor dados pessoais sensíveis de clientes (`ADMIN` — `RF14`, `RNF05`, `RNF06`).
-- `GET /api/admin/orders/:id` - Consulta os detalhes completos de um pedido específico e seus itens, ou retorna `404 Not Found` se o pedido não existir (`ADMIN` — `RF14`, `RNF05`, `RNF06`).
-- `PATCH /api/admin/orders/:id/confirm` - Confirma um pedido `PENDING` (`PENDING -> CONFIRMED`) e debita automaticamente o estoque de cada variação em transação atômica (`$transaction`), protegendo contra saldo negativo e confirmações simultâneas (`RNF09`). Retorna `200 OK`, `404 Not Found` se inexistente ou `409 Conflict` se já estiver `CONFIRMED`/`CANCELLED`, se algum item não tiver estoque suficiente (com rollback total) ou em conflito de concorrência (`ADMIN` — `RF15`, `RNF05`, `RNF09`).
-- `PATCH /api/admin/orders/:id/cancel` - Cancela um pedido com status `PENDING` (`PENDING -> CANCELLED`), retornando `200 OK`, `404 Not Found` se inexistente ou `409 Conflict` se já estiver `CONFIRMED` ou `CANCELLED` (`ADMIN` — `RF15`, `RNF05`).
-
-**Exemplo de Resposta (`GET /api/admin/orders`)**:
-
-```json
-{
-  "data": [
-    {
-      "id": "ord_123",
-      "orderNumber": 1001,
-      "status": "PENDING",
-      "customerName": null,
-      "totalAmount": "179.80",
-      "items": [
-        {
-          "id": "oi_456",
-          "variantId": "var_123",
-          "quantity": 2,
-          "unitPrice": "89.90",
-          "size": "M",
-          "color": "Preto",
-          "productName": "Vestido Midi Floral"
-        }
-      ],
-      "createdAt": "2026-12-02T21:40:00.000Z",
-      "updatedAt": "2026-12-02T21:40:00.000Z"
-    }
-  ],
-  "meta": {
-    "page": 1,
-    "limit": 20,
-    "total": 1,
-    "totalPages": 1
-  }
-}
-```
-
-**Log Estruturado de Auditoria (`ORDER_STATUS_CHANGE`)**:
-
-Sempre que um pedido tem seu status alterado via confirmação ou cancelamento, o `OrderService` emite no log da aplicação (`console.info`) um evento JSON estruturado:
-
-```json
-{
-  "event": "ORDER_STATUS_CHANGE",
-  "orderId": "ord_123",
-  "orderNumber": 1001,
-  "previousStatus": "PENDING",
-  "newStatus": "CONFIRMED",
-  "actorId": "admin_789",
-  "timestamp": "2026-11-14T07:10:00.000Z"
-}
-```
-
-### Upload e Galeria de Fotos de Produtos (`PBI #13` e `PBI #17`)
-
-- `POST /api/upload` - Envio avulso de arquivo de imagem (`JPG`, `PNG`, `WEBP` até **10 MB**), protegido pelo middleware `requireAdminAuth` (`Authorization: Bearer <token>`) (`ADMIN` — `RF11`, `RF12`).
-- `GET /api/products/:productId/images` - Lista a galeria de fotos (`id`, `url`, `altText`, `position`) de um produto ordenada por `position ASC` (Público — `RF02`, `RF04`, `US01`).
-- `POST /api/products/:productId/images` - Vincula uma nova foto ao produto por upload de arquivo multipart (`image`, `JPG/PNG/WEBP` até **10 MB**) ou por link JSON (`{ url, altText?, position?, isPrimary? }`), preenchendo automaticamente `altText` com o nome da peça caso não seja informado (`ADMIN` — `RF11`, `RF12`, `RNF02`, `RNF07`, `US09`).
-- `PATCH /api/products/:productId/images/:imageId` - Atualiza `altText` e/ou `position` (permitindo definir uma foto como **Foto Principal / Capa** em `position: 0` e reordenar as demais) (`ADMIN` — `RF11`, `RF12`, `RNF07`, `US11`).
-- `DELETE /api/products/:productId/images/:imageId` - Remove uma foto da galeria do produto e renormaliza as posições restantes (`0, 1, 2...`), mantendo sempre uma foto principal quando houver imagens (`ADMIN` — `RF11`, `RF12`, `US11`).
+- `POST /api/orders` — Registra pedido `PENDING` antes do redirecionamento ao WhatsApp (Público, _rate-limited_). Recebe `{ items: [{ variantId, quantity }], customerName? }` (até 120 caracteres), agrega itens repetidos, calcula preços exclusivamente no servidor e valida peça ativa e saldo disponível (`201 Created`, `400`, `404` ou `422`).
+- `GET /api/admin/orders` — Lista pedidos ordenados por `createdAt desc` com filtro `?status=PENDING|CONFIRMED|CANCELLED` e paginação `?page=1&limit=20` (`ADMIN` — `RF14`, `RNF06`).
+- `GET /api/admin/orders/:id` — Consulta os detalhes e itens de um pedido específico (`ADMIN` — `RF14`).
+- `PATCH /api/admin/orders/:id/confirm` — Confirma um pedido `PENDING` (`PENDING -> CONFIRMED`), debitando o estoque de todas as variações em transação atômica (`$transaction`) e emitindo log `ORDER_STATUS_CHANGE`. Em conflito, retorna `409 Conflict` estruturado `{ error, code }` com `code: "INSUFFICIENT_STOCK" | "STATUS_CHANGED"` (`ADMIN` — `RF15`, `RNF09`).
+- `PATCH /api/admin/orders/:id/cancel` — Cancela um pedido `PENDING` (`PENDING -> CANCELLED`) sem alterar o estoque, ou retorna `409 Conflict` (`code: "STATUS_CHANGED"`) caso já tenha sido finalizado (`ADMIN` — `RF15`).
 
 ---
 
-## 🤝 Como Contribuir e Padrão de Branches
+## 🤝 Como Contribuir e Documentação Complementar
 
-O fluxo de criação de branches (`<tipo>/<numero>-<slug-kebab-case>`), a hierarquia **Branch Geral (PBI/Epic) $\rightarrow$ Branch Específica (Task)** e o guia de uso da skill automatizada [`git-branch`](file:///.agents/skills/git-branch/SKILL.md) estão documentados em detalhes no arquivo [CONTRIBUTING.md](file:///CONTRIBUTING.md).
-
-Para consultar o levantamento completo de requisitos funcionais (`RF01–RF15`), requisitos não funcionais (`RNF01–RNF09`), personas, histórias de usuário (`US01–US12`) e matriz de riscos, acesse o [Documento de Projeto](file:///docs/documento-de-projeto.md) e a documentação do [Diagrama Entidade-Relacionamento (MER)](file:///docs/mer-banco-de-dados.md).
+- **Fluxo Git e Padrão de Branches**: consulte [CONTRIBUTING.md](./CONTRIBUTING.md) para a convenção `<tipo>/<numero>-<slug-kebab-case>` e hierarquia **Epic $\rightarrow$ PBI $\rightarrow$ Task**.
+- **Requisitos e Histórias de Usuário**: acesse o [Documento de Projeto](./docs/documento-de-projeto.md) (`RF01–RF15`, `RNF01–RNF09` e `US01–US12`).
+- **Modelagem de Dados**: consulte o [Diagrama Entidade-Relacionamento (MER)](./docs/mer-banco-de-dados.md).
