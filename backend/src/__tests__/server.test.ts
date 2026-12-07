@@ -8,6 +8,10 @@ describe("Backend API Endpoints", () => {
     await prisma.$disconnect();
   });
 
+  it("deve confiar no primeiro proxy reverso (trust proxy = 1) para X-Forwarded-Proto", () => {
+    expect(app.get("trust proxy")).toBe(1);
+  });
+
   it("GET /api/info deve retornar os metadados da aplicação", async () => {
     const response = await request(app).get("/api/info");
 

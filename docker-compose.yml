@@ -30,6 +30,7 @@ services:
       NODE_ENV: production
       PORT: 3001
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-mvp_menina_mulher_prod}@postgres:5432/mvp_menina_mulher?schema=public
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
     volumes:
       - uploads_data:/app/uploads
 
@@ -41,9 +42,29 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: mvp-caddy
+    restart: unless-stopped
+    depends_on:
+      - frontend
+      - backend
     ports:
       - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      WWW_SITE_ADDRESS: ${WWW_SITE_ADDRESS:-http://www.localhost}
+      CANONICAL_HOST: ${CANONICAL_HOST:-meninamulher.me}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
 
 volumes:
   postgres_data:
   uploads_data:
+  caddy_data:
+  caddy_config:
