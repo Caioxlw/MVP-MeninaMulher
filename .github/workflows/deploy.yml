@@ -100,9 +100,15 @@ jobs:
             git checkout ${{ github.ref_name }}
             git reset --hard origin/${{ github.ref_name }}
 
-            if [ -n "$POSTGRES_PASSWORD" ]; then
-              echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD" > .env
-            fi
+            {
+              echo "SITE_ADDRESS=meninamulher.me"
+              echo "WWW_SITE_ADDRESS=www.meninamulher.me"
+              echo "CANONICAL_HOST=meninamulher.me"
+              echo "CORS_ORIGIN=https://meninamulher.me"
+              if [ -n "$POSTGRES_PASSWORD" ]; then
+                printf 'POSTGRES_PASSWORD=%s\n' "$POSTGRES_PASSWORD"
+              fi
+            } > .env
 
             docker compose up -d --build --remove-orphans || {
               echo "Docker Compose failed to start! Container logs:"
@@ -112,9 +118,10 @@ jobs:
 
             echo "Waiting for application health check..."
             for i in $(seq 1 20); do
-              if curl -fsS http://localhost/api/health > /dev/null; then
+              if HEALTH_OUT=$(docker compose exec -T frontend wget -qO- http://127.0.0.1/api/health 2>/dev/null) \
+                && docker compose ps --status running --services | grep -qx caddy; then
                 echo "Health check passed! Application is live."
-                curl -s http://localhost/api/health
+                echo "$HEALTH_OUT"
                 docker image prune -f
                 exit 0
               fi
