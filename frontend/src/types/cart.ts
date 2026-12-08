@@ -54,6 +54,8 @@ export interface CartContextValue {
   totalAmount: number;
   addToCart: (item: AddToCartInput, quantity?: number) => void;
   updateQuantity: (id: string, delta: number) => void;
+  /** Define a quantidade exata de um item; 0 ou menos remove o item (Task #321). */
+  setItemQuantity: (id: string, quantity: number) => void;
   removeFromCart: (id: string) => void;
   clearCart: () => void;
 }

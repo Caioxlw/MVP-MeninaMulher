@@ -208,7 +208,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         role="region"
         aria-live="polite"
         aria-label="Notificações"
-        className="pointer-events-none fixed inset-x-0 bottom-20 md:bottom-6 z-40 flex flex-col items-center gap-2 px-4"
+        className="pointer-events-none fixed inset-x-0 bottom-[var(--toast-mobile-bottom,5rem)] md:bottom-6 z-40 flex flex-col items-center gap-2 px-4"
       >
         {toasts.map((toast) => (
           <ToastItem key={toast.id} toast={toast} onDismiss={dismissToast} />

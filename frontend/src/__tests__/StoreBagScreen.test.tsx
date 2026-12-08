@@ -5,6 +5,7 @@ import { ToastProvider } from "../components/ui";
 import { StoreProvider } from "../contexts/StoreContext";
 import { StoreBagScreen } from "../pages/store/StoreBagScreen";
 import { ROUTES, STORE_ROUTE_DESCRIPTORS } from "../routes/routes.config";
+import type { ApiPublicProductDto } from "../services/catalogApi";
 import { CART_STORAGE_KEY } from "../services/storeStorage";
 import type { CartItem } from "../types/cart";
 
@@ -40,6 +41,64 @@ const SAMPLE_ITEMS: CartItem[] = [
   },
 ];
 
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
+/** Catálogo público com o estoque das variações usadas na sacola (var-1 e var-2). */
+function buildCatalog(stock: { "var-1"?: number; "var-2"?: number }): ApiPublicProductDto[] {
+  return [
+    {
+      id: "sutia-renda-noir",
+      name: "Sutiã Renda Floral",
+      description: "Sutiã em renda.",
+      price: "119.90",
+      active: true,
+      featured: false,
+      category: { id: "cat-1", name: "Partes de Cima", slug: "partes-de-cima" },
+      images: [],
+      variants: [{ id: "var-1", size: "P", color: "Preto", stock: stock["var-1"] ?? 10 }],
+    },
+    {
+      id: "calcinha-algodao-doce",
+      name: "Calcinha Algodão Doce",
+      description: "Calcinha de algodão.",
+      price: "39.90",
+      active: true,
+      featured: false,
+      category: { id: "cat-2", name: "Partes de Baixo", slug: "partes-de-baixo" },
+      images: [],
+      variants: [{ id: "var-2", size: "M", color: "Rosa", stock: stock["var-2"] ?? 10 }],
+    },
+  ];
+}
+
+/** fetch falso que responde ao catálogo (GET /api/products) e ao registro do pedido (POST /api/orders). */
+function mockFetchRoutes(options: { catalog?: ApiPublicProductDto[]; order?: unknown } = {}) {
+  const fetchMock = vi.fn((url: string) => {
+    if (String(url).startsWith("/api/products")) {
+      return Promise.resolve(
+        new Response(JSON.stringify(options.catalog ?? buildCatalog({})), {
+          status: 200,
+          headers: JSON_HEADERS,
+        })
+      );
+    }
+    if (url === "/api/orders" && options.order) {
+      return Promise.resolve(
+        new Response(JSON.stringify(options.order), { status: 201, headers: JSON_HEADERS })
+      );
+    }
+    return Promise.reject(new Error(`fetch inesperado: ${url}`));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function orderRequestBody(fetchMock: ReturnType<typeof mockFetchRoutes>) {
+  const call = fetchMock.mock.calls.find(([url]) => url === "/api/orders") as unknown as
+    [string, RequestInit] | undefined;
+  return call ? JSON.parse(String(call[1].body)) : null;
+}
+
 function renderBagScreen(initialItems: CartItem[] = []) {
   localStorage.clear();
   if (initialItems.length > 0) {
@@ -74,6 +133,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it("exibe EmptyState sem botão de demonstração e redireciona para o catálogo quando a sacola está vazia", () => {
@@ -111,7 +171,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     expect(screen.getByText("Partes de Cima")).toBeDefined();
   });
 
-  it("atualiza quantidades via botões acessíveis (+ e -) e remove item ao zerar ou clicar na lixeira", () => {
+  it("atualiza quantidades via botões acessíveis (+ e -), pede confirmação ao zerar e remove pela lixeira", () => {
     renderBagScreen(SAMPLE_ITEMS);
 
     const increaseBtn = screen.getByRole("button", {
@@ -135,7 +195,9 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     fireEvent.click(decreaseBtn);
     expect(screen.getByText("3 itens selecionados")).toBeDefined();
 
+    // Na quantidade 1, o "−" pede confirmação antes de remover (Task #321)
     fireEvent.click(decreaseBtn);
+    fireEvent.click(screen.getByRole("button", { name: "Sim, remover" }));
     expect(screen.queryByText("Sutiã Renda Floral")).toBeNull();
     expect(screen.getByText("2 itens selecionados")).toBeDefined();
 
@@ -221,13 +283,9 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
 
   it("registra o pedido em POST /api/orders com customerName e usa o orderNumber oficial no WhatsApp", async () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
-    const fetchMock = vi.fn().mockResolvedValueOnce(
-      new Response(JSON.stringify({ id: "ord-42", orderNumber: 42, status: "PENDING" }), {
-        status: 201,
-        headers: { "Content-Type": "application/json" },
-      })
-    );
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = mockFetchRoutes({
+      order: { id: "ord-42", orderNumber: 42, status: "PENDING" },
+    });
 
     renderBagScreen(SAMPLE_ITEMS);
 
@@ -321,13 +379,9 @@ describe("Task #321 — caixas de seleção na sacola (PBI #318)", () => {
 
   it("envia ao WhatsApp e à API apenas as peças marcadas", async () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
-    const fetchMock = vi.fn().mockResolvedValueOnce(
-      new Response(JSON.stringify({ id: "ord-7", orderNumber: 7, status: "PENDING" }), {
-        status: 201,
-        headers: { "Content-Type": "application/json" },
-      })
-    );
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = mockFetchRoutes({
+      order: { id: "ord-7", orderNumber: 7, status: "PENDING" },
+    });
     renderBagScreen(SAMPLE_ITEMS);
 
     fireEvent.click(screen.getByLabelText(SUTIA_CHECKBOX));
@@ -337,8 +391,7 @@ describe("Task #321 — caixas de seleção na sacola (PBI #318)", () => {
       expect(openSpy).toHaveBeenCalledTimes(1);
     });
 
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
-    expect(body.items).toEqual([{ variantId: "var-2", quantity: 2 }]);
+    expect(orderRequestBody(fetchMock).items).toEqual([{ variantId: "var-2", quantity: 2 }]);
 
     const decoded = decodeURIComponent(String(openSpy.mock.calls[0][0]).split("?text=")[1]);
     expect(decoded).toContain("- 2x Calcinha Algodão Doce (Rosa, Tam M)");
@@ -377,8 +430,8 @@ describe("Task #321 — caixas de seleção na sacola (PBI #318)", () => {
     fireEvent.click(screen.getByLabelText(CALCINHA_CHECKBOX));
     fireEvent.click(screen.getByRole("button", { name: "Remover selecionados" }));
 
-    expect(screen.queryByText("Sutiã Renda Floral")).toBeNull();
-    expect(screen.getByText("Calcinha Algodão Doce")).toBeDefined();
+    expect(screen.queryByTestId("bag-item-sutia-renda-noir-var-1")).toBeNull();
+    expect(screen.getByTestId("bag-item-calcinha-algodao-doce-var-2")).toBeDefined();
 
     const region = within(screen.getByRole("region", { name: "Notificações" }));
     expect(region.getByText("1 peça removida da sacola")).toBeDefined();
@@ -386,7 +439,7 @@ describe("Task #321 — caixas de seleção na sacola (PBI #318)", () => {
     fireEvent.click(region.getByRole("button", { name: "Desfazer" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Sutiã Renda Floral")).toBeDefined();
+      expect(screen.getByTestId("bag-item-sutia-renda-noir-var-1")).toBeDefined();
     });
     const persisted = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || "[]") as CartItem[];
     expect(persisted.find((item) => item.variantId === "var-1")?.quantity).toBe(1);
@@ -396,5 +449,201 @@ describe("Task #321 — caixas de seleção na sacola (PBI #318)", () => {
     renderBagScreen([SAMPLE_ITEMS[0]]);
     expect((screen.getByLabelText(SUTIA_CHECKBOX) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByText("1 item selecionado")).toBeDefined();
+  });
+});
+
+describe("Task #321 — quantidade digitada, confirmação ao zerar, barra fixa e prévia recolhível", () => {
+  const SUTIA_QTY = "Quantidade de Sutiã Renda Floral";
+  const CALCINHA_QTY = "Quantidade de Calcinha Algodão Doce";
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    document.documentElement.style.removeProperty("--toast-mobile-bottom");
+  });
+
+  function typeQuantity(label: string, value: string, confirm: "blur" | "enter" = "blur") {
+    const input = screen.getByLabelText(label) as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value } });
+    if (confirm === "enter") {
+      fireEvent.keyDown(input, { key: "Enter" });
+    } else {
+      fireEvent.blur(input);
+    }
+    return input;
+  }
+
+  it("aceita quantidade digitada (Enter ou ao sair do campo) e ignora entrada vazia", () => {
+    mockFetchRoutes();
+    renderBagScreen(SAMPLE_ITEMS);
+
+    const input = typeQuantity(SUTIA_QTY, "3");
+    expect(input.value).toBe("3");
+    expect(screen.getByText("5 itens selecionados")).toBeDefined();
+
+    typeQuantity(CALCINHA_QTY, "4", "enter");
+    expect(screen.getByText("7 itens selecionados")).toBeDefined();
+
+    // Só dígitos são aceitos; campo vazio volta ao valor anterior
+    fireEvent.change(input, { target: { value: "abc" } });
+    expect(input.value).toBe("");
+    fireEvent.blur(input);
+    expect(input.value).toBe("3");
+
+    const persisted = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || "[]") as CartItem[];
+    expect(persisted.map((item) => item.quantity)).toEqual([3, 4]);
+  });
+
+  it("limita ao estoque da variação, avisa o máximo e desativa o +", async () => {
+    mockFetchRoutes({ catalog: buildCatalog({ "var-1": 2 }) });
+    renderBagScreen([{ ...SAMPLE_ITEMS[0], quantity: 2 }]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("bag-stock-hint-sutia-renda-noir-var-1").textContent).toContain(
+        "Máximo disponível em estoque: 2"
+      );
+    });
+    const plus = screen.getByRole("button", {
+      name: "Aumentar quantidade de Sutiã Renda Floral",
+    }) as HTMLButtonElement;
+    expect(plus.disabled).toBe(true);
+
+    // Digitar acima do estoque ajusta para o máximo
+    typeQuantity(SUTIA_QTY, "1");
+    expect((screen.getByLabelText(SUTIA_QTY) as HTMLInputElement).value).toBe("1");
+    expect(plus.disabled).toBe(false);
+    typeQuantity(SUTIA_QTY, "10");
+    expect((screen.getByLabelText(SUTIA_QTY) as HTMLInputElement).value).toBe("2");
+  });
+
+  it("avisa quando a variação esgotou ou quando a quantidade passa do estoque", async () => {
+    mockFetchRoutes({ catalog: buildCatalog({ "var-1": 0, "var-2": 1 }) });
+    renderBagScreen(SAMPLE_ITEMS);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("bag-stock-hint-sutia-renda-noir-var-1").textContent).toContain(
+        "Esgotado no momento"
+      );
+    });
+    expect((screen.getByLabelText(SUTIA_QTY) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByTestId("bag-stock-hint-calcinha-algodao-doce-var-2").textContent).toContain(
+      "Só restam 1 em estoque"
+    );
+  });
+
+  it("sem resposta do catálogo, não limita a quantidade", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    renderBagScreen(SAMPLE_ITEMS);
+
+    typeQuantity(SUTIA_QTY, "50");
+    await waitFor(() => {
+      expect((screen.getByLabelText(SUTIA_QTY) as HTMLInputElement).value).toBe("50");
+    });
+    expect(screen.queryByTestId("bag-stock-hint-sutia-renda-noir-var-1")).toBeNull();
+  });
+
+  it("digitar 0 pede confirmação; Manter na sacola restaura a quantidade e Sim, remover tira a peça", () => {
+    mockFetchRoutes();
+    renderBagScreen(SAMPLE_ITEMS);
+
+    const input = typeQuantity(SUTIA_QTY, "0");
+    const dialog = screen.getByRole("dialog", { name: "Remover peça da sacola?" });
+    expect(within(dialog).getByText(/Sutiã Renda Floral \(Preto, Tam P\)/)).toBeDefined();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Manter na sacola" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(input.value).toBe("1");
+    expect(screen.getByText("Sutiã Renda Floral")).toBeDefined();
+
+    typeQuantity(SUTIA_QTY, "0", "enter");
+    fireEvent.click(screen.getByRole("button", { name: "Sim, remover" }));
+    expect(screen.queryByText("Sutiã Renda Floral")).toBeNull();
+  });
+
+  it("lixeira remove na hora com toast e Desfazer devolve a peça com a mesma quantidade", async () => {
+    mockFetchRoutes();
+    renderBagScreen(SAMPLE_ITEMS);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remover Calcinha Algodão Doce da sacola" })
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByTestId("bag-item-calcinha-algodao-doce-var-2")).toBeNull();
+
+    const region = within(screen.getByRole("region", { name: "Notificações" }));
+    expect(region.getByText("1 peça removida da sacola")).toBeDefined();
+    fireEvent.click(region.getByRole("button", { name: "Desfazer" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("bag-item-calcinha-algodao-doce-var-2")).toBeDefined();
+    });
+    expect((screen.getByLabelText(CALCINHA_QTY) as HTMLInputElement).value).toBe("2");
+  });
+
+  it("barra fixa do celular mostra o total marcado e envia o pedido", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    mockFetchRoutes({ order: { id: "ord-9", orderNumber: 9, status: "PENDING" } });
+    renderBagScreen(SAMPLE_ITEMS);
+
+    const bar = within(screen.getByTestId("bag-mobile-bar"));
+    expect(bar.getByText("Total (3 peças)")).toBeDefined();
+    expect(bar.getByText(/199,70/)).toBeDefined();
+
+    fireEvent.click(screen.getByLabelText("Selecionar Calcinha Algodão Doce (Rosa, Tam M)"));
+    expect(bar.getByText("Total (1 peça)")).toBeDefined();
+
+    fireEvent.click(bar.getByRole("button", { name: /Enviar pelo WhatsApp/ }));
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar todos" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar todos" }));
+    expect(
+      (bar.getByRole("button", { name: /Enviar pelo WhatsApp/ }) as HTMLButtonElement).disabled
+    ).toBe(true);
+  });
+
+  it("sobe os toasts acima da barra fixa enquanto há peças e desfaz ao sair da sacola", () => {
+    mockFetchRoutes();
+    const { unmount } = renderBagScreen(SAMPLE_ITEMS);
+    expect(document.documentElement.style.getPropertyValue("--toast-mobile-bottom")).toBe("8rem");
+
+    unmount();
+    expect(document.documentElement.style.getPropertyValue("--toast-mobile-bottom")).toBe("");
+  });
+
+  it("não mostra barra fixa com a sacola vazia", () => {
+    renderBagScreen([]);
+    expect(screen.queryByTestId("bag-mobile-bar")).toBeNull();
+  });
+
+  it("esconde a prévia da mensagem por padrão e mostra/oculta pelo botão", () => {
+    mockFetchRoutes();
+    renderBagScreen(SAMPLE_ITEMS);
+
+    const toggle = screen.getByRole("button", { name: "Ver prévia da mensagem" });
+    const panel = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.hidden).toBe(true);
+    // Número do pedido continua visível com a prévia fechada
+    expect(screen.getByTestId("whatsapp-order-number").textContent).toContain("Pedido #");
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(panel.hidden).toBe(false);
+    expect(toggle.textContent).toContain("Ocultar prévia da mensagem");
+    expect(within(panel).getByTestId("whatsapp-order-preview").textContent).toContain(
+      "Sutiã Renda Floral"
+    );
+
+    fireEvent.click(toggle);
+    expect(panel.hidden).toBe(true);
   });
 });
