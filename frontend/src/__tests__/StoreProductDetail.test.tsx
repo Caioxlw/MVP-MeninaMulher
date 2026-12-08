@@ -458,6 +458,10 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
     fireEvent.click(favBtn);
     expect(favBtn.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByTestId("store-favorites-count").textContent).toBe("1");
+    // Toast de feedback ao favoritar (Task #322)
+    const toastRegion = within(screen.getByRole("region", { name: "Notificações" }));
+    expect(toastRegion.getByText("Adicionado aos favoritos")).toBeDefined();
+    expect(toastRegion.getByRole("button", { name: "Ver favoritos" })).toBeDefined();
 
     // 4. Variação com foto ("Vermelho Rubi") mostra miniatura e sem ColorSwatch; variação sem foto ("Preto") mostra ColorSwatch
     const rubiBtn = screen.getByRole("button", { name: /Cor Vermelho Rubi/i });

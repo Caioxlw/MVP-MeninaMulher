@@ -20,6 +20,7 @@ import {
   type ProductStockStatus,
 } from "../../components/ui";
 import { useCart, useFavorites } from "../../contexts/StoreContext";
+import { useFavoriteToggle } from "../../hooks/useFavoriteToggle";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
   fetchStoreProductVariants,
@@ -67,7 +68,9 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
   const params = useParams();
   const navigate = useNavigate();
   const { addToCart } = useCart();
-  const { isFavorite, toggleFavorite } = useFavorites();
+  const { isFavorite } = useFavorites();
+  // Favoritar com toast de feedback (Task #322)
+  const toggleFavorite = useFavoriteToggle();
   const [apiDetailMap, setApiDetailMap] = useState<Record<string, PublicProductDetailResult>>({});
   const [apiVariantsMap, setApiVariantsMap] = useState<Record<string, StoreProductVariant[]>>({});
   const [relatedPool, setRelatedPool] = useState<CatalogProductItem[]>([]);
