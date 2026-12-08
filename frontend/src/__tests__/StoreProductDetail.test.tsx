@@ -113,11 +113,17 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
       "Conjunto em renda floral macia com bojo estruturado e calcinha fio duplo."
     );
 
-    // Verifica foto inicial (1 / 2)
+    // Verifica foto inicial e bolinhas indicadoras (estilo carrossel) sem labels de Destaque/REF/Disponível/Cor sobre a foto
     const mainImage = screen.getByTestId("gallery-main-image");
-    const counter = screen.getByTestId("gallery-counter");
-    expect(counter.textContent).toBe("1 / 2");
+    const dot0 = screen.getByTestId("gallery-dot-0");
+    const dot1 = screen.getByTestId("gallery-dot-1");
+    expect(dot0.getAttribute("aria-selected")).toBe("true");
+    expect(dot1.getAttribute("aria-selected")).toBe("false");
     expect(mainImage.getAttribute("alt")).toBe("Conjunto Renda Aurora Vermelho Rubi - Frente");
+    expect(screen.queryByTestId("gallery-counter")).toBeNull();
+    expect(screen.queryByText(/REF:/i)).toBeNull();
+    expect(screen.queryByText("Destaque")).toBeNull();
+    expect(screen.queryByText("Disponível")).toBeNull();
 
     // Miniaturas clicáveis com área de toque >= 44px (touch-target)
     const thumb0 = screen.getByTestId("gallery-thumbnail-0");
@@ -128,7 +134,7 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
 
     // Clica na segunda miniatura
     fireEvent.click(thumb1);
-    expect(screen.getByTestId("gallery-counter").textContent).toBe("2 / 2");
+    expect(screen.getByTestId("gallery-dot-1").getAttribute("aria-selected")).toBe("true");
     expect(screen.getByTestId("gallery-main-image").getAttribute("alt")).toBe(
       "Conjunto Renda Aurora Vermelho Rubi - Detalhe Renda"
     );
@@ -138,12 +144,16 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
     const prevBtn = screen.getByTestId("gallery-prev-btn");
     expect(prevBtn.className).toContain("min-h-11");
     fireEvent.click(prevBtn);
-    expect(screen.getByTestId("gallery-counter").textContent).toBe("1 / 2");
+    expect(screen.getByTestId("gallery-dot-0").getAttribute("aria-selected")).toBe("true");
 
     // Usa botão "Próxima foto" para avançar novamente à foto 2
     const nextBtn = screen.getByTestId("gallery-next-btn");
     fireEvent.click(nextBtn);
-    expect(screen.getByTestId("gallery-counter").textContent).toBe("2 / 2");
+    expect(screen.getByTestId("gallery-dot-1").getAttribute("aria-selected")).toBe("true");
+
+    // Clica na primeira bolinha do carrossel para voltar à foto 1
+    fireEvent.click(dot0);
+    expect(screen.getByTestId("gallery-dot-0").getAttribute("aria-selected")).toBe("true");
   });
 
   it("exibe cores e tamanhos reais do produto, bloqueia cor esgotada e adiciona variação disponível à sacola", async () => {

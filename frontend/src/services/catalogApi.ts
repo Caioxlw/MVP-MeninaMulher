@@ -54,7 +54,6 @@ export interface CatalogProductItem {
   subtitle: string;
   description: string | null;
   price: number;
-  installmentText: string;
   imageUrl?: string;
   imageAlt: string;
   images: CatalogProductImage[];
@@ -350,25 +349,6 @@ export function resolveCatalogColorHex(colorName: string): string {
   return CATALOG_COLOR_HEX_MAP[normalized] ?? resolveColorHex(colorName);
 }
 
-export function formatInstallmentText(price: number): string {
-  const safePrice = Number.isFinite(price) && price > 0 ? price : 0;
-  if (safePrice >= 90) {
-    const installment = (safePrice / 3).toLocaleString("pt-BR", {
-      style: "currency",
-      currency: "BRL",
-    });
-    return `3x de ${installment} s/ juros`;
-  }
-  if (safePrice >= 50) {
-    const installment = (safePrice / 2).toLocaleString("pt-BR", {
-      style: "currency",
-      currency: "BRL",
-    });
-    return `2x de ${installment} s/ juros`;
-  }
-  return "À vista";
-}
-
 /**
  * Converte um produto bruto retornado pela API (`GET /api/products`) no formato de exibição
  * do catálogo público da Menina Mulher (PBI #20 — RF02, RNF02, RNF07, US01).
@@ -431,7 +411,6 @@ export function mapApiProductToCatalogItem(raw: ApiPublicProductDto): CatalogPro
     subtitle: raw.description?.trim() || "Conforto e sofisticação em cada detalhe.",
     description: raw.description?.trim() || null,
     price,
-    installmentText: formatInstallmentText(price),
     imageUrl: primaryImage?.url,
     imageAlt: primaryImage?.altText || raw.name.trim(),
     images: sortedImages,
