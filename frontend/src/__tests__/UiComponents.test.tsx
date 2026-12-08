@@ -131,6 +131,36 @@ describe("Task #115 — Biblioteca de Componentes Base Reutilizáveis e Acessív
     expect(unavailableButton.hasAttribute("disabled")).toBe(true);
   });
 
+  it("ProductCard: torna o card inteiro clicável via onCardClick isolando cliques nos botões internos", () => {
+    const onCardClick = vi.fn();
+    const onAction = vi.fn();
+    const onToggleFavorite = vi.fn();
+
+    render(
+      <ProductCard
+        id="prod-click-1"
+        name="Body Renda Noir"
+        category="Bodies"
+        price={139.9}
+        sizes={["P", "M"]}
+        stockStatus="out_of_stock"
+        onCardClick={onCardClick}
+        onAction={onAction}
+        onToggleFavorite={onToggleFavorite}
+      />
+    );
+
+    // Clique no botão de favoritar não propaga para o card
+    fireEvent.click(screen.getByLabelText("Adicionar Body Renda Noir aos favoritos"));
+    expect(onToggleFavorite).toHaveBeenCalledWith("prod-click-1");
+    expect(onCardClick).not.toHaveBeenCalled();
+
+    // Clique no corpo do card abre o produto mesmo quando esgotado
+    fireEvent.click(screen.getByText("Body Renda Noir"));
+    expect(onCardClick).toHaveBeenCalledTimes(1);
+    expect(onCardClick).toHaveBeenCalledWith("prod-click-1");
+  });
+
   it("Modal: deve exibir janela de diálogo quando aberto e fechar via botão ou tecla Escape", () => {
     const onClose = vi.fn();
     const { rerender } = render(

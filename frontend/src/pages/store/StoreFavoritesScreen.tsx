@@ -192,15 +192,14 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
                 category={fav.category}
                 subtitle={cardSubtitle}
                 price={fav.price}
-                installmentText={catalogMatch?.installmentText}
                 imageUrl={fav.imageUrl ?? catalogMatch?.imageUrl}
                 imageAlt={fav.imageAlt || catalogMatch?.imageAlt || fav.name}
                 sizes={cardSizes}
                 colors={cardColors}
-                badgeText={catalogMatch?.badgeText}
                 stockStatus={catalogMatch?.stockStatus ?? "available"}
                 isFavorite={true}
                 onToggleFavorite={(id) => removeFromFavorites(id)}
+                onCardClick={(id) => navigate(`/produto/${id}`)}
                 actionLabel={
                   hasCompleteVariant && !isOutOfStock
                     ? "Adicionar à sacola"

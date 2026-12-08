@@ -113,11 +113,17 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
       "Conjunto em renda floral macia com bojo estruturado e calcinha fio duplo."
     );
 
-    // Verifica foto inicial (1 / 2)
+    // Verifica foto inicial e bolinhas indicadoras (estilo carrossel) sem labels de Destaque/REF/Disponível/Cor sobre a foto
     const mainImage = screen.getByTestId("gallery-main-image");
-    const counter = screen.getByTestId("gallery-counter");
-    expect(counter.textContent).toBe("1 / 2");
+    const dot0 = screen.getByTestId("gallery-dot-0");
+    const dot1 = screen.getByTestId("gallery-dot-1");
+    expect(dot0.getAttribute("aria-selected")).toBe("true");
+    expect(dot1.getAttribute("aria-selected")).toBe("false");
     expect(mainImage.getAttribute("alt")).toBe("Conjunto Renda Aurora Vermelho Rubi - Frente");
+    expect(screen.queryByTestId("gallery-counter")).toBeNull();
+    expect(screen.queryByText(/REF:/i)).toBeNull();
+    expect(screen.queryByText("Destaque")).toBeNull();
+    expect(screen.queryByText("Disponível")).toBeNull();
 
     // Miniaturas clicáveis com área de toque >= 44px (touch-target)
     const thumb0 = screen.getByTestId("gallery-thumbnail-0");
@@ -128,7 +134,7 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
 
     // Clica na segunda miniatura
     fireEvent.click(thumb1);
-    expect(screen.getByTestId("gallery-counter").textContent).toBe("2 / 2");
+    expect(screen.getByTestId("gallery-dot-1").getAttribute("aria-selected")).toBe("true");
     expect(screen.getByTestId("gallery-main-image").getAttribute("alt")).toBe(
       "Conjunto Renda Aurora Vermelho Rubi - Detalhe Renda"
     );
@@ -138,12 +144,16 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
     const prevBtn = screen.getByTestId("gallery-prev-btn");
     expect(prevBtn.className).toContain("min-h-11");
     fireEvent.click(prevBtn);
-    expect(screen.getByTestId("gallery-counter").textContent).toBe("1 / 2");
+    expect(screen.getByTestId("gallery-dot-0").getAttribute("aria-selected")).toBe("true");
 
     // Usa botão "Próxima foto" para avançar novamente à foto 2
     const nextBtn = screen.getByTestId("gallery-next-btn");
     fireEvent.click(nextBtn);
-    expect(screen.getByTestId("gallery-counter").textContent).toBe("2 / 2");
+    expect(screen.getByTestId("gallery-dot-1").getAttribute("aria-selected")).toBe("true");
+
+    // Clica na primeira bolinha do carrossel para voltar à foto 1
+    fireEvent.click(dot0);
+    expect(screen.getByTestId("gallery-dot-0").getAttribute("aria-selected")).toBe("true");
   });
 
   it("exibe cores e tamanhos reais do produto, bloqueia cor esgotada e adiciona variação disponível à sacola", async () => {
@@ -182,11 +192,11 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
     expect(rubiBtn.getAttribute("aria-pressed")).toBe("true");
     expect(pretoBtn.hasAttribute("disabled")).toBe(true);
 
-    // Tamanhos P (8 un.) e M (2 un.) em Vermelho Rubi
+    // Tamanhos P (8 un.) e M (2 un.) em Vermelho Rubi no seletor compacto
     const sizeP = screen.getByTestId("size-option-P");
     const sizeM = screen.getByTestId("size-option-M");
-    expect(within(sizeP).getByText("Disponível")).toBeDefined();
-    expect(within(sizeM).getByText("Últimas unidades")).toBeDefined();
+    expect(sizeP.getAttribute("aria-label")).toContain("Disponível");
+    expect(sizeM.getAttribute("aria-label")).toContain("Últimas unidades");
 
     fireEvent.click(sizeM);
     const addBtn = screen.getByRole("button", { name: /Adicionar à sacola/i });
@@ -341,5 +351,143 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
 
     expect(screen.getByText("Não encontramos esta peça")).toBeDefined();
     expect(screen.getByRole("button", { name: "Voltar ao Catálogo" })).toBeDefined();
+  });
+
+  it("rola para o topo, exibe descrição completa, botão de favoritar sincronizado, variação com/sem foto e produtos relacionados", async () => {
+    const scrollToSpy = vi.fn();
+    vi.stubGlobal("scrollTo", scrollToSpy);
+
+    const productWithColorImage: ApiPublicProductDto = {
+      ...SEED_AURORA_PRODUCT,
+      description: "Descrição completa linha 1.\nDescrição completa linha 2 com detalhes da renda.",
+      images: [
+        {
+          id: "img-geral",
+          url: "https://example.com/geral.webp",
+          altText: "Foto Geral",
+          position: 0,
+          color: null,
+        },
+        {
+          id: "img-rubi",
+          url: "https://example.com/rubi.webp",
+          altText: "Foto Vermelho Rubi",
+          position: 1,
+          color: "Vermelho Rubi",
+        },
+      ],
+      variants: [
+        { id: "var-p-rubi", size: "P", color: "Vermelho Rubi", stock: 5 },
+        { id: "var-p-preto", size: "P", color: "Preto", stock: 3 },
+      ],
+    };
+
+    const relatedProduct: ApiPublicProductDto = {
+      id: "00000000-0000-4000-8000-000000000002",
+      name: "Calcinha Renda Floral",
+      description: "Calcinha confortável.",
+      price: "39.90",
+      active: true,
+      featured: false,
+      category: { id: "cat-conjuntos", name: "Conjuntos", slug: "conjuntos" },
+      images: [{ id: "img-rel-1", url: "https://example.com/rel.webp", position: 0 }],
+      variants: [{ id: "var-rel-p", size: "P", color: "Preto", stock: 4 }],
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes(relatedProduct.id) && url.endsWith("/variants")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => relatedProduct.variants,
+          };
+        }
+        if (url.includes(relatedProduct.id)) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => relatedProduct,
+          };
+        }
+        if (url.endsWith("/variants")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => productWithColorImage.variants,
+          };
+        }
+        if (url.endsWith("/api/products")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [productWithColorImage, relatedProduct],
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => productWithColorImage,
+        };
+      })
+    );
+
+    render(
+      <MemoryRouter initialEntries={[`/produto/${productWithColorImage.id}`]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Conjunto Renda Aurora" })).toBeDefined();
+    });
+
+    // 1. Scroll para o topo
+    expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+
+    // 2. Descrição completa exibida
+    const descEl = screen.getByTestId("product-detail-description");
+    expect(descEl.textContent).toContain("Descrição completa linha 1.");
+    expect(descEl.textContent).toContain("Descrição completa linha 2 com detalhes da renda.");
+
+    // 3. Botão de favoritar sincronizado
+    const favBtn = screen.getByTestId("product-detail-favorite-btn");
+    expect(favBtn.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(favBtn);
+    expect(favBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("store-favorites-count").textContent).toBe("1");
+
+    // 4. Variação com foto ("Vermelho Rubi") mostra miniatura e sem ColorSwatch; variação sem foto ("Preto") mostra ColorSwatch
+    const rubiBtn = screen.getByRole("button", { name: /Cor Vermelho Rubi/i });
+    const pretoBtn = screen.getByRole("button", { name: /Cor Preto/i });
+    expect(rubiBtn.querySelector("img")).not.toBeNull();
+    expect(pretoBtn.querySelector("img")).toBeNull();
+
+    // Selecionar Preto e voltar para Vermelho Rubi atualiza a foto principal para img-rubi
+    fireEvent.click(pretoBtn);
+    fireEvent.click(rubiBtn);
+    expect(screen.getByTestId("gallery-main-image").getAttribute("src")).toBe(
+      "https://example.com/rubi.webp"
+    );
+
+    // 5. Seção de produtos relacionados
+    const relatedSection = await screen.findByTestId("related-products-section");
+    expect(within(relatedSection).getByText("Calcinha Renda Floral")).toBeDefined();
+
+    // 6. Adiciona peça atual à sacola (qty 2) e navega para produto relacionado:
+    // deve resetar qty para 1 e não vazar o alerta "Adicionado à sacola!"
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar quantidade" }));
+    expect(screen.getByTestId("detail-selected-qty").textContent).toBe("2");
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar à sacola/i }));
+    expect(screen.getByText("Adicionado à sacola!")).toBeDefined();
+
+    fireEvent.click(within(relatedSection).getByText("Calcinha Renda Floral"));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Calcinha Renda Floral" })).toBeDefined();
+    });
+    expect(screen.queryByText("Adicionado à sacola!")).toBeNull();
+    expect(screen.getByTestId("detail-selected-qty").textContent).toBe("1");
   });
 });
