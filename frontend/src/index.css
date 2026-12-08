@@ -34,6 +34,18 @@
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
   --radius-xl: 1.5rem;
+
+  /* Barra de tempo do Toast (Task #322): encolhe só com transform, sem animar largura */
+  --animate-toast-countdown: toast-countdown var(--toast-duration, 4000ms) linear forwards;
+
+  @keyframes toast-countdown {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
+    }
+  }
 }
 
 @layer base {

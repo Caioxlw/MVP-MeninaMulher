@@ -1,6 +1,7 @@
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from "lucide-react";
 import {
   createContext,
+  type CSSProperties,
   type ReactNode,
   useCallback,
   useContext,
@@ -72,35 +73,54 @@ function ToastItem({ toast, onDismiss }: { toast: ToastEntry; onDismiss: (id: st
   const duration =
     toast.duration ?? (toast.action ? DEFAULT_DURATION_WITH_ACTION_MS : DEFAULT_DURATION_MS);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
+  // Muda a cada reinício do tempo para recriar a barra cheia (decisão 2B da Task #322)
+  const [countdownRun, setCountdownRun] = useState(0);
 
-  const stopTimer = useCallback(() => {
+  const clearTimer = useCallback(() => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
   }, []);
 
-  const startTimer = useCallback(() => {
-    stopTimer();
+  const scheduleDismiss = useCallback(() => {
+    clearTimer();
     if (duration > 0) {
       timerRef.current = setTimeout(() => onDismiss(toast.id), duration);
     }
-  }, [duration, onDismiss, stopTimer, toast.id]);
+  }, [clearTimer, duration, onDismiss, toast.id]);
 
   useEffect(() => {
-    startTimer();
-    return stopTimer;
-  }, [startTimer, stopTimer]);
+    scheduleDismiss();
+    return clearTimer;
+  }, [scheduleDismiss, clearTimer]);
+
+  const pause = () => {
+    clearTimer();
+    setIsPaused(true);
+  };
+
+  const resume = () => {
+    setIsPaused(false);
+    setCountdownRun((run) => run + 1);
+    scheduleDismiss();
+  };
+
+  const countdownStyle = {
+    "--toast-duration": `${duration}ms`,
+    animationPlayState: isPaused ? "paused" : "running",
+  } as CSSProperties;
 
   return (
     <div
       role={variant === "error" ? "alert" : "status"}
       data-testid="store-toast"
-      onMouseEnter={stopTimer}
-      onMouseLeave={startTimer}
-      onFocus={stopTimer}
-      onBlur={startTimer}
-      className="pointer-events-auto w-full max-w-sm bg-brand-plum text-white rounded-2xl shadow-lg border border-white/10 p-3 pl-3.5 flex items-center gap-3"
+      onMouseEnter={pause}
+      onMouseLeave={resume}
+      onFocus={pause}
+      onBlur={resume}
+      className="relative overflow-hidden pointer-events-auto w-full max-w-sm bg-brand-plum text-white rounded-2xl shadow-lg border border-white/10 p-3 pl-3.5 flex items-center gap-3"
     >
       <span
         className={`w-8 h-8 rounded-xl inline-flex items-center justify-center shrink-0 ${ICON_STYLES[variant]}`}
@@ -136,6 +156,16 @@ function ToastItem({ toast, onDismiss }: { toast: ToastEntry; onDismiss: (id: st
       >
         <X className="w-4 h-4" />
       </button>
+
+      {duration > 0 && (
+        <span
+          key={countdownRun}
+          aria-hidden="true"
+          data-testid="toast-countdown"
+          style={countdownStyle}
+          className="absolute inset-x-0 bottom-0 h-[3px] bg-brand-blush origin-left animate-toast-countdown motion-reduce:animate-none"
+        />
+      )}
     </div>
   );
 }
