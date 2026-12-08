@@ -42,7 +42,7 @@ export interface CatalogProductImage {
   id: string;
   url: string;
   altText: string;
-  color: string | null;
+  color?: string | null;
   position: number;
 }
 

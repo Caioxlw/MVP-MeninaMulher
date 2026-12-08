@@ -261,6 +261,14 @@ describe("Testes Unitários — Galeria e Upload de Fotos de Produtos (PBI #17 /
         color: "   ",
       });
       expect((clearedColor as { color?: string | null }).color).toBeNull();
+
+      await expect(
+        service.addProductImage("prod-1", { url: "https://cdn/err.webp", color: 123 })
+      ).rejects.toMatchObject({ statusCode: 400 });
+
+      await expect(
+        service.addProductImage("prod-1", { url: "https://cdn/err.webp", color: "A".repeat(61) })
+      ).rejects.toMatchObject({ statusCode: 400 });
     });
   });
 

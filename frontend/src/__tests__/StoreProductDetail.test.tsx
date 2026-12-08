@@ -388,6 +388,20 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
       "fetch",
       vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
         const url = String(input);
+        if (url.includes(relatedProduct.id) && url.endsWith("/variants")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => relatedProduct.variants,
+          };
+        }
+        if (url.includes(relatedProduct.id)) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => relatedProduct,
+          };
+        }
         if (url.endsWith("/variants")) {
           return {
             ok: true,
@@ -451,5 +465,19 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
     // 5. Seção de produtos relacionados
     const relatedSection = await screen.findByTestId("related-products-section");
     expect(within(relatedSection).getByText("Calcinha Renda Floral")).toBeDefined();
+
+    // 6. Adiciona peça atual à sacola (qty 2) e navega para produto relacionado:
+    // deve resetar qty para 1 e não vazar o alerta "Adicionado à sacola!"
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar quantidade" }));
+    expect(screen.getByTestId("detail-selected-qty").textContent).toBe("2");
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar à sacola/i }));
+    expect(screen.getByText("Adicionado à sacola!")).toBeDefined();
+
+    fireEvent.click(within(relatedSection).getByText("Calcinha Renda Floral"));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Calcinha Renda Floral" })).toBeDefined();
+    });
+    expect(screen.queryByText("Adicionado à sacola!")).toBeNull();
+    expect(screen.getByTestId("detail-selected-qty").textContent).toBe("1");
   });
 });

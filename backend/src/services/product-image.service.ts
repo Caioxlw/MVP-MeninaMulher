@@ -71,6 +71,9 @@ function parseOptionalColor(raw: unknown): string | null | undefined {
     throw new ProductImageError("A cor vinculada à foto deve ser um texto válido.", 400);
   }
   const trimmed = raw.trim();
+  if (trimmed.length > 60) {
+    throw new ProductImageError("A cor vinculada à foto deve ter no máximo 60 caracteres.", 400);
+  }
   return trimmed ? trimmed : null;
 }
 

@@ -82,12 +82,6 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
   const targetId = params.id ?? "";
 
   useEffect(() => {
-    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
-      window.scrollTo(0, 0);
-    }
-  }, [targetId]);
-
-  useEffect(() => {
     let active = true;
     if (!targetId) return;
 
@@ -116,6 +110,13 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
         // Mantém fallback local
       });
 
+    return () => {
+      active = false;
+    };
+  }, [targetId]);
+
+  useEffect(() => {
+    let active = true;
     fetchPublicProducts()
       .then((items) => {
         if (active) {
@@ -125,11 +126,10 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
       .catch(() => {
         // Produtos relacionados são opcionais
       });
-
     return () => {
       active = false;
     };
-  }, [targetId]);
+  }, []);
 
   const detailResult = apiDetailMap[targetId];
   const product: StoreCatalogPreviewItem | null = detailResult?.product ?? null;
@@ -168,7 +168,12 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
   const firstAvailableColor =
     colorOptions.find((c) => c.availability.available)?.color ?? colorOptions[0]?.color ?? "Preto";
 
-  const [selectedColor, setSelectedColor] = useState<string>(firstAvailableColor);
+  const [selectedColorState, setSelectedColorState] = useState<{
+    productId: string;
+    color: string;
+  }>({ productId: "", color: "" });
+  const selectedColor =
+    selectedColorState.productId === targetId ? selectedColorState.color : firstAvailableColor;
 
   const effectiveColor = colorOptions.some(
     (c) => c.color === selectedColor && c.availability.available
@@ -184,9 +189,20 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
   const firstAvailableSize =
     sizeOptions.find((s) => s.availability.available)?.size ?? sizeOptions[0]?.size ?? "P";
 
-  const [selectedSize, setSelectedSize] = useState<string>(firstAvailableSize);
-  const [qty, setQty] = useState(1);
-  const [addedFeedback, setAddedFeedback] = useState(false);
+  const [selectedSizeState, setSelectedSizeState] = useState<{
+    productId: string;
+    size: string;
+  }>({ productId: "", size: "" });
+  const [qtyState, setQtyState] = useState<{ productId: string; value: number }>({
+    productId: "",
+    value: 1,
+  });
+  const [addedFeedbackProductId, setAddedFeedbackProductId] = useState<string | null>(null);
+
+  const selectedSize =
+    selectedSizeState.productId === targetId ? selectedSizeState.size : firstAvailableSize;
+  const qty = qtyState.productId === targetId ? qtyState.value : 1;
+  const addedFeedback = addedFeedbackProductId === targetId;
 
   const effectiveSize = sizeOptions.some((s) => s.size === selectedSize && s.availability.available)
     ? selectedSize
@@ -215,13 +231,21 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
 
   const relatedProducts = useMemo(() => {
     if (!product) return [];
-    const others = relatedPool.filter((item) => item.id !== product.id);
-    const sameCategory = others.filter(
-      (item) =>
+    const sameCategory: CatalogProductItem[] = [];
+    const remaining: CatalogProductItem[] = [];
+    const targetCatLower = product.category.toLowerCase();
+
+    for (const item of relatedPool) {
+      if (item.id === product.id) continue;
+      const isSame =
         (product.categorySlug && item.categorySlug === product.categorySlug) ||
-        item.category.toLowerCase() === product.category.toLowerCase()
-    );
-    const remaining = others.filter((item) => !sameCategory.includes(item));
+        item.category.toLowerCase() === targetCatLower;
+      if (isSame) {
+        sameCategory.push(item);
+      } else {
+        remaining.push(item);
+      }
+    }
     return [...sameCategory, ...remaining].slice(0, 4);
   }, [product, relatedPool]);
 
@@ -293,9 +317,9 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
 
   const handleSelectColor = (color: string, available: boolean) => {
     if (!available) return;
-    setAddedFeedback(false);
-    setSelectedColor(color);
-    setQty(1);
+    setAddedFeedbackProductId(null);
+    setSelectedColorState({ productId: targetId, color });
+    setQtyState({ productId: targetId, value: 1 });
     const matchedImageIdx = colorImageIndexMap.get(color.trim().toLowerCase());
     if (matchedImageIdx !== undefined) {
       setActiveImageState({ productId: product.id, index: matchedImageIdx });
@@ -323,9 +347,9 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
 
   const handleSelectSize = (size: string, available: boolean) => {
     if (!available) return;
-    setAddedFeedback(false);
-    setSelectedSize(size);
-    setQty(1);
+    setAddedFeedbackProductId(null);
+    setSelectedSizeState({ productId: targetId, size });
+    setQtyState({ productId: targetId, value: 1 });
   };
 
   const handleAddToBag = () => {
@@ -347,7 +371,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
       effectiveQty
     );
 
-    setAddedFeedback(true);
+    setAddedFeedbackProductId(targetId);
   };
 
   const shortRef = `MM-${product.id.slice(-5).toUpperCase()}`;
@@ -386,7 +410,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
         <Alert
           variant="success"
           title="Adicionado à sacola!"
-          onClose={() => setAddedFeedback(false)}
+          onClose={() => setAddedFeedbackProductId(null)}
         >
           {effectiveQty}x {product.name} ({effectiveColor}, Tam {effectiveSize}) foi salvo na sua
           sacola.{" "}
@@ -687,8 +711,8 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                 aria-label="Diminuir quantidade"
                 disabled={!canAddToBag || effectiveQty <= 1}
                 onClick={() => {
-                  setAddedFeedback(false);
-                  setQty((q) => Math.max(1, q - 1));
+                  setAddedFeedbackProductId(null);
+                  setQtyState({ productId: targetId, value: Math.max(1, qty - 1) });
                 }}
                 className="min-w-11 min-h-11 rounded-lg text-brand-plum hover:bg-brand-surface disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
               >
@@ -705,8 +729,8 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                 aria-label="Aumentar quantidade"
                 disabled={!canAddToBag || effectiveQty >= maxSelectableQty}
                 onClick={() => {
-                  setAddedFeedback(false);
-                  setQty((q) => Math.min(maxSelectableQty, q + 1));
+                  setAddedFeedbackProductId(null);
+                  setQtyState({ productId: targetId, value: Math.min(maxSelectableQty, qty + 1) });
                 }}
                 className="min-w-11 min-h-11 rounded-lg text-brand-plum hover:bg-brand-surface disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
               >
