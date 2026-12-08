@@ -137,6 +137,67 @@ describe("Toast — notificações rápidas da loja (Task #322 / PBI #318)", () 
     expect(region().getByText(`Toast ${MAX_VISIBLE_TOASTS + 1}`)).toBeDefined();
   });
 
+  it("mostra barra de tempo regressiva com a duração do toast, animada só por transform", () => {
+    renderWithToast({ title: "Com barra", duration: 5000 });
+    const bar = screen.getByTestId("toast-countdown");
+
+    expect(bar.getAttribute("aria-hidden")).toBe("true");
+    expect(bar.style.getPropertyValue("--toast-duration")).toBe("5000ms");
+    expect(bar.style.animationPlayState).toBe("running");
+    expect(bar.className).toContain("animate-toast-countdown");
+    expect(bar.className).toContain("origin-left");
+    // Com "reduzir movimento" a barra fica parada e cheia (decisão 3A)
+    expect(bar.className).toContain("motion-reduce:animate-none");
+  });
+
+  it("congela a barra com mouse/foco e, ao sair, reinicia cheia junto com o tempo", () => {
+    renderWithToast({ title: "Pausa barra", duration: 1000 });
+    const toast = screen.getByTestId("store-toast");
+    const firstBar = screen.getByTestId("toast-countdown");
+
+    fireEvent.mouseEnter(toast);
+    expect(screen.getByTestId("toast-countdown").style.animationPlayState).toBe("paused");
+
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+    fireEvent.mouseLeave(toast);
+
+    const restartedBar = screen.getByTestId("toast-countdown");
+    expect(restartedBar.style.animationPlayState).toBe("running");
+    // Barra recriada = animação recomeça do início (cheia)
+    expect(restartedBar).not.toBe(firstBar);
+
+    // O tempo também recomeça do zero
+    act(() => {
+      vi.advanceTimersByTime(999);
+    });
+    expect(region().queryByText("Pausa barra")).not.toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(region().queryByText("Pausa barra")).toBeNull();
+
+    // Foco do teclado também pausa
+    cleanup();
+    renderWithToast({ title: "Foco", duration: 1000 });
+    fireEvent.focus(screen.getByRole("button", { name: "Fechar notificação" }));
+    expect(screen.getByTestId("toast-countdown").style.animationPlayState).toBe("paused");
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(region().queryByText("Foco")).not.toBeNull();
+  });
+
+  it("não mostra barra quando o toast não fecha sozinho (duration 0)", () => {
+    renderWithToast({ title: "Fixo", duration: 0 });
+    expect(screen.queryByTestId("toast-countdown")).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(60000);
+    });
+    expect(region().queryByText("Fixo")).not.toBeNull();
+  });
+
   it("useToast fora do provider não quebra (funções vazias)", () => {
     const { result } = renderHook(() => useToast());
     expect(result.current.showToast({ title: "x" })).toBe("");
