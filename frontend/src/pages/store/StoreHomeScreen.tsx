@@ -156,6 +156,7 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
                 stockStatus={product.stockStatus}
                 isFavorite={isFavorite(product.id)}
                 onToggleFavorite={() => toggleFavorite(mapCatalogProductToFavorite(product))}
+                onCardClick={(id) => navigate(`/produto/${id}`)}
                 onAction={(id) => navigate(`/produto/${id}`)}
               />
             ))}

@@ -21,6 +21,7 @@ export interface ProductCardProps {
   stockStatus?: ProductStockStatus;
   isFavorite?: boolean;
   onToggleFavorite?: (id: string) => void;
+  onCardClick?: (id: string) => void;
   onAction?: (id: string) => void;
   actionLabel?: string;
 }
@@ -87,16 +88,32 @@ export function ProductCard({
   stockStatus = "available",
   isFavorite = false,
   onToggleFavorite,
+  onCardClick,
   onAction,
   actionLabel = "Comprar Agora",
 }: ProductCardProps) {
   const isOutOfStock = stockStatus === "out_of_stock";
   const resolvedBadge = resolveBadge(stockStatus, badgeText, badgeVariant);
+  const handleCardOpen = onCardClick ?? (!isOutOfStock ? onAction : undefined);
 
   return (
     <article
       data-testid={`product-card-${id}`}
-      className="group bg-brand-surface border border-brand-border rounded-2xl overflow-hidden flex flex-col justify-between shadow-xs hover:border-brand-primary/30 hover:shadow-md transition-all duration-300"
+      onClick={handleCardOpen ? () => handleCardOpen(id) : undefined}
+      onKeyDown={
+        handleCardOpen
+          ? (e) => {
+              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                handleCardOpen(id);
+              }
+            }
+          : undefined
+      }
+      tabIndex={handleCardOpen ? 0 : undefined}
+      className={`group bg-brand-surface border border-brand-border rounded-2xl overflow-hidden flex flex-col justify-between shadow-xs hover:border-brand-primary/30 hover:shadow-md transition-all duration-300 ${
+        handleCardOpen ? "cursor-pointer" : ""
+      }`}
     >
       <div>
         {/* Foto 3:4 full-bleed no topo + Etiqueta + Favorito flutuante */}
@@ -130,7 +147,10 @@ export function ProductCard({
             {onToggleFavorite && (
               <button
                 type="button"
-                onClick={() => onToggleFavorite(id)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleFavorite(id);
+                }}
                 aria-label={
                   isFavorite ? `Remover ${name} dos favoritos` : `Adicionar ${name} aos favoritos`
                 }
@@ -206,7 +226,10 @@ export function ProductCard({
           leftIcon={
             isOutOfStock ? <Ban className="w-4 h-4" /> : <ShoppingBag className="w-4 h-4" />
           }
-          onClick={() => onAction?.(id)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onAction?.(id);
+          }}
         >
           {isOutOfStock ? "Indisponível" : actionLabel}
         </Button>

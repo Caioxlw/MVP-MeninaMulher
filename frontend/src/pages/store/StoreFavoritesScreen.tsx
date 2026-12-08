@@ -201,6 +201,7 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
                 stockStatus={catalogMatch?.stockStatus ?? "available"}
                 isFavorite={true}
                 onToggleFavorite={(id) => removeFromFavorites(id)}
+                onCardClick={(id) => navigate(`/produto/${id}`)}
                 actionLabel={
                   hasCompleteVariant && !isOutOfStock
                     ? "Adicionar à sacola"

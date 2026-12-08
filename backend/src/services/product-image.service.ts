@@ -5,12 +5,14 @@ import { ProductRepository } from "../repositories/product.repository";
 export interface AddProductImageInput {
   url?: unknown;
   altText?: unknown;
+  color?: unknown;
   position?: unknown;
   isPrimary?: unknown;
 }
 
 export interface UpdateProductImageInput {
   altText?: unknown;
+  color?: unknown;
   position?: unknown;
   isPrimary?: unknown;
 }
@@ -58,6 +60,20 @@ function parseOptionalBoolean(raw: unknown): boolean {
   return raw === true || raw === "true";
 }
 
+function parseOptionalColor(raw: unknown): string | null | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (raw === null) {
+    return null;
+  }
+  if (typeof raw !== "string") {
+    throw new ProductImageError("A cor vinculada à foto deve ser um texto válido.", 400);
+  }
+  const trimmed = raw.trim();
+  return trimmed ? trimmed : null;
+}
+
 /**
  * Camada de regras de negócio da galeria de fotos de produtos (`ProductImage` - PBI #17).
  * Garante texto alternativo acessível (`RNF07`) e consistência da foto principal (`position: 0`).
@@ -101,6 +117,7 @@ export class ProductImageService implements ProductImageServicePort {
 
     const rawAltText = typeof input?.altText === "string" ? input.altText.trim() : "";
     const resolvedAltText = rawAltText || product.name;
+    const resolvedColor = parseOptionalColor(input?.color) ?? null;
 
     const existingImages = await this.imageRepository.findByProductId(productId);
     const requestedPosition = parseOptionalPosition(input?.position);
@@ -111,6 +128,7 @@ export class ProductImageService implements ProductImageServicePort {
         productId,
         url: trimmedUrl,
         altText: resolvedAltText,
+        color: resolvedColor,
         position: 0,
       });
     }
@@ -120,6 +138,7 @@ export class ProductImageService implements ProductImageServicePort {
         productId,
         url: trimmedUrl,
         altText: resolvedAltText,
+        color: resolvedColor,
         position: 0,
       });
 
@@ -140,6 +159,7 @@ export class ProductImageService implements ProductImageServicePort {
       productId,
       url: trimmedUrl,
       altText: resolvedAltText,
+      color: resolvedColor,
       position: targetPosition,
     });
 
@@ -175,6 +195,10 @@ export class ProductImageService implements ProductImageServicePort {
       nextAltText = trimmedAlt || product.name;
     }
 
+    const parsedColor = parseOptionalColor(input?.color);
+    const nextColor = parsedColor !== undefined ? parsedColor : existing.color;
+    const colorChanged = parsedColor !== undefined && nextColor !== existing.color;
+
     const requestedPosition = parseOptionalPosition(input?.position);
     const wantsPrimary = parseOptionalBoolean(input?.isPrimary);
     const targetPosition = wantsPrimary ? 0 : requestedPosition;
@@ -184,15 +208,16 @@ export class ProductImageService implements ProductImageServicePort {
       const others = allImages.filter((img) => img.id !== imageId);
       const clampedIndex = Math.min(targetPosition, others.length);
       const ordered = [...others];
-      ordered.splice(clampedIndex, 0, { ...existing, altText: nextAltText });
+      ordered.splice(clampedIndex, 0, { ...existing, altText: nextAltText, color: nextColor });
 
       await this.imageRepository.reorderPositions(
         ordered.map((img, idx) => ({ id: img.id, position: idx }))
       );
 
-      if (nextAltText !== existing.altText) {
+      if (nextAltText !== existing.altText || colorChanged) {
         return this.imageRepository.update(imageId, {
           altText: nextAltText,
+          ...(colorChanged ? { color: nextColor } : {}),
           position: clampedIndex,
         });
       }
@@ -200,12 +225,14 @@ export class ProductImageService implements ProductImageServicePort {
       return {
         ...existing,
         altText: nextAltText,
+        color: nextColor,
         position: clampedIndex,
       };
     }
 
     return this.imageRepository.update(imageId, {
       altText: nextAltText,
+      ...(colorChanged ? { color: nextColor } : {}),
     });
   }
 

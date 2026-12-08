@@ -2,6 +2,7 @@ import {
   Ban,
   ChevronLeft,
   ChevronRight,
+  Heart,
   Minus,
   Plus,
   Ruler,
@@ -16,9 +17,10 @@ import {
   Button,
   ColorSwatch,
   EmptyState,
+  ProductCard,
   type ProductStockStatus,
 } from "../../components/ui";
-import { useCart } from "../../contexts/StoreContext";
+import { useCart, useFavorites } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
   fetchStoreProductVariants,
@@ -30,8 +32,11 @@ import {
 } from "../../services/availability";
 import {
   fetchPublicProductDetail,
+  fetchPublicProducts,
+  mapCatalogProductToFavorite,
   resolveProductGalleryImages,
   type CatalogProductImage,
+  type CatalogProductItem,
   type PublicProductDetailResult,
 } from "../../services/catalogApi";
 
@@ -41,6 +46,7 @@ export interface StoreCatalogPreviewItem {
   categorySlug?: string | null;
   name: string;
   subtitle: string;
+  description?: string | null;
   price: number;
   installmentText: string;
   imageUrl?: string;
@@ -64,14 +70,22 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
   const params = useParams();
   const navigate = useNavigate();
   const { addToCart } = useCart();
+  const { isFavorite, toggleFavorite } = useFavorites();
   const [apiDetailMap, setApiDetailMap] = useState<Record<string, PublicProductDetailResult>>({});
   const [apiVariantsMap, setApiVariantsMap] = useState<Record<string, StoreProductVariant[]>>({});
+  const [relatedPool, setRelatedPool] = useState<CatalogProductItem[]>([]);
   const [activeImageState, setActiveImageState] = useState<{ productId: string; index: number }>({
     productId: "",
     index: 0,
   });
 
   const targetId = params.id ?? "";
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo(0, 0);
+    }
+  }, [targetId]);
 
   useEffect(() => {
     let active = true;
@@ -100,6 +114,16 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
       })
       .catch(() => {
         // Mantém fallback local
+      });
+
+    fetchPublicProducts()
+      .then((items) => {
+        if (active) {
+          setRelatedPool(items);
+        }
+      })
+      .catch(() => {
+        // Produtos relacionados são opcionais
       });
 
     return () => {
@@ -176,6 +200,31 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
   const maxSelectableQty = activeSizeOption ? Math.max(1, activeSizeOption.stock) : 1;
   const effectiveQty = canAddToBag ? Math.min(qty, maxSelectableQty) : 0;
 
+  const colorImageIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    galleryImages.forEach((img, idx) => {
+      if (img.color) {
+        const key = img.color.trim().toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, idx);
+        }
+      }
+    });
+    return map;
+  }, [galleryImages]);
+
+  const relatedProducts = useMemo(() => {
+    if (!product) return [];
+    const others = relatedPool.filter((item) => item.id !== product.id);
+    const sameCategory = others.filter(
+      (item) =>
+        (product.categorySlug && item.categorySlug === product.categorySlug) ||
+        item.category.toLowerCase() === product.category.toLowerCase()
+    );
+    const remaining = others.filter((item) => !sameCategory.includes(item));
+    return [...sameCategory, ...remaining].slice(0, 4);
+  }, [product, relatedPool]);
+
   if (!product) {
     if (!detailResult) {
       return (
@@ -247,6 +296,29 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
     setAddedFeedback(false);
     setSelectedColor(color);
     setQty(1);
+    const matchedImageIdx = colorImageIndexMap.get(color.trim().toLowerCase());
+    if (matchedImageIdx !== undefined) {
+      setActiveImageState({ productId: product.id, index: matchedImageIdx });
+    }
+  };
+
+  const handleToggleProductFavorite = () => {
+    toggleFavorite({
+      productId: product.id,
+      name: product.name,
+      category: product.category,
+      price: product.price,
+      imageUrl: activeImage?.url ?? product.imageUrl,
+      imageAlt: activeImage?.altText ?? product.imageAlt ?? product.name,
+      ...(activeSizeOption && activeSizeOption.availability.available
+        ? {
+            variantId: activeSizeOption.id,
+            color: effectiveColor,
+            colorHex: activeColorOption?.colorHex ?? "#23101B",
+            size: effectiveSize,
+          }
+        : {}),
+    });
   };
 
   const handleSelectSize = (size: string, available: boolean) => {
@@ -452,9 +524,27 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                 <Star className="w-3.5 h-3.5 fill-brand-primary" /> 4.9 (38 avaliações)
               </span>
             </div>
-            <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-brand-plum">
-              {product.name}
-            </h1>
+            <div className="flex items-start justify-between gap-3">
+              <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-brand-plum">
+                {product.name}
+              </h1>
+              <button
+                type="button"
+                data-testid="product-detail-favorite-btn"
+                onClick={handleToggleProductFavorite}
+                aria-pressed={isFavorite(product.id)}
+                aria-label={
+                  isFavorite(product.id)
+                    ? `Remover ${product.name} dos favoritos`
+                    : `Adicionar ${product.name} aos favoritos`
+                }
+                className="touch-target min-w-11 min-h-11 rounded-full bg-brand-soft border border-brand-border inline-flex items-center justify-center text-brand-primary hover:bg-brand-blush/50 transition-colors shrink-0 cursor-pointer"
+              >
+                <Heart
+                  className={`w-5 h-5 ${isFavorite(product.id) ? "fill-brand-primary" : ""}`}
+                />
+              </button>
+            </div>
             <p className="text-xs sm:text-sm text-text-secondary">{product.subtitle}</p>
             <div className="flex items-baseline gap-2.5 pt-1">
               <span className="font-editorial text-2xl sm:text-3xl font-bold text-brand-primary">
@@ -477,6 +567,10 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
               {colorOptions.map((c) => {
                 const isSelected = effectiveColor === c.color && c.availability.available;
                 const isOut = !c.availability.available;
+                const colorImageIdx = colorImageIndexMap.get(c.color.trim().toLowerCase());
+                const colorImage =
+                  colorImageIdx !== undefined ? galleryImages[colorImageIdx] : undefined;
+
                 return (
                   <button
                     key={c.color}
@@ -494,19 +588,16 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                           : "bg-brand-surface border-brand-border text-text-primary hover:border-brand-primary cursor-pointer"
                     }`}
                   >
-                    <ColorSwatch colorName={c.color} colorHex={c.colorHex} size="md" />
+                    {colorImage ? (
+                      <img
+                        src={colorImage.url}
+                        alt={colorImage.altText}
+                        className="w-7 h-7 rounded-lg object-cover border border-brand-border shrink-0"
+                      />
+                    ) : (
+                      <ColorSwatch colorName={c.color} colorHex={c.colorHex} size="md" />
+                    )}
                     <span className="text-xs font-bold">{c.color}</span>
-                    <span
-                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
-                        c.availability.status === "out_of_stock"
-                          ? "bg-status-danger-bg text-status-danger"
-                          : c.availability.status === "low_stock"
-                            ? "bg-status-warning-bg text-status-warning"
-                            : "bg-status-success-bg text-status-success"
-                      }`}
-                    >
-                      {c.availability.label}
-                    </span>
                   </button>
                 );
               })}
@@ -531,7 +622,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               {sizeOptions.map((item) => {
                 const isSelected = effectiveSize === item.size && item.availability.available;
                 const isOut = !item.availability.available;
@@ -548,23 +639,15 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                       item.availability.available ? ` (${item.stock} un.)` : ""
                     }`}
                     onClick={() => handleSelectSize(item.size, item.availability.available)}
-                    className={`min-h-11 touch-target rounded-xl border p-2.5 flex flex-col items-center justify-center gap-1 transition-colors ${
+                    className={`min-w-11 min-h-11 touch-target px-3.5 py-2 rounded-xl border inline-flex items-center justify-center text-sm font-bold transition-colors ${
                       isOut
-                        ? "bg-brand-soft border-brand-border text-brand-muted opacity-60 cursor-not-allowed"
+                        ? "bg-brand-soft border-dashed border-brand-border text-brand-muted opacity-55 line-through cursor-not-allowed"
                         : isSelected
-                          ? "bg-brand-plum text-white border-brand-plum shadow-xs cursor-pointer"
+                          ? "bg-brand-plum text-white border-2 border-brand-plum shadow-xs cursor-pointer"
                           : "bg-brand-surface text-text-primary border-brand-border hover:border-brand-primary cursor-pointer"
                     }`}
                   >
-                    <span className={`text-sm font-bold ${isOut ? "line-through" : ""}`}>
-                      {item.size}
-                    </span>
-                    <Badge variant={item.availability.badgeVariant}>
-                      {item.availability.label}
-                    </Badge>
-                    <span className="text-[10px] opacity-85">
-                      {item.availability.available ? `${item.stock} un.` : "0 un."}
-                    </span>
+                    {item.size}
                   </button>
                 );
               })}
@@ -651,10 +734,9 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
             </h2>
             <p
               data-testid="product-detail-description"
-              className="text-xs text-text-secondary leading-relaxed"
+              className="text-xs sm:text-sm text-text-secondary leading-relaxed whitespace-pre-line"
             >
-              {product.subtitle} Confeccionado com toque suave e design anatômico que valoriza as
-              formas naturais do corpo sem comprimir.
+              {product.description?.trim() || product.subtitle}
             </p>
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-brand-soft rounded-xl p-3 border border-brand-border">
@@ -677,6 +759,56 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
           </div>
         </div>
       </section>
+
+      {/* Seção de Produtos Relacionados */}
+      {relatedProducts.length > 0 && (
+        <section
+          data-testid="related-products-section"
+          aria-labelledby="related-products-heading"
+          className="pt-6 border-t border-brand-border space-y-5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2
+                id="related-products-heading"
+                className="font-editorial text-xl sm:text-2xl font-bold text-brand-plum"
+              >
+                Produtos Relacionados
+              </h2>
+              <p className="text-xs text-brand-muted">
+                Outras peças selecionadas para combinar com o seu estilo
+              </p>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => navigate(ROUTES.store.catalog)}>
+              Ver catálogo
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+            {relatedProducts.map((item) => (
+              <ProductCard
+                key={item.id}
+                id={item.id}
+                name={item.name}
+                category={item.category}
+                subtitle={item.subtitle}
+                price={item.price}
+                installmentText={item.installmentText}
+                imageUrl={item.imageUrl}
+                imageAlt={item.imageAlt}
+                sizes={item.sizes}
+                colors={item.colors}
+                badgeText={item.badgeText}
+                stockStatus={item.stockStatus}
+                isFavorite={isFavorite(item.id)}
+                onToggleFavorite={() => toggleFavorite(mapCatalogProductToFavorite(item))}
+                onCardClick={(id) => navigate(`/produto/${id}`)}
+                onAction={(id) => navigate(`/produto/${id}`)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -14,6 +14,7 @@ export interface ApiProductImageDto {
   id?: string;
   url: string;
   altText?: string | null;
+  color?: string | null;
   position?: number;
 }
 
@@ -41,6 +42,7 @@ export interface CatalogProductImage {
   id: string;
   url: string;
   altText: string;
+  color: string | null;
   position: number;
 }
 
@@ -50,6 +52,7 @@ export interface CatalogProductItem {
   category: string;
   categorySlug: string | null;
   subtitle: string;
+  description: string | null;
   price: number;
   installmentText: string;
   imageUrl?: string;
@@ -301,6 +304,7 @@ export function resolveProductGalleryImages(product: {
         id: img.id || `${product.id}-img-${idx}`,
         url: img.url.trim(),
         altText: img.altText?.trim() || product.name,
+        color: img.color?.trim() || null,
         position: typeof img.position === "number" ? img.position : idx,
       }));
   }
@@ -311,6 +315,7 @@ export function resolveProductGalleryImages(product: {
         id: `${product.id}-img-0`,
         url: product.imageUrl.trim(),
         altText: product.imageAlt?.trim() || product.name,
+        color: null,
         position: 0,
       },
     ];
@@ -380,6 +385,7 @@ export function mapApiProductToCatalogItem(raw: ApiPublicProductDto): CatalogPro
           id: img.id ?? `${raw.id}-img-${index}`,
           url: img.url.trim(),
           altText: img.altText?.trim() || raw.name,
+          color: img.color?.trim() || null,
           position: typeof img.position === "number" ? img.position : index,
         }))
     : [];
@@ -423,6 +429,7 @@ export function mapApiProductToCatalogItem(raw: ApiPublicProductDto): CatalogPro
     category: raw.category?.name?.trim() || "Coleção Exclusiva",
     categorySlug: raw.category?.slug?.trim() || null,
     subtitle: raw.description?.trim() || "Conforto e sofisticação em cada detalhe.",
+    description: raw.description?.trim() || null,
     price,
     installmentText: formatInstallmentText(price),
     imageUrl: primaryImage?.url,
