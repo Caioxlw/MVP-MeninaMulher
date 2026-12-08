@@ -2,11 +2,11 @@ import {
   Ban,
   ChevronLeft,
   ChevronRight,
+  Heart,
   Minus,
   Plus,
   Ruler,
   ShoppingBag,
-  Star,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -16,22 +16,25 @@ import {
   Button,
   ColorSwatch,
   EmptyState,
+  ProductCard,
   type ProductStockStatus,
 } from "../../components/ui";
-import { useCart } from "../../contexts/StoreContext";
+import { useCart, useFavorites } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
   fetchStoreProductVariants,
   getFallbackProductVariants,
   getProductColorsAvailability,
   getSizesAvailabilityForColor,
-  resolveProductOverallAvailability,
   type StoreProductVariant,
 } from "../../services/availability";
 import {
   fetchPublicProductDetail,
+  fetchPublicProducts,
+  mapCatalogProductToFavorite,
   resolveProductGalleryImages,
   type CatalogProductImage,
+  type CatalogProductItem,
   type PublicProductDetailResult,
 } from "../../services/catalogApi";
 
@@ -41,8 +44,8 @@ export interface StoreCatalogPreviewItem {
   categorySlug?: string | null;
   name: string;
   subtitle: string;
+  description?: string | null;
   price: number;
-  installmentText: string;
   imageUrl?: string;
   imageAlt?: string;
   images?: CatalogProductImage[];
@@ -64,8 +67,10 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
   const params = useParams();
   const navigate = useNavigate();
   const { addToCart } = useCart();
+  const { isFavorite, toggleFavorite } = useFavorites();
   const [apiDetailMap, setApiDetailMap] = useState<Record<string, PublicProductDetailResult>>({});
   const [apiVariantsMap, setApiVariantsMap] = useState<Record<string, StoreProductVariant[]>>({});
+  const [relatedPool, setRelatedPool] = useState<CatalogProductItem[]>([]);
   const [activeImageState, setActiveImageState] = useState<{ productId: string; index: number }>({
     productId: "",
     index: 0,
@@ -107,6 +112,22 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
     };
   }, [targetId]);
 
+  useEffect(() => {
+    let active = true;
+    fetchPublicProducts()
+      .then((items) => {
+        if (active) {
+          setRelatedPool(items);
+        }
+      })
+      .catch(() => {
+        // Produtos relacionados são opcionais
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const detailResult = apiDetailMap[targetId];
   const product: StoreCatalogPreviewItem | null = detailResult?.product ?? null;
   const fallbackProductId = product?.id ?? targetId;
@@ -136,15 +157,16 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
   const activeImage = galleryImages[safeImageIndex] ?? null;
 
   const colorOptions = useMemo(() => getProductColorsAvailability(variants), [variants]);
-  const overallAvailability = useMemo(
-    () => resolveProductOverallAvailability(variants),
-    [variants]
-  );
 
   const firstAvailableColor =
     colorOptions.find((c) => c.availability.available)?.color ?? colorOptions[0]?.color ?? "Preto";
 
-  const [selectedColor, setSelectedColor] = useState<string>(firstAvailableColor);
+  const [selectedColorState, setSelectedColorState] = useState<{
+    productId: string;
+    color: string;
+  }>({ productId: "", color: "" });
+  const selectedColor =
+    selectedColorState.productId === targetId ? selectedColorState.color : firstAvailableColor;
 
   const effectiveColor = colorOptions.some(
     (c) => c.color === selectedColor && c.availability.available
@@ -160,9 +182,20 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
   const firstAvailableSize =
     sizeOptions.find((s) => s.availability.available)?.size ?? sizeOptions[0]?.size ?? "P";
 
-  const [selectedSize, setSelectedSize] = useState<string>(firstAvailableSize);
-  const [qty, setQty] = useState(1);
-  const [addedFeedback, setAddedFeedback] = useState(false);
+  const [selectedSizeState, setSelectedSizeState] = useState<{
+    productId: string;
+    size: string;
+  }>({ productId: "", size: "" });
+  const [qtyState, setQtyState] = useState<{ productId: string; value: number }>({
+    productId: "",
+    value: 1,
+  });
+  const [addedFeedbackProductId, setAddedFeedbackProductId] = useState<string | null>(null);
+
+  const selectedSize =
+    selectedSizeState.productId === targetId ? selectedSizeState.size : firstAvailableSize;
+  const qty = qtyState.productId === targetId ? qtyState.value : 1;
+  const addedFeedback = addedFeedbackProductId === targetId;
 
   const effectiveSize = sizeOptions.some((s) => s.size === selectedSize && s.availability.available)
     ? selectedSize
@@ -175,6 +208,39 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
   const canAddToBag = Boolean(activeSizeOption && activeSizeOption.availability.available);
   const maxSelectableQty = activeSizeOption ? Math.max(1, activeSizeOption.stock) : 1;
   const effectiveQty = canAddToBag ? Math.min(qty, maxSelectableQty) : 0;
+
+  const colorImageIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    galleryImages.forEach((img, idx) => {
+      if (img.color) {
+        const key = img.color.trim().toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, idx);
+        }
+      }
+    });
+    return map;
+  }, [galleryImages]);
+
+  const relatedProducts = useMemo(() => {
+    if (!product) return [];
+    const sameCategory: CatalogProductItem[] = [];
+    const remaining: CatalogProductItem[] = [];
+    const targetCatLower = product.category.toLowerCase();
+
+    for (const item of relatedPool) {
+      if (item.id === product.id) continue;
+      const isSame =
+        (product.categorySlug && item.categorySlug === product.categorySlug) ||
+        item.category.toLowerCase() === targetCatLower;
+      if (isSame) {
+        sameCategory.push(item);
+      } else {
+        remaining.push(item);
+      }
+    }
+    return [...sameCategory, ...remaining].slice(0, 4);
+  }, [product, relatedPool]);
 
   if (!product) {
     if (!detailResult) {
@@ -244,16 +310,39 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
 
   const handleSelectColor = (color: string, available: boolean) => {
     if (!available) return;
-    setAddedFeedback(false);
-    setSelectedColor(color);
-    setQty(1);
+    setAddedFeedbackProductId(null);
+    setSelectedColorState({ productId: targetId, color });
+    setQtyState({ productId: targetId, value: 1 });
+    const matchedImageIdx = colorImageIndexMap.get(color.trim().toLowerCase());
+    if (matchedImageIdx !== undefined) {
+      setActiveImageState({ productId: product.id, index: matchedImageIdx });
+    }
+  };
+
+  const handleToggleProductFavorite = () => {
+    toggleFavorite({
+      productId: product.id,
+      name: product.name,
+      category: product.category,
+      price: product.price,
+      imageUrl: activeImage?.url ?? product.imageUrl,
+      imageAlt: activeImage?.altText ?? product.imageAlt ?? product.name,
+      ...(activeSizeOption && activeSizeOption.availability.available
+        ? {
+            variantId: activeSizeOption.id,
+            color: effectiveColor,
+            colorHex: activeColorOption?.colorHex ?? "#23101B",
+            size: effectiveSize,
+          }
+        : {}),
+    });
   };
 
   const handleSelectSize = (size: string, available: boolean) => {
     if (!available) return;
-    setAddedFeedback(false);
-    setSelectedSize(size);
-    setQty(1);
+    setAddedFeedbackProductId(null);
+    setSelectedSizeState({ productId: targetId, size });
+    setQtyState({ productId: targetId, value: 1 });
   };
 
   const handleAddToBag = () => {
@@ -275,46 +364,44 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
       effectiveQty
     );
 
-    setAddedFeedback(true);
+    setAddedFeedbackProductId(targetId);
   };
-
-  const shortRef = `MM-${product.id.slice(-5).toUpperCase()}`;
 
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-10">
-      {/* Trilha de Navegação + Título da Rota */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs text-brand-muted flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => navigate(ROUTES.store.home)}
-            className="hover:text-brand-primary cursor-pointer"
-          >
-            Home
-          </button>
-          <span>›</span>
-          <button
-            type="button"
-            onClick={() =>
-              navigate(
-                product.categorySlug ? `/categoria/${product.categorySlug}` : ROUTES.store.catalog
-              )
-            }
-            className="hover:text-brand-primary cursor-pointer"
-          >
-            {product.category}
-          </button>
-          <span>›</span>
-          <span className="font-semibold text-brand-primary">{product.name}</span>
-        </div>
-        <Badge variant="blush">{descriptor.title}</Badge>
-      </div>
+      {/* Trilha de Navegação */}
+      <nav
+        aria-label="Navegação estrutural"
+        className="text-xs text-brand-muted flex flex-wrap items-center gap-1.5"
+      >
+        <button
+          type="button"
+          onClick={() => navigate(ROUTES.store.home)}
+          className="hover:text-brand-primary transition-colors cursor-pointer"
+        >
+          Home
+        </button>
+        <span aria-hidden="true">›</span>
+        <button
+          type="button"
+          onClick={() =>
+            navigate(
+              product.categorySlug ? `/categoria/${product.categorySlug}` : ROUTES.store.catalog
+            )
+          }
+          className="hover:text-brand-primary transition-colors cursor-pointer"
+        >
+          {product.category}
+        </button>
+        <span aria-hidden="true">›</span>
+        <span className="font-medium text-brand-plum">{product.name}</span>
+      </nav>
 
       {addedFeedback && canAddToBag && (
         <Alert
           variant="success"
           title="Adicionado à sacola!"
-          onClose={() => setAddedFeedback(false)}
+          onClose={() => setAddedFeedbackProductId(null)}
         >
           {effectiveQty}x {product.name} ({effectiveColor}, Tam {effectiveSize}) foi salvo na sua
           sacola.{" "}
@@ -332,44 +419,43 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         {/* Galeria Interativa de Fotos (RF04, RNF01, RNF07 — PBI #22) */}
         <div data-testid="product-detail-gallery" className="lg:col-span-7 space-y-3.5">
-          <div className="aspect-3/4 rounded-2xl bg-brand-soft border border-brand-border p-4 sm:p-6 flex flex-col justify-between relative shadow-xs overflow-hidden group">
+          <div className="aspect-3/4 rounded-2xl bg-brand-soft border border-brand-border/60 p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden group">
             {activeImage && (
               <img
                 data-testid="gallery-main-image"
                 src={activeImage.url}
                 alt={activeImage.altText}
-                className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
               />
             )}
 
-            <div className="relative z-10 flex items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1.5">
-                <Badge variant={overallAvailability.badgeVariant} dot>
-                  {overallAvailability.label}
-                </Badge>
-                {product.badgeText && <Badge variant="brand">{product.badgeText}</Badge>}
-              </div>
-              <div className="flex items-center gap-1.5">
-                {galleryImages.length > 0 && (
-                  <span
-                    data-testid="gallery-counter"
-                    className="px-2.5 py-1 rounded-full bg-brand-surface/90 border border-brand-border text-[11px] font-bold text-brand-plum shadow-xs"
-                  >
-                    {safeImageIndex + 1} / {galleryImages.length}
-                  </span>
-                )}
-                <Badge variant="neutral">REF: {shortRef}</Badge>
-              </div>
+            <div className="relative z-10 flex items-start justify-end">
+              <button
+                type="button"
+                data-testid="product-detail-favorite-btn"
+                onClick={handleToggleProductFavorite}
+                aria-pressed={isFavorite(product.id)}
+                aria-label={
+                  isFavorite(product.id)
+                    ? `Remover ${product.name} dos favoritos`
+                    : `Adicionar ${product.name} aos favoritos`
+                }
+                className="touch-target min-w-11 min-h-11 rounded-full bg-white/90 backdrop-blur-sm border border-brand-border/70 inline-flex items-center justify-center text-brand-primary shadow-xs hover:bg-white hover:scale-105 active:scale-95 transition-all cursor-pointer"
+              >
+                <Heart
+                  className={`w-5 h-5 transition-transform ${isFavorite(product.id) ? "fill-brand-primary scale-105" : ""}`}
+                />
+              </button>
             </div>
 
             {galleryImages.length > 1 && (
-              <div className="relative z-10 my-auto flex items-center justify-between gap-2">
+              <div className="relative z-10 my-auto flex items-center justify-between gap-2 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity duration-200">
                 <button
                   type="button"
                   data-testid="gallery-prev-btn"
                   aria-label="Foto anterior"
                   onClick={handlePrevImage}
-                  className="min-w-11 min-h-11 touch-target rounded-full bg-brand-surface/90 border border-brand-border text-brand-plum hover:bg-brand-surface hover:text-brand-primary inline-flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                  className="min-w-11 min-h-11 touch-target rounded-full bg-white/90 backdrop-blur-sm border border-brand-border/70 text-brand-plum hover:bg-white hover:text-brand-primary active:scale-95 inline-flex items-center justify-center shadow-xs transition-all cursor-pointer"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
@@ -378,7 +464,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                   data-testid="gallery-next-btn"
                   aria-label="Próxima foto"
                   onClick={handleNextImage}
-                  className="min-w-11 min-h-11 touch-target rounded-full bg-brand-surface/90 border border-brand-border text-brand-plum hover:bg-brand-surface hover:text-brand-primary inline-flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                  className="min-w-11 min-h-11 touch-target rounded-full bg-white/90 backdrop-blur-sm border border-brand-border/70 text-brand-plum hover:bg-white hover:text-brand-primary active:scale-95 inline-flex items-center justify-center shadow-xs transition-all cursor-pointer"
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>
@@ -391,18 +477,37 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                   MM
                 </span>
                 <p className="font-editorial text-2xl font-bold text-brand-plum">{product.name}</p>
-                <p className="text-xs text-brand-muted">{product.subtitle}</p>
               </div>
             )}
 
-            <div className="relative z-10 bg-brand-surface/90 backdrop-blur-xs rounded-xl p-3 border border-brand-border flex items-center justify-between gap-2 text-xs text-brand-muted">
-              <span className="truncate">
-                {activeImage
-                  ? activeImage.altText
-                  : "✨ Renda francesa antialérgica com toque macio"}
-              </span>
-              <span className="font-bold text-brand-plum shrink-0">Cor: {effectiveColor}</span>
-            </div>
+            {galleryImages.length > 1 && (
+              <div
+                data-testid="gallery-dots"
+                role="tablist"
+                aria-label="Indicador de fotos do produto"
+                className="relative z-10 flex items-center justify-center gap-1.5 pt-2"
+              >
+                {galleryImages.map((img, index) => {
+                  const isCurrent = safeImageIndex === index;
+                  return (
+                    <button
+                      key={img.id}
+                      type="button"
+                      role="tab"
+                      data-testid={`gallery-dot-${index}`}
+                      aria-label={`Ir para foto ${index + 1} de ${galleryImages.length}`}
+                      aria-selected={isCurrent}
+                      onClick={() => handleSelectImage(index)}
+                      className={`h-2 rounded-full transition-all cursor-pointer ${
+                        isCurrent
+                          ? "w-5 bg-brand-primary shadow-xs"
+                          : "w-2 bg-white/80 hover:bg-white border border-brand-border/60"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Miniaturas Clicáveis (Thumbnails >= 44px — RNF07) */}
@@ -441,42 +546,72 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
           )}
         </div>
 
-        {/* Coluna Direita: Preço, Cores, Tamanhos, Disponibilidade e Ações */}
-        <div className="lg:col-span-5 lg:sticky lg:top-6 bg-brand-surface border border-brand-border rounded-2xl p-5 sm:p-7 shadow-xs space-y-5">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-brand-muted">
+        {/* Coluna Direita: Layout limpo sem blocos aninhados */}
+        <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-6">
+          {/* Categoria, Título e Preço */}
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <span className="text-xs font-semibold uppercase tracking-wider text-brand-muted">
                 {product.category}
               </span>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-primary">
-                <Star className="w-3.5 h-3.5 fill-brand-primary" /> 4.9 (38 avaliações)
-              </span>
+              <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-brand-plum leading-tight">
+                {product.name}
+              </h1>
             </div>
-            <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-brand-plum">
-              {product.name}
-            </h1>
-            <p className="text-xs sm:text-sm text-text-secondary">{product.subtitle}</p>
-            <div className="flex items-baseline gap-2.5 pt-1">
-              <span className="font-editorial text-2xl sm:text-3xl font-bold text-brand-primary">
+
+            <div className="pt-1">
+              <p className="text-[2rem] sm:text-[2.25rem] font-semibold tabular-nums tracking-tight text-brand-plum leading-none">
                 {formatBRL(product.price)}
-              </span>
-              <span className="text-xs text-brand-muted">{product.installmentText}</span>
+              </p>
             </div>
           </div>
 
-          {/* Seletor de Cor com Etiquetas de Disponibilidade e Bloqueio de Cor Esgotada (RF04, RF05, RNF07) */}
-          <div className="bg-brand-soft/60 border border-brand-border rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-brand-muted">
-                Cor selecionada: <strong className="text-text-primary">{effectiveColor}</strong>
-              </span>
-              <span className="text-brand-muted">{colorOptions.length} opções de cor</span>
-            </div>
+          {/* Seletor de Cor (foto vertical quando vinculada, ou swatch quando sem foto) */}
+          <div className="space-y-2.5">
+            <p className="text-sm text-brand-muted">
+              Cor: <strong className="font-semibold text-text-primary">{effectiveColor}</strong>
+            </p>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-stretch gap-2.5">
               {colorOptions.map((c) => {
                 const isSelected = effectiveColor === c.color && c.availability.available;
                 const isOut = !c.availability.available;
+                const colorImageIdx = colorImageIndexMap.get(c.color.trim().toLowerCase());
+                const colorImage =
+                  colorImageIdx !== undefined ? galleryImages[colorImageIdx] : undefined;
+
+                if (colorImage) {
+                  return (
+                    <button
+                      key={c.color}
+                      type="button"
+                      disabled={isOut}
+                      aria-disabled={isOut}
+                      aria-pressed={isSelected}
+                      aria-label={`Cor ${c.color} - ${c.availability.label}`}
+                      onClick={() => handleSelectColor(c.color, c.availability.available)}
+                      className={`group/var w-20 p-1.5 rounded-xl border flex flex-col items-center gap-1.5 transition-all duration-200 ${
+                        isOut
+                          ? "bg-brand-soft border-dashed border-brand-border text-brand-muted opacity-50 cursor-not-allowed line-through"
+                          : isSelected
+                            ? "bg-brand-surface border-2 border-brand-plum text-brand-plum cursor-pointer"
+                            : "bg-brand-surface border-brand-border text-text-primary hover:border-brand-plum/50 hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
+                      }`}
+                    >
+                      <div className="w-full aspect-square rounded-lg overflow-hidden bg-brand-soft">
+                        <img
+                          src={colorImage.url}
+                          alt={colorImage.altText}
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover/var:scale-[1.04]"
+                        />
+                      </div>
+                      <span className="text-[11px] font-medium leading-tight truncate w-full text-center">
+                        {c.color}
+                      </span>
+                    </button>
+                  );
+                }
+
                 return (
                   <button
                     key={c.color}
@@ -486,52 +621,41 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                     aria-pressed={isSelected}
                     aria-label={`Cor ${c.color} - ${c.availability.label}`}
                     onClick={() => handleSelectColor(c.color, c.availability.available)}
-                    className={`min-h-11 px-3 py-2 rounded-xl border inline-flex items-center gap-2 transition-all ${
+                    className={`min-h-11 px-3.5 py-2 rounded-xl border inline-flex items-center gap-2 transition-all ${
                       isOut
-                        ? "bg-brand-soft border-brand-border text-brand-muted opacity-60 cursor-not-allowed line-through"
+                        ? "bg-brand-soft border-dashed border-brand-border text-brand-muted opacity-55 cursor-not-allowed line-through"
                         : isSelected
-                          ? "bg-brand-surface border-2 border-brand-primary text-brand-plum shadow-xs cursor-pointer"
-                          : "bg-brand-surface border-brand-border text-text-primary hover:border-brand-primary cursor-pointer"
+                          ? "bg-brand-surface border-2 border-brand-primary text-brand-plum cursor-pointer"
+                          : "bg-brand-surface border-brand-border text-text-primary hover:border-brand-primary/60 cursor-pointer"
                     }`}
                   >
                     <ColorSwatch colorName={c.color} colorHex={c.colorHex} size="md" />
-                    <span className="text-xs font-bold">{c.color}</span>
-                    <span
-                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
-                        c.availability.status === "out_of_stock"
-                          ? "bg-status-danger-bg text-status-danger"
-                          : c.availability.status === "low_stock"
-                            ? "bg-status-warning-bg text-status-warning"
-                            : "bg-status-success-bg text-status-success"
-                      }`}
-                    >
-                      {c.availability.label}
-                    </span>
+                    <span className="text-xs font-semibold">{c.color}</span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Seletor de Tamanho com Etiquetas de Disponibilidade e Bloqueio de Esgotados (RF04, RF05, RNF07) */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between text-xs">
+          {/* Seletor de Tamanho compacto e limpo */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between text-sm">
               <span className="text-brand-muted">
                 Tamanho:{" "}
-                <strong className="text-text-primary">
+                <strong className="font-semibold text-text-primary">
                   {activeSizeOption ? activeSizeOption.size : "Indisponível"}
                 </strong>
               </span>
               <button
                 type="button"
                 onClick={() => navigate(ROUTES.store.sizeGuide)}
-                className="inline-flex items-center gap-1 font-bold text-brand-primary hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-brand-primary hover:underline cursor-pointer"
               >
                 <Ruler className="w-3.5 h-3.5" /> Guia de Medidas
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               {sizeOptions.map((item) => {
                 const isSelected = effectiveSize === item.size && item.availability.available;
                 const isOut = !item.availability.available;
@@ -548,72 +672,59 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                       item.availability.available ? ` (${item.stock} un.)` : ""
                     }`}
                     onClick={() => handleSelectSize(item.size, item.availability.available)}
-                    className={`min-h-11 touch-target rounded-xl border p-2.5 flex flex-col items-center justify-center gap-1 transition-colors ${
+                    className={`min-w-12 min-h-11 touch-target px-4 py-2 rounded-xl border inline-flex items-center justify-center text-sm font-semibold tabular-nums transition-all duration-150 ${
                       isOut
-                        ? "bg-brand-soft border-brand-border text-brand-muted opacity-60 cursor-not-allowed"
+                        ? "bg-transparent border-dashed border-brand-border text-brand-muted opacity-45 line-through cursor-not-allowed"
                         : isSelected
-                          ? "bg-brand-plum text-white border-brand-plum shadow-xs cursor-pointer"
-                          : "bg-brand-surface text-text-primary border-brand-border hover:border-brand-primary cursor-pointer"
+                          ? "bg-brand-plum text-white border-brand-plum cursor-pointer"
+                          : "bg-brand-surface text-text-primary border-brand-border hover:border-brand-plum/60 active:scale-[0.98] cursor-pointer"
                     }`}
                   >
-                    <span className={`text-sm font-bold ${isOut ? "line-through" : ""}`}>
-                      {item.size}
-                    </span>
-                    <Badge variant={item.availability.badgeVariant}>
-                      {item.availability.label}
-                    </Badge>
-                    <span className="text-[10px] opacity-85">
-                      {item.availability.available ? `${item.stock} un.` : "0 un."}
-                    </span>
+                    {item.size}
                   </button>
                 );
               })}
             </div>
 
-            {/* Banner de Status da Variação Selecionada */}
+            {/* Status discreto da variação selecionada (sem caixa) */}
             {activeSizeOption && (
               <div
                 data-testid="selected-variation-status"
-                className="bg-brand-soft/70 border border-brand-border rounded-xl p-3 flex flex-wrap items-center justify-between gap-2"
+                className="flex flex-wrap items-center gap-2 text-xs text-brand-muted pt-0.5"
               >
-                <div className="text-xs text-text-primary">
-                  Variação:{" "}
-                  <strong>
-                    {effectiveColor} · Tamanho {activeSizeOption.size}
-                  </strong>
-                </div>
-                <div className="flex items-center gap-2">
+                {activeSizeOption.availability.status !== "available" && (
                   <Badge variant={activeSizeOption.availability.badgeVariant} dot>
                     {activeSizeOption.availability.label}
                   </Badge>
-                  {activeSizeOption.availability.available && (
-                    <span className="text-xs font-semibold text-brand-muted">
-                      ({activeSizeOption.stock} un. para pronta-entrega)
-                    </span>
-                  )}
-                </div>
+                )}
+                {activeSizeOption.availability.available && (
+                  <span>
+                    {activeSizeOption.stock}{" "}
+                    {activeSizeOption.stock === 1 ? "unidade disponível" : "unidades disponíveis"}
+                  </span>
+                )}
               </div>
             )}
           </div>
 
-          {/* Quantidade + Botão Adicionar à Sacola (bloqueado quando esgotado - RF05) */}
+          {/* Quantidade + Botão Adicionar à Sacola */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
-            <div className="inline-flex items-center justify-between bg-brand-soft border border-brand-border rounded-xl p-1">
+            <div className="inline-flex items-center justify-between bg-brand-surface border border-brand-border rounded-xl p-1">
               <button
                 type="button"
                 aria-label="Diminuir quantidade"
                 disabled={!canAddToBag || effectiveQty <= 1}
                 onClick={() => {
-                  setAddedFeedback(false);
-                  setQty((q) => Math.max(1, q - 1));
+                  setAddedFeedbackProductId(null);
+                  setQtyState({ productId: targetId, value: Math.max(1, qty - 1) });
                 }}
-                className="min-w-11 min-h-11 rounded-lg text-brand-plum hover:bg-brand-surface disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
+                className="min-w-11 min-h-11 rounded-lg text-brand-plum hover:bg-brand-soft disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
               >
                 <Minus className="w-4 h-4" />
               </button>
               <span
                 data-testid="detail-selected-qty"
-                className="min-w-[36px] text-center text-sm font-bold"
+                className="min-w-[36px] text-center text-sm font-semibold"
               >
                 {effectiveQty}
               </span>
@@ -622,10 +733,10 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                 aria-label="Aumentar quantidade"
                 disabled={!canAddToBag || effectiveQty >= maxSelectableQty}
                 onClick={() => {
-                  setAddedFeedback(false);
-                  setQty((q) => Math.min(maxSelectableQty, q + 1));
+                  setAddedFeedbackProductId(null);
+                  setQtyState({ productId: targetId, value: Math.min(maxSelectableQty, qty + 1) });
                 }}
-                className="min-w-11 min-h-11 rounded-lg text-brand-plum hover:bg-brand-surface disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
+                className="min-w-11 min-h-11 rounded-lg text-brand-plum hover:bg-brand-soft disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -644,39 +755,64 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
             </Button>
           </div>
 
-          {/* Detalhes Técnicos & Composição */}
-          <div className="pt-4 border-t border-brand-border space-y-3">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-brand-primary">
-              ✨ Detalhes do Produto & Tecido
-            </h2>
+          {/* Descrição do Produto */}
+          <div className="pt-5 border-t border-brand-border space-y-2">
+            <h2 className="text-sm font-semibold text-brand-plum">Descrição</h2>
             <p
               data-testid="product-detail-description"
-              className="text-xs text-text-secondary leading-relaxed"
+              className="text-sm text-text-secondary leading-relaxed whitespace-pre-line"
             >
-              {product.subtitle} Confeccionado com toque suave e design anatômico que valoriza as
-              formas naturais do corpo sem comprimir.
+              {product.description?.trim() || product.subtitle}
             </p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-brand-soft rounded-xl p-3 border border-brand-border">
-                <span className="text-[10px] font-bold uppercase text-brand-muted block">
-                  COMPOSIÇÃO
-                </span>
-                <span className="text-xs font-bold text-text-primary">
-                  90% Poliamida, 10% Elastano
-                </span>
-              </div>
-              <div className="bg-brand-soft rounded-xl p-3 border border-brand-border">
-                <span className="text-[10px] font-bold uppercase text-brand-muted block">
-                  FECHAMENTO
-                </span>
-                <span className="text-xs font-bold text-text-primary">
-                  Colchete duplo com 3 regulagens
-                </span>
-              </div>
-            </div>
           </div>
         </div>
       </section>
+
+      {/* Seção de Produtos Relacionados */}
+      {relatedProducts.length > 0 && (
+        <section
+          data-testid="related-products-section"
+          aria-labelledby="related-products-heading"
+          className="pt-6 border-t border-brand-border space-y-5"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <h2
+              id="related-products-heading"
+              className="font-editorial text-xl sm:text-2xl font-bold text-brand-plum"
+            >
+              Você também pode gostar
+            </h2>
+            <button
+              type="button"
+              onClick={() => navigate(ROUTES.store.catalog)}
+              className="text-xs font-semibold text-brand-primary hover:underline cursor-pointer"
+            >
+              Ver catálogo →
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+            {relatedProducts.map((item) => (
+              <ProductCard
+                key={item.id}
+                id={item.id}
+                name={item.name}
+                category={item.category}
+                price={item.price}
+                imageUrl={item.imageUrl}
+                imageAlt={item.imageAlt}
+                sizes={item.sizes}
+                colors={item.colors}
+                stockStatus={item.stockStatus}
+                isFavorite={isFavorite(item.id)}
+                onToggleFavorite={() => toggleFavorite(mapCatalogProductToFavorite(item))}
+                onCardClick={(id) => navigate(`/produto/${id}`)}
+                onAction={(id) => navigate(`/produto/${id}`)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

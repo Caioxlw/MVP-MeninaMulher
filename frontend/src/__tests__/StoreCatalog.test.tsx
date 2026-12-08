@@ -201,10 +201,11 @@ describe("Listagem de Produtos Ativos no Catálogo Público (PBI #20 — RF02, R
     );
     expect(within(auroraCard).getByText(/89,90/)).toBeDefined();
     expect(
-      within(auroraCard).getByText(
+      within(auroraCard).queryByText(
         "Conjunto em renda floral macia com bojo estruturado e calcinha fio duplo."
       )
-    ).toBeDefined();
+    ).toBeNull();
+    expect(within(auroraCard).queryByText("Destaque")).toBeNull();
   });
 
   it("exibe alerta e EmptyState quando a API está offline e permite tentar novamente ao restabelecer a conexão", async () => {
