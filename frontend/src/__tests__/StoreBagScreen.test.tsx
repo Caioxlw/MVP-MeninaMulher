@@ -1,4 +1,3 @@
-import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -71,34 +70,36 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
   it("exibe EmptyState sem botão de demonstração e redireciona para o catálogo quando a sacola está vazia", () => {
     renderBagScreen([]);
 
-    expect(screen.getByTestId("empty-state")).toBeInTheDocument();
-    expect(screen.getByText("Sua sacola está vazia")).toBeInTheDocument();
-    expect(screen.queryByText("Restaurar Peças de Demonstração")).not.toBeInTheDocument();
+    expect(screen.getByTestId("empty-state")).toBeDefined();
+    expect(screen.getByText("Sua sacola está vazia")).toBeDefined();
+    expect(screen.queryByText("Restaurar Peças de Demonstração")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Explorar Catálogo" }));
-    expect(screen.getByTestId("store-home")).toBeInTheDocument();
+    expect(screen.getByTestId("store-home")).toBeDefined();
   });
 
   it("renderiza os itens reais da sacola com imagem, fallback visual, variações, preços e totais", () => {
     renderBagScreen(SAMPLE_ITEMS);
 
-    expect(screen.getByText("3 itens selecionados")).toBeInTheDocument();
-    expect(screen.getByText("Sutiã Renda Floral")).toBeInTheDocument();
-    expect(screen.getByText("Calcinha Algodão Doce")).toBeInTheDocument();
+    expect(screen.getByText("3 itens selecionados")).toBeDefined();
+    expect(screen.queryByText("Seus itens ficam salvos no seu navegador!")).toBeNull();
+    expect(screen.queryByText("Compra direta sem cadastro • Pedido 100% via WhatsApp")).toBeNull();
+    expect(screen.getByText("Sutiã Renda Floral")).toBeDefined();
+    expect(screen.getByText("Calcinha Algodão Doce")).toBeDefined();
 
     const img = screen.getByRole("img", { name: "Sutiã Renda Floral Preto" });
-    expect(img).toHaveAttribute("src", "https://cdn.example.com/sutia-preto.jpg");
-    expect(screen.getByText("Partes de Baixo")).toBeInTheDocument();
+    expect(img.getAttribute("src")).toBe("https://cdn.example.com/sutia-preto.jpg");
+    expect(screen.getByText("Partes de Baixo")).toBeDefined();
 
-    expect(screen.getByText("Preto")).toBeInTheDocument();
-    expect(screen.getByText("Rosa")).toBeInTheDocument();
-    expect(screen.getByText("Subtotal (3 peças)")).toBeInTheDocument();
+    expect(screen.getByText("Preto")).toBeDefined();
+    expect(screen.getByText("Rosa")).toBeDefined();
+    expect(screen.getByText("Subtotal (3 peças)")).toBeDefined();
     expect(screen.getAllByText(/199,70/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/79,80/).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.error(img);
-    expect(screen.queryByRole("img", { name: "Sutiã Renda Floral Preto" })).not.toBeInTheDocument();
-    expect(screen.getByText("Partes de Cima")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Sutiã Renda Floral Preto" })).toBeNull();
+    expect(screen.getByText("Partes de Cima")).toBeDefined();
   });
 
   it("atualiza quantidades via botões acessíveis (+ e -) e remove item ao zerar ou clicar na lixeira", () => {
@@ -119,44 +120,44 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     expect(removeBtn.className).toContain("touch-target");
 
     fireEvent.click(increaseBtn);
-    expect(screen.getByText("4 itens selecionados")).toBeInTheDocument();
+    expect(screen.getByText("4 itens selecionados")).toBeDefined();
     expect(screen.getAllByText(/319,60/).length).toBeGreaterThanOrEqual(2);
 
     fireEvent.click(decreaseBtn);
-    expect(screen.getByText("3 itens selecionados")).toBeInTheDocument();
+    expect(screen.getByText("3 itens selecionados")).toBeDefined();
 
     fireEvent.click(decreaseBtn);
-    expect(screen.queryByText("Sutiã Renda Floral")).not.toBeInTheDocument();
-    expect(screen.getByText("2 itens selecionados")).toBeInTheDocument();
+    expect(screen.queryByText("Sutiã Renda Floral")).toBeNull();
+    expect(screen.getByText("2 itens selecionados")).toBeDefined();
 
     fireEvent.click(removeBtn);
-    expect(screen.getByTestId("empty-state")).toBeInTheDocument();
+    expect(screen.getByTestId("empty-state")).toBeDefined();
   });
 
   it("exibe modal de confirmação ao clicar em Limpar sacola e esvazia apenas ao confirmar", () => {
     renderBagScreen(SAMPLE_ITEMS);
 
     fireEvent.click(screen.getByRole("button", { name: "Limpar sacola" }));
-    expect(screen.getByRole("dialog", { name: "Limpar sacola?" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Limpar sacola?" })).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByText("Sutiã Renda Floral")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Sutiã Renda Floral")).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: "Limpar sacola" }));
     fireEvent.click(screen.getByRole("button", { name: "Sim, limpar sacola" }));
-    expect(screen.getByTestId("empty-state")).toBeInTheDocument();
+    expect(screen.getByTestId("empty-state")).toBeDefined();
   });
 
   it("redireciona para o WhatsApp em 1 toque com a mensagem preenchida, avança o número do pedido e exibe confirmação pós-envio com cópia (PBI #25 — RF09, RNF03)", async () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
     renderBagScreen(SAMPLE_ITEMS);
 
-    expect(screen.getByText("A definir no WhatsApp")).toBeInTheDocument();
-    expect(screen.queryByText(/Retirada na loja/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Entrega \/ Motoboy/)).not.toBeInTheDocument();
+    expect(screen.getByText("A definir no WhatsApp")).toBeDefined();
+    expect(screen.queryByText(/Retirada na loja/)).toBeNull();
+    expect(screen.queryByText(/Entrega \/ Motoboy/)).toBeNull();
 
-    expect(screen.getByTestId("whatsapp-order-number")).toHaveTextContent("Pedido #1001");
+    expect(screen.getByTestId("whatsapp-order-number").textContent).toContain("Pedido #1001");
     const previewBox = screen.getByTestId("whatsapp-order-preview");
     expect(previewBox.textContent).toContain("Pedido: #1001");
     expect(previewBox.textContent).toContain("Quantidade total: 3 peças");
@@ -196,16 +197,16 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     expect(decoded).toContain("199,70");
 
     // Confirma que avançou o número da prévia para #1002 e exibiu o alerta pós-envio do pedido #1001
-    expect(screen.getByTestId("whatsapp-order-number")).toHaveTextContent("Pedido #1002");
+    expect(screen.getByTestId("whatsapp-order-number").textContent).toContain("Pedido #1002");
     const confirmationBox = screen.getByTestId("whatsapp-sent-confirmation");
-    expect(confirmationBox).toHaveTextContent("Pedido #1001 pronto para envio no WhatsApp!");
+    expect(confirmationBox.textContent).toContain("Pedido #1001 pronto para envio no WhatsApp!");
 
     const reopenLink = screen.getByRole("link", { name: /Abrir WhatsApp novamente/i });
-    expect(reopenLink).toHaveAttribute("href", String(url));
+    expect(reopenLink.getAttribute("href")).toBe(String(url));
 
     fireEvent.click(screen.getByRole("button", { name: /Copiar mensagem/i }));
     await waitFor(() => {
-      expect(screen.getByText("Mensagem copiada!")).toBeInTheDocument();
+      expect(screen.getByText("Mensagem copiada!")).toBeDefined();
     });
   });
 
@@ -244,7 +245,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
 
     const decoded = decodeURIComponent(String(openSpy.mock.calls[0][0]).split("?text=")[1]);
     expect(decoded).toContain("Pedido: #42");
-    expect(screen.getByTestId("whatsapp-sent-confirmation")).toHaveTextContent(
+    expect(screen.getByTestId("whatsapp-sent-confirmation").textContent).toContain(
       "Pedido #42 pronto para envio no WhatsApp!"
     );
   });

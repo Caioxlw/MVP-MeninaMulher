@@ -229,6 +229,28 @@ export function matchesCatalogCategoryFilter(
   return false;
 }
 
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+export function matchesCatalogSearchQuery(
+  product: Pick<CatalogProductItem, "name" | "subtitle" | "category">,
+  query?: string | null
+): boolean {
+  const normalizedQuery = normalizeSearchText(query ?? "");
+  if (!normalizedQuery) return true;
+
+  return (
+    normalizeSearchText(product.name).includes(normalizedQuery) ||
+    normalizeSearchText(product.subtitle).includes(normalizedQuery) ||
+    normalizeSearchText(product.category).includes(normalizedQuery)
+  );
+}
+
 /**
  * Busca a lista de categorias públicas em `GET /api/categories` (`RF03`, `US02`).
  */

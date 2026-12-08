@@ -12,10 +12,11 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Link, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { OFFICIAL_STORE_CATEGORIES, STORE_INFO } from "../../config/storeConfig";
 import { useOptionalCart, useOptionalFavorites } from "../../contexts/StoreContext";
+import { useStoreScrollRestoration } from "../../hooks/useStoreScrollRestoration";
 import { ROUTES } from "../../routes/routes.config";
 
 export interface StoreLayoutProps {
@@ -31,18 +32,89 @@ const DESKTOP_NAV_LINKS = [
 ];
 
 export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutProps) {
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  useStoreScrollRestoration();
+  const [drawerOpenPath, setDrawerOpenPath] = useState<string | null>(null);
   const [openCategoriesPath, setOpenCategoriesPath] = useState<string | null>(null);
-  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
   const categoriesMenuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlSearchQuery = searchParams.get("q") ?? "";
+  const [draftSearch, setDraftSearch] = useState<{ pathname: string; value: string } | null>(null);
   const cartContext = useOptionalCart();
   const favoritesContext = useOptionalFavorites();
 
   const resolvedBagCount = bagCount ?? cartContext?.totalCount ?? 0;
   const resolvedFavoritesCount = favoritesCount ?? favoritesContext?.favoritesCount ?? 0;
+  const isDrawerOpen = drawerOpenPath === location.pathname;
   const isCategoriesOpen = openCategoriesPath === location.pathname;
+  const isSearchableListingRoute =
+    location.pathname === ROUTES.store.home ||
+    location.pathname === ROUTES.store.catalog ||
+    location.pathname.startsWith("/categoria");
+
+  const searchQuery = isSearchableListingRoute
+    ? urlSearchQuery
+    : draftSearch?.pathname === location.pathname
+      ? draftSearch.value
+      : urlSearchQuery;
+
+  useEffect(() => {
+    if (!isDrawerOpen) return;
+
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDrawerOpenPath(null);
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isDrawerOpen]);
+
+  const handleSearchChange = (value: string) => {
+    if (!isSearchableListingRoute) {
+      setDraftSearch({ pathname: location.pathname, value });
+      return;
+    }
+
+    const nextParams = new URLSearchParams(searchParams);
+    if (value.trim()) {
+      nextParams.set("q", value);
+    } else {
+      nextParams.delete("q");
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = searchQuery.trim();
+    if (isSearchableListingRoute) {
+      const nextParams = new URLSearchParams(searchParams);
+      if (trimmed) {
+        nextParams.set("q", trimmed);
+      } else {
+        nextParams.delete("q");
+      }
+      setSearchParams(nextParams, { replace: true });
+      return;
+    }
+
+    setDraftSearch(null);
+    navigate(
+      trimmed ? `${ROUTES.store.catalog}?q=${encodeURIComponent(trimmed)}` : ROUTES.store.catalog
+    );
+  };
 
   useEffect(() => {
     if (!isCategoriesOpen) return;
@@ -68,227 +140,393 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-brand-bg text-text-primary flex flex-col">
-      {/* Barra Superior de Anúncio (Topbar) */}
-      <div className="bg-brand-blush/45 text-brand-plum border-b border-brand-border text-[11px] sm:text-xs font-medium py-1.5 px-3 text-center">
-        <span className="inline-flex items-center justify-center gap-1.5 flex-wrap">
-          <span>Atendimento via WhatsApp {STORE_INFO.whatsappDisplay}</span>
-          <span aria-hidden="true" className="text-brand-primary">
-            •
+      <div
+        aria-hidden={isDrawerOpen || undefined}
+        inert={isDrawerOpen || undefined}
+        className={`flex-1 flex flex-col ${isDrawerOpen ? "pointer-events-none select-none" : ""}`}
+      >
+        {/* Barra Superior de Anúncio (Topbar) */}
+        <div className="bg-brand-blush/45 text-brand-plum border-b border-brand-border text-[11px] sm:text-xs font-medium py-1.5 px-3 text-center">
+          <span className="inline-flex items-center justify-center gap-1.5 flex-wrap">
+            <span>Atendimento via WhatsApp {STORE_INFO.whatsappDisplay}</span>
+            <span aria-hidden="true" className="text-brand-primary">
+              •
+            </span>
+            <span>{STORE_INFO.hours}</span>
           </span>
-          <span>{STORE_INFO.hours}</span>
-        </span>
-      </div>
-
-      {/* Cabeçalho da Loja (Mobile-First + Desktop >= 768px/1024px) */}
-      <header className="sticky top-0 z-30 bg-brand-surface/95 backdrop-blur-md border-b border-brand-border">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 lg:h-20 flex items-center justify-between gap-2 sm:gap-3">
-          {/* Botão Menu Gaveta (Mobile < 768px) */}
-          <div className="flex items-center md:hidden shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsDrawerOpen(true)}
-              aria-label="Abrir menu de navegação"
-              aria-expanded={isDrawerOpen}
-              className="touch-target inline-flex items-center justify-center rounded-xl text-brand-plum hover:bg-brand-soft transition-colors"
-            >
-              <Menu className="w-6 h-6" />
-            </button>
-          </div>
-
-          {/* Logo Menina Mulher */}
-          <Link
-            to={ROUTES.store.home}
-            className="touch-target inline-flex flex-col items-center md:items-start justify-center no-underline min-w-0 shrink-0"
-          >
-            <span className="font-editorial text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-brand-plum leading-none whitespace-nowrap">
-              MM <span className="text-brand-primary">Menina Mulher</span>
-            </span>
-            <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-muted mt-0.5 whitespace-nowrap">
-              Boutique Lingerie
-            </span>
-          </Link>
-
-          {/* Navegação Horizontal Desktop (>= 768px) */}
-          <nav
-            aria-label="Navegação principal da loja"
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setOpenCategoriesPath(null);
-              }
-            }}
-            className="hidden md:flex items-center gap-0.5 lg:gap-2 min-w-0"
-          >
-            {DESKTOP_NAV_LINKS.slice(0, 1).map((item) => {
-              const active = isActivePath(item.path);
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  aria-current={active ? "page" : undefined}
-                  className={`touch-target relative inline-flex items-center whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] after:transition-transform after:duration-200 after:origin-left ${
-                    active
-                      ? "text-brand-primary font-semibold after:scale-x-100"
-                      : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60 after:scale-x-0 hover:after:scale-x-100"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-
-            {/* Dropdown Acessível de Categorias Oficiais */}
-            <div ref={categoriesMenuRef} className="relative">
-              <button
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={isCategoriesOpen}
-                onClick={() =>
-                  setOpenCategoriesPath((prev) =>
-                    prev === location.pathname ? null : location.pathname
-                  )
-                }
-                className={`touch-target relative inline-flex items-center gap-1 whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium transition-colors ${
-                  isCategoryRouteActive || isCategoriesOpen
-                    ? "text-brand-primary font-semibold bg-brand-soft/70"
-                    : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60"
-                }`}
-              >
-                <span>Categorias</span>
-                <ChevronDown
-                  className={`w-4 h-4 transition-transform duration-150 ${
-                    isCategoriesOpen ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-
-              {isCategoriesOpen && (
-                <div
-                  role="menu"
-                  aria-label="Categorias oficiais"
-                  className="absolute left-0 top-full mt-2 w-72 bg-brand-surface border border-brand-border rounded-2xl shadow-lg py-2 z-40"
-                >
-                  {OFFICIAL_STORE_CATEGORIES.map((category) => (
-                    <Link
-                      key={category.slug}
-                      role="menuitem"
-                      to={`/categoria/${category.slug}`}
-                      onClick={() => setOpenCategoriesPath(null)}
-                      className="flex items-center justify-between px-4 py-2.5 text-sm font-medium text-text-primary hover:bg-brand-soft hover:text-brand-primary no-underline transition-colors"
-                    >
-                      <span>{category.name}</span>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {DESKTOP_NAV_LINKS.slice(1).map((item) => {
-              const active = isActivePath(item.path);
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  aria-current={active ? "page" : undefined}
-                  className={`touch-target relative inline-flex items-center whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] after:transition-transform after:duration-200 after:origin-left ${
-                    active
-                      ? "text-brand-primary font-semibold after:scale-x-100"
-                      : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60 after:scale-x-0 hover:after:scale-x-100"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-
-          {/* Ações à Direita: Busca, Favoritos e Sacola com Contador */}
-          <div className="flex items-center gap-0.5 sm:gap-1.5 lg:gap-2 shrink-0">
-            {/* Barra de Busca Desktop */}
-            <form
-              role="search"
-              aria-label="Buscar produtos na loja"
-              onSubmit={(e) => e.preventDefault()}
-              className="hidden md:flex items-center bg-brand-soft border border-brand-border rounded-full px-3 min-h-[44px] w-32 lg:w-48 xl:w-64 focus-within:border-brand-primary"
-            >
-              <Search className="w-4 h-4 text-brand-muted shrink-0 mr-2" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar peças..."
-                aria-label="Buscar peças"
-                className="bg-transparent border-none outline-none text-sm text-text-primary placeholder:text-brand-muted w-full"
-              />
-            </form>
-
-            {/* Botão Busca Mobile */}
-            <button
-              type="button"
-              onClick={() => setIsMobileSearchOpen((prev) => !prev)}
-              aria-label="Alternar barra de busca"
-              aria-expanded={isMobileSearchOpen}
-              className="touch-target md:hidden inline-flex items-center justify-center rounded-xl text-brand-plum hover:bg-brand-soft transition-colors"
-            >
-              <Search className="w-5 h-5" />
-            </button>
-
-            {/* Atalho Favoritos */}
-            <Link
-              to={ROUTES.store.favorites}
-              aria-label={`Favoritos (${resolvedFavoritesCount} itens)`}
-              className="touch-target relative inline-flex items-center justify-center rounded-xl text-brand-plum hover:bg-brand-soft transition-colors no-underline"
-            >
-              <Heart className="w-5 h-5" />
-              {resolvedFavoritesCount > 0 && (
-                <span
-                  data-testid="store-favorites-count"
-                  className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-blush text-brand-plum text-[11px] font-bold inline-flex items-center justify-center"
-                >
-                  {resolvedFavoritesCount}
-                </span>
-              )}
-            </Link>
-
-            {/* Atalho Sacola com Contador */}
-            <Link
-              to={ROUTES.store.bag}
-              aria-label={`Sacola de compras (${resolvedBagCount} itens)`}
-              className="touch-target relative inline-flex items-center justify-center rounded-xl text-brand-plum hover:bg-brand-soft transition-colors no-underline"
-            >
-              <ShoppingBag className="w-5 h-5" />
-              {resolvedBagCount > 0 && (
-                <span
-                  data-testid="store-bag-count"
-                  className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-primary text-white text-[11px] font-bold inline-flex items-center justify-center"
-                >
-                  {resolvedBagCount}
-                </span>
-              )}
-            </Link>
-          </div>
         </div>
 
-        {/* Barra de Busca Expansível Mobile */}
-        {isMobileSearchOpen && (
-          <div className="md:hidden px-4 pb-3 bg-brand-surface border-t border-brand-border">
+        {/* Cabeçalho da Loja (Mobile-First + Desktop >= 768px/1024px) */}
+        <header className="sticky top-0 z-30 bg-brand-surface/95 backdrop-blur-md border-b border-brand-border">
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 lg:h-20 flex items-center justify-between gap-2 sm:gap-3">
+            {/* Botão Menu Gaveta (Mobile < 768px) */}
+            <div className="flex items-center md:hidden shrink-0">
+              <button
+                type="button"
+                onClick={() => setDrawerOpenPath(location.pathname)}
+                aria-label="Abrir menu de navegação"
+                aria-expanded={isDrawerOpen}
+                className="touch-target inline-flex items-center justify-center rounded-xl text-brand-plum hover:bg-brand-soft transition-colors"
+              >
+                <Menu className="w-6 h-6" />
+              </button>
+            </div>
+
+            {/* Logo Menina Mulher */}
+            <Link
+              to={ROUTES.store.home}
+              className="touch-target inline-flex flex-col items-center md:items-start justify-center no-underline min-w-0 shrink-0"
+            >
+              <span className="font-editorial text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-brand-plum leading-none whitespace-nowrap">
+                MM <span className="text-brand-primary">Menina Mulher</span>
+              </span>
+              <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-muted mt-0.5 whitespace-nowrap">
+                Boutique Lingerie
+              </span>
+            </Link>
+
+            {/* Navegação Horizontal Desktop (>= 768px) */}
+            <nav
+              aria-label="Navegação principal da loja"
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setOpenCategoriesPath(null);
+                }
+              }}
+              className="hidden md:flex items-center gap-0.5 lg:gap-2 min-w-0"
+            >
+              {DESKTOP_NAV_LINKS.slice(0, 1).map((item) => {
+                const active = isActivePath(item.path);
+                return (
+                  <Link
+                    key={item.path}
+                    to={item.path}
+                    aria-current={active ? "page" : undefined}
+                    className={`touch-target relative inline-flex items-center whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] after:transition-transform after:duration-200 after:origin-left ${
+                      active
+                        ? "text-brand-primary font-semibold after:scale-x-100"
+                        : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60 after:scale-x-0 hover:after:scale-x-100"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+
+              {/* Dropdown Acessível de Categorias Oficiais */}
+              <div ref={categoriesMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={isCategoriesOpen}
+                  onClick={() =>
+                    setOpenCategoriesPath((prev) =>
+                      prev === location.pathname ? null : location.pathname
+                    )
+                  }
+                  className={`touch-target relative inline-flex items-center gap-1 whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium transition-colors ${
+                    isCategoryRouteActive || isCategoriesOpen
+                      ? "text-brand-primary font-semibold bg-brand-soft/70"
+                      : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60"
+                  }`}
+                >
+                  <span>Categorias</span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform duration-150 ${
+                      isCategoriesOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {isCategoriesOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Categorias oficiais"
+                    className="absolute left-0 top-full mt-2 w-72 bg-brand-surface border border-brand-border rounded-2xl shadow-lg py-2 z-40"
+                  >
+                    {OFFICIAL_STORE_CATEGORIES.map((category) => (
+                      <Link
+                        key={category.slug}
+                        role="menuitem"
+                        to={`/categoria/${category.slug}`}
+                        onClick={() => setOpenCategoriesPath(null)}
+                        className="flex items-center justify-between px-4 py-2.5 text-sm font-medium text-text-primary hover:bg-brand-soft hover:text-brand-primary no-underline transition-colors"
+                      >
+                        <span>{category.name}</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {DESKTOP_NAV_LINKS.slice(1).map((item) => {
+                const active = isActivePath(item.path);
+                return (
+                  <Link
+                    key={item.path}
+                    to={item.path}
+                    aria-current={active ? "page" : undefined}
+                    className={`touch-target relative inline-flex items-center whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] after:transition-transform after:duration-200 after:origin-left ${
+                      active
+                        ? "text-brand-primary font-semibold after:scale-x-100"
+                        : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60 after:scale-x-0 hover:after:scale-x-100"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+
+            {/* Ações à Direita: Busca, Favoritos e Sacola com Contador */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Barra de Busca Desktop */}
+              <form
+                role="search"
+                aria-label="Buscar produtos na loja"
+                onSubmit={handleSearchSubmit}
+                className="hidden md:flex items-center bg-brand-soft border border-brand-border rounded-full px-3 min-h-[44px] w-32 lg:w-48 xl:w-64 focus-within:border-brand-primary"
+              >
+                <Search className="w-4 h-4 text-brand-muted shrink-0 mr-2" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  placeholder="Buscar peças..."
+                  aria-label="Buscar peças"
+                  className="bg-transparent border-none outline-none text-sm text-text-primary placeholder:text-brand-muted w-full"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => handleSearchChange("")}
+                    aria-label="Limpar busca"
+                    className="ml-1 text-brand-muted hover:text-brand-plum cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </form>
+
+              {/* Atalho Favoritos */}
+              <Link
+                to={ROUTES.store.favorites}
+                aria-label={`Favoritos (${resolvedFavoritesCount} itens)`}
+                className="touch-target relative inline-flex items-center justify-center rounded-xl text-brand-plum hover:bg-brand-soft transition-colors no-underline"
+              >
+                <Heart className="w-5 h-5" />
+                {resolvedFavoritesCount > 0 && (
+                  <span
+                    data-testid="store-favorites-count"
+                    className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-blush text-brand-plum text-[11px] font-bold inline-flex items-center justify-center"
+                  >
+                    {resolvedFavoritesCount}
+                  </span>
+                )}
+              </Link>
+
+              {/* Atalho Sacola com Contador */}
+              <Link
+                to={ROUTES.store.bag}
+                aria-label={`Sacola de compras (${resolvedBagCount} itens)`}
+                className="touch-target relative inline-flex items-center justify-center rounded-xl text-brand-plum hover:bg-brand-soft transition-colors no-underline"
+              >
+                <ShoppingBag className="w-5 h-5" />
+                {resolvedBagCount > 0 && (
+                  <span
+                    data-testid="store-bag-count"
+                    className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-primary text-white text-[11px] font-bold inline-flex items-center justify-center"
+                  >
+                    {resolvedBagCount}
+                  </span>
+                )}
+              </Link>
+            </div>
+          </div>
+
+          {/* Barra de Busca Mobile Sempre Visível */}
+          <div className="md:hidden px-3 pb-2.5 pt-1 bg-brand-surface border-t border-brand-border/60">
             <form
               role="search"
-              onSubmit={(e) => e.preventDefault()}
-              className="flex items-center bg-brand-soft border border-brand-border rounded-xl px-3.5 min-h-[44px] mt-2"
+              aria-label="Buscar produtos no mobile"
+              onSubmit={handleSearchSubmit}
+              className="flex items-center bg-brand-soft border border-brand-border rounded-xl px-3.5 min-h-[44px] focus-within:border-brand-primary"
             >
               <Search className="w-4 h-4 text-brand-muted shrink-0 mr-2" />
               <input
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="Buscar sutiã, calcinha, conjunto..."
                 aria-label="Buscar peças no catálogo mobile"
                 className="bg-transparent border-none outline-none text-sm text-text-primary placeholder:text-brand-muted w-full"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => handleSearchChange("")}
+                  aria-label="Limpar busca mobile"
+                  className="ml-1.5 text-brand-muted hover:text-brand-plum cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </form>
           </div>
-        )}
-      </header>
+        </header>
+
+        {/* Conteúdo Principal da Rota */}
+        <main className="flex-1 w-full pb-20 md:pb-0">{children ?? <Outlet />}</main>
+
+        {/* Rodapé da Loja (StoreFooter) */}
+        <footer
+          aria-label="Rodapé da loja"
+          className="bg-brand-soft border-t border-brand-border text-text-secondary pb-20 md:pb-0"
+        >
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            {/* Coluna 1: Identidade */}
+            <div>
+              <p className="font-editorial text-xl font-bold text-brand-plum mb-2">
+                MM <span className="text-brand-primary">{STORE_INFO.name}</span>
+              </p>
+              <p className="text-xs leading-relaxed text-brand-muted mb-3">{STORE_INFO.slogan}</p>
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-primary">
+                • Boutique Exclusiva
+              </span>
+            </div>
+
+            {/* Coluna 2: Categorias Oficiais */}
+            <div>
+              <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
+                Categorias
+              </h2>
+              <ul className="space-y-1 text-xs list-none p-0 m-0">
+                {OFFICIAL_STORE_CATEGORIES.map((category) => (
+                  <li key={category.slug}>
+                    <Link
+                      to={`/categoria/${category.slug}`}
+                      className="inline-flex items-center py-1 text-brand-muted hover:text-brand-primary no-underline"
+                    >
+                      {category.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Coluna 3: Atendimento & Contato */}
+            <div>
+              <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
+                Atendimento & Contato
+              </h2>
+              <ul className="space-y-2 text-xs text-brand-muted list-none p-0 m-0">
+                <li>
+                  <strong className="text-text-primary">WhatsApp:</strong>{" "}
+                  <a
+                    href={STORE_INFO.whatsappUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-brand-primary font-semibold hover:underline"
+                  >
+                    {STORE_INFO.whatsappDisplay}
+                  </a>
+                </li>
+                <li>
+                  <strong className="text-text-primary">Instagram:</strong> {STORE_INFO.instagram}
+                </li>
+                <li>
+                  <strong className="text-text-primary">Endereço:</strong> {STORE_INFO.address}
+                </li>
+                <li>
+                  <strong className="text-text-primary">Horário:</strong> {STORE_INFO.hours}
+                </li>
+              </ul>
+            </div>
+
+            {/* Coluna 4: Ajuda & Pagamento */}
+            <div>
+              <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
+                Ajuda & Pagamento
+              </h2>
+              <ul className="space-y-1 text-xs list-none p-0 m-0">
+                <li>
+                  <Link
+                    to={ROUTES.store.sizeGuide}
+                    className="touch-target inline-flex items-center text-brand-muted hover:text-brand-primary no-underline"
+                  >
+                    Guia de Medidas & Tamanhos
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to={ROUTES.store.bag}
+                    className="touch-target inline-flex items-center text-brand-muted hover:text-brand-primary no-underline"
+                  >
+                    Sacola e Pedido pelo WhatsApp
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to={ROUTES.admin.orders}
+                    className="touch-target inline-flex items-center text-brand-muted hover:text-brand-primary no-underline"
+                  >
+                    Painel da Empresária
+                  </Link>
+                </li>
+              </ul>
+              <p className="mt-3 text-xs text-brand-muted leading-relaxed">
+                <strong className="text-text-primary">Formas de pagamento:</strong>{" "}
+                {STORE_INFO.paymentMethods}
+              </p>
+            </div>
+          </div>
+
+          <div className="border-t border-[#F5CCD0] py-4 px-4 sm:px-6 lg:px-8">
+            <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-brand-muted">
+              <p>© 2026 {STORE_INFO.name}. Feito com delicadeza e amor próprio.</p>
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#520139]">
+                <ShieldCheck className="w-4 h-4 text-brand-primary" />
+                Compra 100% Protegida via WhatsApp
+              </span>
+            </div>
+          </div>
+        </footer>
+
+        {/* Navegação Inferior Mobile da Loja (< 768px) */}
+        <nav
+          aria-label="Navegação inferior mobile da loja"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-brand-surface border-t border-brand-border px-4 py-1 flex items-center justify-around"
+        >
+          <Link
+            to={ROUTES.store.home}
+            aria-current={location.pathname === ROUTES.store.home ? "page" : undefined}
+            className={`touch-target flex flex-col items-center justify-center px-3 py-1 text-xs font-semibold no-underline ${
+              location.pathname === ROUTES.store.home ? "text-brand-primary" : "text-brand-muted"
+            }`}
+          >
+            <Home className="w-5 h-5" />
+            <span>Início</span>
+          </Link>
+          <Link
+            to={ROUTES.store.catalog}
+            aria-current={
+              location.pathname.startsWith(ROUTES.store.catalog) ||
+              location.pathname.startsWith("/categoria")
+                ? "page"
+                : undefined
+            }
+            className={`touch-target flex flex-col items-center justify-center px-3 py-1 text-xs font-semibold no-underline ${
+              location.pathname.startsWith(ROUTES.store.catalog) ||
+              location.pathname.startsWith("/categoria")
+                ? "text-brand-primary"
+                : "text-brand-muted"
+            }`}
+          >
+            <Grid className="w-5 h-5" />
+            <span>Coleções</span>
+          </Link>
+        </nav>
+      </div>
 
       {/* Menu Gaveta Mobile (C02 Menu Gaveta Mobile) */}
       {isDrawerOpen && (
@@ -299,10 +537,10 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           aria-label="Menu de navegação da loja"
         >
           <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-            onClick={() => setIsDrawerOpen(false)}
+            className="fixed inset-0 bg-black/40 backdrop-blur-xs touch-none"
+            onClick={() => setDrawerOpenPath(null)}
           />
-          <aside className="relative z-10 w-[85%] max-w-xs bg-brand-surface h-full flex flex-col justify-between overflow-y-auto shadow-xl">
+          <aside className="relative z-10 w-[85%] max-w-xs bg-brand-surface h-full flex flex-col justify-between overflow-y-auto overscroll-contain shadow-xl">
             <div>
               {/* Topo da Gaveta */}
               <div className="p-4 bg-brand-soft border-b border-brand-border">
@@ -320,7 +558,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                   </div>
                   <button
                     type="button"
-                    onClick={() => setIsDrawerOpen(false)}
+                    onClick={() => setDrawerOpenPath(null)}
                     aria-label="Fechar menu de navegação"
                     className="touch-target inline-flex items-center justify-center rounded-full bg-brand-surface text-brand-plum border border-brand-border"
                   >
@@ -341,14 +579,14 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
               <nav aria-label="Links do menu gaveta" className="p-4 flex flex-col gap-1">
                 <Link
                   to={ROUTES.store.home}
-                  onClick={() => setIsDrawerOpen(false)}
+                  onClick={() => setDrawerOpenPath(null)}
                   className="touch-target flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-text-primary hover:bg-brand-soft no-underline border-b border-brand-border/60"
                 >
                   <span>Início</span>
                 </Link>
                 <Link
                   to={ROUTES.store.catalog}
-                  onClick={() => setIsDrawerOpen(false)}
+                  onClick={() => setDrawerOpenPath(null)}
                   className="touch-target flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-text-primary hover:bg-brand-soft no-underline border-b border-brand-border/60"
                 >
                   <span>Catálogo Completo</span>
@@ -361,7 +599,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                   <Link
                     key={category.slug}
                     to={`/categoria/${category.slug}`}
-                    onClick={() => setIsDrawerOpen(false)}
+                    onClick={() => setDrawerOpenPath(null)}
                     className="touch-target flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-text-primary hover:bg-brand-soft no-underline border-b border-brand-border/60 last:border-b-0"
                   >
                     <span>{category.name}</span>
@@ -370,7 +608,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
 
                 <Link
                   to={ROUTES.store.favorites}
-                  onClick={() => setIsDrawerOpen(false)}
+                  onClick={() => setDrawerOpenPath(null)}
                   className="touch-target flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-brand-primary hover:bg-brand-soft no-underline"
                 >
                   <span className="inline-flex items-center gap-2">
@@ -389,7 +627,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
 
                 <Link
                   to={ROUTES.store.sizeGuide}
-                  onClick={() => setIsDrawerOpen(false)}
+                  onClick={() => setDrawerOpenPath(null)}
                   className="touch-target mt-2 flex items-center justify-between px-3.5 py-3 rounded-xl bg-brand-soft text-text-primary hover:bg-brand-blush/50 no-underline"
                 >
                   <span className="inline-flex items-center gap-2.5">
@@ -423,158 +661,6 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           </aside>
         </div>
       )}
-
-      {/* Conteúdo Principal da Rota */}
-      <main className="flex-1 w-full pb-20 md:pb-0">{children ?? <Outlet />}</main>
-
-      {/* Rodapé da Loja (StoreFooter) */}
-      <footer
-        aria-label="Rodapé da loja"
-        className="bg-brand-soft border-t border-brand-border text-text-secondary pb-20 md:pb-0"
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-          {/* Coluna 1: Identidade */}
-          <div>
-            <p className="font-editorial text-xl font-bold text-brand-plum mb-2">
-              MM <span className="text-brand-primary">{STORE_INFO.name}</span>
-            </p>
-            <p className="text-xs leading-relaxed text-brand-muted mb-3">{STORE_INFO.slogan}</p>
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-primary">
-              • Boutique Exclusiva
-            </span>
-          </div>
-
-          {/* Coluna 2: Categorias Oficiais */}
-          <div>
-            <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
-              Categorias
-            </h2>
-            <ul className="space-y-1 text-xs list-none p-0 m-0">
-              {OFFICIAL_STORE_CATEGORIES.map((category) => (
-                <li key={category.slug}>
-                  <Link
-                    to={`/categoria/${category.slug}`}
-                    className="inline-flex items-center py-1 text-brand-muted hover:text-brand-primary no-underline"
-                  >
-                    {category.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Coluna 3: Atendimento & Contato */}
-          <div>
-            <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
-              Atendimento & Contato
-            </h2>
-            <ul className="space-y-2 text-xs text-brand-muted list-none p-0 m-0">
-              <li>
-                <strong className="text-text-primary">WhatsApp:</strong>{" "}
-                <a
-                  href={STORE_INFO.whatsappUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-brand-primary font-semibold hover:underline"
-                >
-                  {STORE_INFO.whatsappDisplay}
-                </a>
-              </li>
-              <li>
-                <strong className="text-text-primary">Instagram:</strong> {STORE_INFO.instagram}
-              </li>
-              <li>
-                <strong className="text-text-primary">Endereço:</strong> {STORE_INFO.address}
-              </li>
-              <li>
-                <strong className="text-text-primary">Horário:</strong> {STORE_INFO.hours}
-              </li>
-            </ul>
-          </div>
-
-          {/* Coluna 4: Ajuda & Pagamento */}
-          <div>
-            <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
-              Ajuda & Pagamento
-            </h2>
-            <ul className="space-y-1 text-xs list-none p-0 m-0">
-              <li>
-                <Link
-                  to={ROUTES.store.sizeGuide}
-                  className="touch-target inline-flex items-center text-brand-muted hover:text-brand-primary no-underline"
-                >
-                  Guia de Medidas & Tamanhos
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to={ROUTES.store.bag}
-                  className="touch-target inline-flex items-center text-brand-muted hover:text-brand-primary no-underline"
-                >
-                  Sacola e Pedido pelo WhatsApp
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to={ROUTES.admin.orders}
-                  className="touch-target inline-flex items-center text-brand-muted hover:text-brand-primary no-underline"
-                >
-                  Painel da Empresária
-                </Link>
-              </li>
-            </ul>
-            <p className="mt-3 text-xs text-brand-muted leading-relaxed">
-              <strong className="text-text-primary">Formas de pagamento:</strong>{" "}
-              {STORE_INFO.paymentMethods}
-            </p>
-          </div>
-        </div>
-
-        <div className="border-t border-[#F5CCD0] py-4 px-4 sm:px-6 lg:px-8">
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-brand-muted">
-            <p>© 2026 {STORE_INFO.name}. Feito com delicadeza e amor próprio.</p>
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#520139]">
-              <ShieldCheck className="w-4 h-4 text-brand-primary" />
-              Compra 100% Protegida via WhatsApp
-            </span>
-          </div>
-        </div>
-      </footer>
-
-      {/* Navegação Inferior Mobile da Loja (< 768px) */}
-      <nav
-        aria-label="Navegação inferior mobile da loja"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-brand-surface border-t border-brand-border px-4 py-1 flex items-center justify-around"
-      >
-        <Link
-          to={ROUTES.store.home}
-          aria-current={location.pathname === ROUTES.store.home ? "page" : undefined}
-          className={`touch-target flex flex-col items-center justify-center px-3 py-1 text-xs font-semibold no-underline ${
-            location.pathname === ROUTES.store.home ? "text-brand-primary" : "text-brand-muted"
-          }`}
-        >
-          <Home className="w-5 h-5" />
-          <span>Início</span>
-        </Link>
-        <Link
-          to={ROUTES.store.catalog}
-          aria-current={
-            location.pathname.startsWith(ROUTES.store.catalog) ||
-            location.pathname.startsWith("/categoria")
-              ? "page"
-              : undefined
-          }
-          className={`touch-target flex flex-col items-center justify-center px-3 py-1 text-xs font-semibold no-underline ${
-            location.pathname.startsWith(ROUTES.store.catalog) ||
-            location.pathname.startsWith("/categoria")
-              ? "text-brand-primary"
-              : "text-brand-muted"
-          }`}
-        >
-          <Grid className="w-5 h-5" />
-          <span>Coleções</span>
-        </Link>
-      </nav>
     </div>
   );
 }
