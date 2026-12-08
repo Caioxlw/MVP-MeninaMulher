@@ -191,17 +191,15 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
               id={product.id}
               name={product.name}
               category={product.category}
-              subtitle={product.subtitle}
               price={product.price}
-              installmentText={product.installmentText}
               imageUrl={product.imageUrl}
               imageAlt={product.imageAlt}
               sizes={product.sizes}
               colors={product.colors}
-              badgeText={product.badgeText}
               stockStatus={product.stockStatus}
               isFavorite={isFavorite(product.id)}
               onToggleFavorite={() => toggleFavorite(mapCatalogProductToFavorite(product))}
+              onCardClick={(id) => navigate(`/produto/${id}`)}
               onAction={(id) => navigate(`/produto/${id}`)}
             />
           ))}

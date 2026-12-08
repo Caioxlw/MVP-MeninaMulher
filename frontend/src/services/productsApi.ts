@@ -28,6 +28,7 @@ export interface ProductImageSummary {
   id: string;
   url: string;
   altText: string | null;
+  color?: string | null;
   position: number;
 }
 
@@ -67,12 +68,14 @@ export type UpdateProductDto = Partial<CreateProductDto>;
 export interface AddProductImageDto {
   url: string;
   altText?: string | null;
+  color?: string | null;
   position?: number;
   isPrimary?: boolean;
 }
 
 export interface UpdateProductImageDto {
   altText?: string | null;
+  color?: string | null;
   position?: number;
   isPrimary?: boolean;
 }
@@ -265,12 +268,14 @@ export function applyDemoAddProductImage(
   }
 
   const altText = dto.altText?.trim() ? dto.altText.trim() : existing.name;
+  const color = dto.color?.trim() ? dto.color.trim() : null;
   const wantsPrimary = dto.isPrimary === true || dto.position === 0;
 
   const newImage: ProductImageSummary = {
     id: `demo-img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     url: trimmedUrl,
     altText,
+    color,
     position: wantsPrimary ? 0 : existing.images.length,
   };
 
@@ -307,6 +312,13 @@ export function applyDemoUpdateProductImage(
         : existing.name
       : target.altText;
 
+  const nextColor =
+    dto.color !== undefined
+      ? dto.color?.trim()
+        ? dto.color.trim()
+        : null
+      : (target.color ?? null);
+
   const wantsPrimary = dto.isPrimary === true || dto.position === 0;
   let nextImages: ProductImageSummary[];
 
@@ -315,11 +327,11 @@ export function applyDemoUpdateProductImage(
     const others = existing.images.filter((img) => img.id !== imageId);
     const clampedIndex = Math.min(desiredIndex, others.length);
     const copy = [...others];
-    copy.splice(clampedIndex, 0, { ...target, altText: nextAltText });
+    copy.splice(clampedIndex, 0, { ...target, altText: nextAltText, color: nextColor });
     nextImages = copy.map((img, idx) => ({ ...img, position: idx }));
   } else {
     nextImages = existing.images.map((img) =>
-      img.id === imageId ? { ...img, altText: nextAltText } : img
+      img.id === imageId ? { ...img, altText: nextAltText, color: nextColor } : img
     );
   }
 
@@ -484,7 +496,9 @@ function normalizeProduct(raw: ApiProduct): Product {
     price: Number(raw.price),
     categoryId: raw.categoryId ?? null,
     category: raw.category ?? null,
-    images: [...(raw.images ?? [])].sort((a, b) => a.position - b.position),
+    images: [...(raw.images ?? [])]
+      .sort((a, b) => a.position - b.position)
+      .map((img) => ({ ...img, color: img.color ?? null })),
     variants: raw.variants ?? [],
   };
 }
@@ -551,7 +565,7 @@ export async function deleteProduct(id: string): Promise<void> {
 export async function uploadProductImageFile(
   productId: string,
   file: File,
-  options: { altText?: string | null; isPrimary?: boolean } = {}
+  options: { altText?: string | null; color?: string | null; isPrimary?: boolean } = {}
 ): Promise<ProductImageSummary> {
   validateProductImageFile(file);
 
@@ -559,6 +573,9 @@ export async function uploadProductImageFile(
   formData.append("image", file);
   if (options.altText && options.altText.trim()) {
     formData.append("altText", options.altText.trim());
+  }
+  if (options.color && options.color.trim()) {
+    formData.append("color", options.color.trim());
   }
   if (options.isPrimary) {
     formData.append("isPrimary", "true");
@@ -600,6 +617,7 @@ export async function addProductImageByUrl(
   return mutate<ProductImageSummary>(productImagesPath(productId), "POST", {
     url: trimmedUrl,
     ...(dto.altText !== undefined ? { altText: dto.altText } : {}),
+    ...(dto.color !== undefined ? { color: dto.color } : {}),
     ...(dto.position !== undefined ? { position: dto.position } : {}),
     ...(dto.isPrimary !== undefined ? { isPrimary: dto.isPrimary } : {}),
   });

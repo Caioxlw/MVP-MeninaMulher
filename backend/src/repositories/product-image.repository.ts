@@ -5,11 +5,13 @@ export interface CreateProductImageData {
   productId: string;
   url: string;
   altText: string | null;
+  color?: string | null;
   position: number;
 }
 
 export interface UpdateProductImageData {
   altText?: string | null;
+  color?: string | null;
   position?: number;
 }
 

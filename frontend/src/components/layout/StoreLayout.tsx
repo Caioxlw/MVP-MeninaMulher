@@ -117,6 +117,12 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
   };
 
   useEffect(() => {
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo(0, 0);
+    }
+  }, [location.pathname]);
+
+  useEffect(() => {
     if (!isCategoriesOpen) return;
 
     const handleClickOutside = (event: MouseEvent) => {
