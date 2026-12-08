@@ -52,7 +52,7 @@ export interface CatalogProductItem {
   category: string;
   categorySlug: string | null;
   subtitle: string;
-  description: string | null;
+  description?: string | null;
   price: number;
   imageUrl?: string;
   imageAlt: string;
