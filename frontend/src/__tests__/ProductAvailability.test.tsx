@@ -120,10 +120,10 @@ describe("Etiquetas de Disponibilidade e Bloqueio de Variações Esgotadas (PBI 
     const sizeM = screen.getByTestId("size-option-M");
     const sizeG = screen.getByTestId("size-option-G");
 
-    // Etiquetas textuais explícitas dentro de cada botão de tamanho
-    expect(within(sizeP).getByText("Disponível")).toBeDefined();
-    expect(within(sizeM).getByText("Últimas unidades")).toBeDefined();
-    expect(within(sizeG).getByText("Esgotado")).toBeDefined();
+    // Seletor compacto: rótulo acessível com status e estoque, e bloqueio em opções esgotadas
+    expect(sizeP.getAttribute("aria-label")).toContain("Disponível");
+    expect(sizeM.getAttribute("aria-label")).toContain("Últimas unidades");
+    expect(sizeG.getAttribute("aria-label")).toContain("Esgotado");
 
     // Tamanho G (0 un.) deve estar desabilitado e não pode ser selecionado
     expect(sizeG.hasAttribute("disabled")).toBe(true);
@@ -163,7 +163,7 @@ describe("Etiquetas de Disponibilidade e Bloqueio de Variações Esgotadas (PBI 
     const sizeGGrafite = screen.getByTestId("size-option-G");
     expect(sizePGrafite.hasAttribute("disabled")).toBe(true);
     expect(sizeGGrafite.hasAttribute("disabled")).toBe(false);
-    expect(within(sizeGGrafite).getByText("Últimas unidades")).toBeDefined();
+    expect(sizeGGrafite.getAttribute("aria-label")).toContain("Últimas unidades");
   });
 
   it("bloqueia o botão 'Adicionar à sacola' quando todas as variações da peça estão esgotadas (RF05)", async () => {
