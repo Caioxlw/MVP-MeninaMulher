@@ -1,14 +1,15 @@
-import { MessageCircle, Ruler, Search } from "lucide-react";
+import { MessageCircle, Ruler } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { Alert, Badge, Button, EmptyState, Input, ProductCard } from "../../components/ui";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Alert, Badge, Button, EmptyState, ProductCard } from "../../components/ui";
+import { StoreCategoryCarousel } from "../../components/store/StoreCategoryCarousel";
 import { useFavorites } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
-  DEFAULT_CATALOG_CATEGORY_NAMES,
   fetchPublicProducts,
   mapCatalogProductToFavorite,
   matchesCatalogCategoryFilter,
+  matchesCatalogSearchQuery,
   resolveCategoryLabelFromSlug,
   type CatalogProductItem,
 } from "../../services/catalogApi";
@@ -19,17 +20,14 @@ import {
 export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const params = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>([]);
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState<number>(0);
-  const [manualCategory, setManualCategory] = useState<{
-    routeSlug: string | undefined;
-    category: string;
-  } | null>(null);
   const [selectedColor, setSelectedColor] = useState("Todas");
   const [selectedSize, setSelectedSize] = useState("Todos");
-  const [searchQuery, setSearchQuery] = useState("");
+  const searchQuery = searchParams.get("q") ?? "";
   const { isFavorite, toggleFavorite } = useFavorites();
 
   useEffect(() => {
@@ -62,21 +60,8 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
   };
 
   const routeCategoryLabel = resolveCategoryLabelFromSlug(params.slug);
-  const selectedCategory =
-    manualCategory && manualCategory.routeSlug === params.slug
-      ? manualCategory.category
-      : (routeCategoryLabel ?? "Todas");
-
+  const selectedCategory = routeCategoryLabel ?? "Todas";
   const categoryFilterName = selectedCategory === "Todas" ? null : selectedCategory;
-
-  const availableCategories = Array.from(
-    new Set([
-      "Todas",
-      ...(routeCategoryLabel ? [routeCategoryLabel] : []),
-      ...DEFAULT_CATALOG_CATEGORY_NAMES,
-      ...catalogProducts.map((p) => p.category),
-    ])
-  );
 
   const availableColors =
     catalogProducts.length > 0
@@ -92,16 +77,17 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
     const matchesCategory = matchesCatalogCategoryFilter(p, selectedCategory);
     const matchesColor = selectedColor === "Todas" || p.colorNames.includes(selectedColor);
     const matchesSize = selectedSize === "Todos" || p.sizes.includes(selectedSize);
-    const query = searchQuery.trim().toLowerCase();
-    const matchesQuery =
-      !query || p.name.toLowerCase().includes(query) || p.subtitle.toLowerCase().includes(query);
+    const matchesQuery = matchesCatalogSearchQuery(p, searchQuery);
     return matchesCategory && matchesColor && matchesSize && matchesQuery;
   });
 
   return (
-    <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-8">
+    <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 md:py-8 space-y-6">
+      {/* Carrossel Horizontal de Categorias */}
+      <StoreCategoryCarousel products={catalogProducts} activeCategorySlug={params.slug} />
+
       {/* Cabeçalho da Categoria / Catálogo */}
-      <section className="bg-gradient-to-br from-brand-soft/60 via-brand-surface to-brand-blush/25 border border-brand-border rounded-2xl p-5 sm:p-8 shadow-xs space-y-5">
+      <section className="bg-brand-surface border border-brand-border rounded-2xl p-5 sm:p-7 shadow-xs space-y-5">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-xs text-brand-muted mb-2">
@@ -124,49 +110,11 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
             </p>
           </div>
 
-          <div className="w-full md:w-72">
-            <Input
-              label="Buscar peça na coleção"
-              placeholder="Buscar sutiã, calcinha, renda..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              leftIcon={<Search className="w-4 h-4" />}
-            />
-          </div>
-        </div>
-
-        {/* Pílulas de Categoria (PBI #38 / Task #233 — RF03, US02) */}
-        <div
-          data-testid="catalog-category-pills"
-          aria-label="Filtrar catálogo por categoria"
-          className="pt-4 border-t border-brand-border flex flex-wrap items-center gap-2"
-        >
-          <span className="text-xs font-bold uppercase tracking-wider text-brand-muted mr-1">
-            CATEGORIA:
-          </span>
-          {availableCategories.map((categoryName) => {
-            const isActive = selectedCategory.toLowerCase() === categoryName.toLowerCase();
-            return (
-              <button
-                key={categoryName}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() =>
-                  setManualCategory({
-                    routeSlug: params.slug,
-                    category: categoryName,
-                  })
-                }
-                className={`min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                  isActive
-                    ? "bg-brand-primary text-white shadow-xs"
-                    : "bg-brand-soft text-text-primary hover:bg-brand-blush/50"
-                }`}
-              >
-                {categoryName}
-              </button>
-            );
-          })}
+          {searchQuery.trim() && (
+            <p className="text-xs text-brand-muted">
+              Busca ativa: <strong className="text-brand-plum">"{searchQuery.trim()}"</strong>
+            </p>
+          )}
         </div>
 
         {/* Filtros de Cor e Tamanho (conforme protótipo C04 Categoria) */}
@@ -259,16 +207,16 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
       ) : (
         <EmptyState
           title="Nenhuma peça encontrada com esses filtros"
-          description="Tente selecionar outra categoria, cor ou tamanho para ver mais opções da coleção."
+          description="Tente selecionar outro termo de busca, cor ou tamanho para ver mais opções da coleção."
           actionLabel="Limpar Filtros"
           onAction={() => {
-            setManualCategory({
-              routeSlug: params.slug,
-              category: "Todas",
-            });
             setSelectedColor("Todas");
             setSelectedSize("Todos");
-            setSearchQuery("");
+            if (searchParams.has("q")) {
+              const nextParams = new URLSearchParams(searchParams);
+              nextParams.delete("q");
+              setSearchParams(nextParams, { replace: true });
+            }
           }}
         />
       )}

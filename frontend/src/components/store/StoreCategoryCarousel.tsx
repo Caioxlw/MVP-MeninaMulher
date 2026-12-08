@@ -1,0 +1,119 @@
+import { Sparkles } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { OFFICIAL_STORE_CATEGORIES } from "../../config/storeConfig";
+import { matchesCatalogCategoryFilter, type CatalogProductItem } from "../../services/catalogApi";
+
+interface StoreCategoryCarouselProps {
+  products: CatalogProductItem[];
+  activeCategorySlug?: string;
+}
+
+const SHORT_CATEGORY_LABELS: Record<string, string> = {
+  "conjunto-lingerie-com-bojo": "Com Bojo",
+  "conjunto-lingerie-sem-bojo": "Sem Bojo",
+  "baby-doll": "Baby Doll",
+  "conjuntos-ousados": "Ousados",
+  "calcinhas-tradicionais-semi-fio-duplo": "Calcinhas",
+  "conjunto-plus-46-48-50-e-52": "Conjunto Plus",
+  "baby-doll-plus": "Baby Doll Plus",
+  "conjuntos-ousados-plus": "Ousados Plus",
+  "sex-shop": "Sex Shop",
+};
+
+interface CategoryThumbnail {
+  slug: string;
+  name: string;
+  shortName: string;
+  imageUrl: string | null;
+  imageAlt: string;
+}
+
+function pickRandomCategoryThumbnails(products: CatalogProductItem[]): CategoryThumbnail[] {
+  return OFFICIAL_STORE_CATEGORIES.map((category) => {
+    const candidates = products.filter(
+      (product) =>
+        Boolean(product.imageUrl?.trim()) &&
+        (matchesCatalogCategoryFilter(product, category.name) ||
+          matchesCatalogCategoryFilter(product, category.slug))
+    );
+
+    const chosen =
+      candidates.length > 0 ? candidates[Math.floor(Math.random() * candidates.length)] : null;
+
+    return {
+      slug: category.slug,
+      name: category.name,
+      shortName: SHORT_CATEGORY_LABELS[category.slug] ?? category.name,
+      imageUrl: chosen?.imageUrl ?? null,
+      imageAlt: chosen?.imageAlt || category.name,
+    };
+  });
+}
+
+export function StoreCategoryCarousel({
+  products,
+  activeCategorySlug,
+}: StoreCategoryCarouselProps) {
+  const [failedSlugs, setFailedSlugs] = useState<Record<string, boolean>>({});
+  const items = useMemo(() => pickRandomCategoryThumbnails(products), [products]);
+
+  return (
+    <section aria-label="Categorias em carrossel" className="w-full">
+      <div
+        data-testid="category-carousel"
+        className="flex items-start gap-2.5 sm:gap-3.5 overflow-x-auto pb-1 snap-x snap-mandatory no-scrollbar"
+      >
+        {items.map((item) => {
+          const isActive = activeCategorySlug === item.slug;
+          const showImage = Boolean(item.imageUrl) && !failedSlugs[item.slug];
+
+          return (
+            <Link
+              key={item.slug}
+              to={`/categoria/${item.slug}`}
+              aria-label={item.name}
+              title={item.name}
+              aria-current={isActive ? "page" : undefined}
+              className="group snap-start shrink-0 w-[72px] sm:w-[84px] min-h-[44px] py-0.5 flex flex-col items-center text-center gap-1.5 no-underline transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.98]"
+            >
+              <span
+                className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden flex items-center justify-center bg-brand-soft border transition-colors duration-200 ${
+                  isActive
+                    ? "border-brand-primary ring-2 ring-brand-primary/25"
+                    : "border-brand-border group-hover:border-brand-primary/60"
+                }`}
+              >
+                {showImage ? (
+                  <img
+                    src={item.imageUrl!}
+                    alt={item.imageAlt}
+                    loading="lazy"
+                    onError={() => setFailedSlugs((prev) => ({ ...prev, [item.slug]: true }))}
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
+                ) : (
+                  <span
+                    data-testid={`category-fallback-${item.slug}`}
+                    className="w-full h-full flex items-center justify-center bg-brand-soft text-brand-primary"
+                  >
+                    <Sparkles className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                )}
+              </span>
+              <span
+                className={`text-[11px] leading-tight line-clamp-2 transition-colors ${
+                  isActive
+                    ? "font-bold text-brand-primary"
+                    : "font-medium text-text-secondary group-hover:text-brand-plum"
+                }`}
+              >
+                {item.shortName}
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

@@ -96,21 +96,26 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const countLabel = totalCount === 1 ? "1 item selecionado" : `${totalCount} itens selecionados`;
 
   return (
-    <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-8">
+    <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 md:py-8 space-y-6">
       {/* Cabeçalho da Sacola */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="text-xs text-brand-muted mb-1">
-            Início / <strong className="text-brand-primary">Minha Sacola</strong>
-          </div>
-          <div className="flex items-center gap-3">
-            <h1 className="font-editorial text-2xl sm:text-3xl md:text-4xl font-bold text-brand-plum">
-              {descriptor.title}
-            </h1>
-            <Badge variant="blush">{countLabel}</Badge>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="font-editorial text-2xl sm:text-3xl md:text-4xl font-bold text-brand-plum">
+            {descriptor.title}
+          </h1>
+          <Badge variant="blush">{countLabel}</Badge>
         </div>
-        <Badge variant="neutral">Compra direta sem cadastro • Pedido 100% via WhatsApp</Badge>
+
+        {items.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setIsClearModalOpen(true)}
+            className="touch-target inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-brand-muted hover:text-status-danger hover:bg-brand-soft transition-colors cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Limpar sacola
+          </button>
+        )}
       </div>
 
       {items.length === 0 ? (
@@ -123,23 +128,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 items-start">
           {/* Coluna Esquerda: Lista de Itens na Sacola */}
-          <section className="md:col-span-7 space-y-4">
-            <Alert variant="info" title="Seus itens ficam salvos no seu navegador!">
-              Não precisa criar conta nem fazer login. Sua seleção continua esperando por você com
-              todo o carinho.
-            </Alert>
-
-            <div className="flex items-center justify-end">
-              <button
-                type="button"
-                onClick={() => setIsClearModalOpen(true)}
-                className="touch-target inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-brand-muted hover:text-status-danger hover:bg-brand-soft transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Limpar sacola
-              </button>
-            </div>
-
+          <section className="md:col-span-7 space-y-3">
             <div className="space-y-3">
               {items.map((item) => {
                 const imageKey = item.imageUrl ? `${item.id}:${item.imageUrl}` : "";

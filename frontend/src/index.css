@@ -138,4 +138,13 @@
     background-color: var(--bg-surface-soft);
     border-color: var(--border-subtle);
   }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
