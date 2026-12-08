@@ -1,7 +1,17 @@
 import { Check, Copy, ExternalLink, MessageCircle, Minus, Plus, Trash2, User } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Badge, Button, ColorSwatch, EmptyState, Input, Modal } from "../../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Checkbox,
+  ColorSwatch,
+  EmptyState,
+  Input,
+  Modal,
+  useToast,
+} from "../../components/ui";
 import { useCart } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
@@ -24,7 +34,20 @@ interface LastSentOrderState {
  */
 export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const navigate = useNavigate();
-  const { items, totalCount, totalAmount, updateQuantity, removeFromCart, clearCart } = useCart();
+  const { items, addToCart, updateQuantity, removeFromCart, clearCart } = useCart();
+  const { showToast } = useToast();
+  // Guarda os itens DESMARCADOS: peças novas entram marcadas por padrão (Task #321)
+  const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
+  const selectedItems = useMemo(
+    () => items.filter((item) => !excludedIds.has(item.id)),
+    [items, excludedIds]
+  );
+  const selectedCount = selectedItems.reduce((acc, item) => acc + item.quantity, 0);
+  const selectedAmount =
+    Math.round(selectedItems.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0) * 100) /
+    100;
+  const hasSelection = selectedItems.length > 0;
+  const allSelected = items.length > 0 && selectedItems.length === items.length;
 
   const [customerName, setCustomerName] = useState("");
   const [notes, setNotes] = useState("");
@@ -41,21 +64,59 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const orderTag = formatOrderNumberTag(previewOrderNumber);
   const messageInput = {
     orderNumber: previewOrderNumber,
-    items,
-    totalCount,
-    totalAmount,
+    items: selectedItems,
+    totalCount: selectedCount,
+    totalAmount: selectedAmount,
     customerName,
     notes,
   };
   const whatsappMessageLines = buildWhatsAppOrderMessageLines(messageInput);
 
+  const toggleItemSelected = (itemId: string) => {
+    setExcludedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemId)) {
+        next.delete(itemId);
+      } else {
+        next.add(itemId);
+      }
+      return next;
+    });
+  };
+
+  const handleToggleSelectAll = () => {
+    setExcludedIds(allSelected ? new Set(items.map((item) => item.id)) : new Set());
+  };
+
+  const handleRemoveSelected = () => {
+    const removed = selectedItems;
+    if (removed.length === 0) return;
+    for (const item of removed) removeFromCart(item.id);
+    showToast({
+      variant: "info",
+      title:
+        removed.length === 1
+          ? "1 peça removida da sacola"
+          : `${removed.length} peças removidas da sacola`,
+      action: {
+        label: "Desfazer",
+        onClick: () => {
+          for (const item of removed) {
+            const { quantity, ...input } = item;
+            addToCart(input, quantity);
+          }
+        },
+      },
+    });
+  };
+
   const handleSendToWhatsApp = async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || !hasSelection) return;
     setIsSubmitting(true);
     setSubmitError(null);
 
     try {
-      const result = await resolveOrderNumberForCheckout(items, undefined, customerName);
+      const result = await resolveOrderNumberForCheckout(selectedItems, undefined, customerName);
       const finalOrderTag = formatOrderNumberTag(result.orderNumber);
       const finalMessageInput = {
         ...messageInput,
@@ -93,7 +154,8 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     }
   };
 
-  const countLabel = totalCount === 1 ? "1 item selecionado" : `${totalCount} itens selecionados`;
+  const countLabel =
+    selectedCount === 1 ? "1 item selecionado" : `${selectedCount} itens selecionados`;
 
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 md:py-8 space-y-6">
@@ -107,14 +169,26 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
         </div>
 
         {items.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setIsClearModalOpen(true)}
-            className="touch-target inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-brand-muted hover:text-status-danger hover:bg-brand-soft transition-colors cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            Limpar sacola
-          </button>
+          <div className="flex flex-wrap items-center gap-1">
+            {hasSelection && !allSelected && (
+              <button
+                type="button"
+                onClick={handleRemoveSelected}
+                className="touch-target inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-brand-muted hover:text-status-danger hover:bg-brand-soft transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Remover selecionados
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsClearModalOpen(true)}
+              className="touch-target inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-brand-muted hover:text-status-danger hover:bg-brand-soft transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Limpar sacola
+            </button>
+          </div>
         )}
       </div>
 
@@ -129,16 +203,33 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 items-start">
           {/* Coluna Esquerda: Lista de Itens na Sacola */}
           <section className="md:col-span-7 space-y-3">
+            <Checkbox
+              checked={allSelected}
+              indeterminate={hasSelection && !allSelected}
+              onChange={handleToggleSelectAll}
+              className="px-1 text-sm font-semibold text-brand-plum"
+              label="Selecionar todos"
+            />
             <div className="space-y-3">
               {items.map((item) => {
                 const imageKey = item.imageUrl ? `${item.id}:${item.imageUrl}` : "";
                 const showImage = Boolean(item.imageUrl) && !failedImages[imageKey];
+                const isSelected = !excludedIds.has(item.id);
                 return (
                   <article
                     key={item.id}
-                    className="bg-brand-surface border border-brand-border hover:border-brand-primary/30 transition-colors rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-xs"
+                    data-testid={`bag-item-${item.id}`}
+                    className={`bg-brand-surface border border-brand-border hover:border-brand-primary/30 transition-colors rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3 sm:gap-4 shadow-xs ${
+                      isSelected ? "" : "opacity-60"
+                    }`}
                   >
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3 sm:gap-4">
+                      <Checkbox
+                        checked={isSelected}
+                        onChange={() => toggleItemSelected(item.id)}
+                        aria-label={`Selecionar ${item.name} (${item.color}, Tam ${item.size})`}
+                        className="-ml-2 -mr-1 shrink-0"
+                      />
                       {showImage ? (
                         <img
                           src={item.imageUrl}
@@ -230,9 +321,11 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
             <div className="bg-brand-blush/20 rounded-xl p-4 space-y-3 border border-brand-border">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-brand-muted">
-                  Subtotal ({totalCount} {totalCount === 1 ? "peça" : "peças"})
+                  Subtotal ({selectedCount} {selectedCount === 1 ? "peça" : "peças"})
                 </span>
-                <strong className="text-text-primary">{formatOrderCurrencyBRL(totalAmount)}</strong>
+                <strong className="text-text-primary">
+                  {formatOrderCurrencyBRL(selectedAmount)}
+                </strong>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-brand-muted">Envio & Entrega</span>
@@ -242,7 +335,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
               <div className="pt-3 border-t border-brand-border flex items-baseline justify-between">
                 <span className="text-sm font-bold text-brand-plum">Total estimado</span>
                 <span className="font-editorial text-2xl font-bold text-brand-primary">
-                  {formatOrderCurrencyBRL(totalAmount)}
+                  {formatOrderCurrencyBRL(selectedAmount)}
                 </span>
               </div>
             </div>
@@ -293,10 +386,19 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
               </Alert>
             )}
 
+            {!hasSelection && (
+              <p
+                data-testid="bag-no-selection-hint"
+                className="text-xs text-status-warning text-center"
+              >
+                Marque ao menos uma peça para enviar o pedido.
+              </p>
+            )}
+
             <Button
               variant="primary"
               fullWidth
-              disabled={isSubmitting}
+              disabled={isSubmitting || !hasSelection}
               onClick={() => void handleSendToWhatsApp()}
             >
               <MessageCircle className="w-4 h-4" />
