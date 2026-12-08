@@ -169,6 +169,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const setItemQuantity = useCallback((id: string, quantity: number) => {
+    if (!Number.isFinite(quantity)) return;
+    const safeQuantity = Math.floor(quantity);
+
+    setItems((prev) =>
+      safeQuantity <= 0
+        ? prev.filter((item) => item.id !== id)
+        : prev.map((item) => (item.id === id ? { ...item, quantity: safeQuantity } : item))
+    );
+  }, []);
+
   const removeFromCart = useCallback((id: string) => {
     setItems((prev) => prev.filter((item) => item.id !== id));
   }, []);
@@ -191,10 +202,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       totalAmount,
       addToCart,
       updateQuantity,
+      setItemQuantity,
       removeFromCart,
       clearCart,
     }),
-    [items, totalCount, totalAmount, addToCart, updateQuantity, removeFromCart, clearCart]
+    [
+      items,
+      totalCount,
+      totalAmount,
+      addToCart,
+      updateQuantity,
+      setItemQuantity,
+      removeFromCart,
+      clearCart,
+    ]
   );
 
   const favoriteIds = useMemo(() => new Set(favorites.map((fav) => fav.productId)), [favorites]);

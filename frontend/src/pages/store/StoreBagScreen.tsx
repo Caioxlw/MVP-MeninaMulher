@@ -1,5 +1,5 @@
-import { Check, Copy, ExternalLink, MessageCircle, Minus, Plus, Trash2, User } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Check, ChevronDown, Copy, ExternalLink, MessageCircle, Trash2, User } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Alert,
@@ -10,10 +10,12 @@ import {
   EmptyState,
   Input,
   Modal,
+  QuantityStepper,
   useToast,
 } from "../../components/ui";
 import { useCart } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
+import { fetchPublicProducts } from "../../services/catalogApi";
 import {
   buildWhatsAppCheckoutUrl,
   buildWhatsAppOrderMessageLines,
@@ -22,6 +24,7 @@ import {
   peekNextLocalOrderNumber,
   resolveOrderNumberForCheckout,
 } from "../../services/whatsappOrderMessage";
+import type { CartItem } from "../../types/cart";
 
 interface LastSentOrderState {
   orderTag: string;
@@ -29,12 +32,16 @@ interface LastSentOrderState {
   messageText: string;
 }
 
+/** Distância do toast até a base da tela quando a barra fixa da sacola aparece (celular). */
+const TOAST_OFFSET_WITH_BAG_BAR = "8rem";
+const PREVIEW_PANEL_ID = "whatsapp-order-preview-panel";
+
 /**
  * C09 / Desktop Sacola de Compras (/sacola)
  */
 export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const navigate = useNavigate();
-  const { items, addToCart, updateQuantity, removeFromCart, clearCart } = useCart();
+  const { items, addToCart, setItemQuantity, removeFromCart, clearCart } = useCart();
   const { showToast } = useToast();
   // Guarda os itens DESMARCADOS: peças novas entram marcadas por padrão (Task #321)
   const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
@@ -49,6 +56,11 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const hasSelection = selectedItems.length > 0;
   const allSelected = items.length > 0 && selectedItems.length === items.length;
 
+  // Estoque por variação vindo do catálogo público; sem resposta da API, não limita (o back-end valida)
+  const [stockByVariant, setStockByVariant] = useState<Record<string, number>>({});
+  const [pendingRemoval, setPendingRemoval] = useState<CartItem | null>(null);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+
   const [customerName, setCustomerName] = useState("");
   const [notes, setNotes] = useState("");
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
@@ -60,6 +72,40 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const [copiedMessage, setCopiedMessage] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const hasItems = items.length > 0;
+
+  useEffect(() => {
+    if (!hasItems) return;
+    let active = true;
+    fetchPublicProducts()
+      .then((products) => {
+        if (!active) return;
+        const stock: Record<string, number> = {};
+        for (const product of products) {
+          for (const variant of product.variants) {
+            stock[variant.id] = variant.stock;
+          }
+        }
+        setStockByVariant(stock);
+      })
+      .catch(() => {
+        // Sem catálogo: a sacola continua funcionando sem limite de estoque
+      });
+    return () => {
+      active = false;
+    };
+  }, [hasItems]);
+
+  // Sobe os toasts para não ficarem atrás da barra fixa do celular
+  useEffect(() => {
+    if (!hasItems || typeof document === "undefined") return;
+    const root = document.documentElement;
+    root.style.setProperty("--toast-mobile-bottom", TOAST_OFFSET_WITH_BAG_BAR);
+    return () => {
+      root.style.removeProperty("--toast-mobile-bottom");
+    };
+  }, [hasItems]);
 
   const orderTag = formatOrderNumberTag(previewOrderNumber);
   const messageInput = {
@@ -88,8 +134,14 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     setExcludedIds(allSelected ? new Set(items.map((item) => item.id)) : new Set());
   };
 
-  const handleRemoveSelected = () => {
-    const removed = selectedItems;
+  const restoreItems = (removed: CartItem[]) => {
+    for (const item of removed) {
+      const { quantity, ...input } = item;
+      addToCart(input, quantity);
+    }
+  };
+
+  const removeWithUndo = (removed: CartItem[]) => {
     if (removed.length === 0) return;
     for (const item of removed) removeFromCart(item.id);
     showToast({
@@ -98,16 +150,22 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
         removed.length === 1
           ? "1 peça removida da sacola"
           : `${removed.length} peças removidas da sacola`,
-      action: {
-        label: "Desfazer",
-        onClick: () => {
-          for (const item of removed) {
-            const { quantity, ...input } = item;
-            addToCart(input, quantity);
-          }
-        },
-      },
+      description: removed.length === 1 ? removed[0].name : undefined,
+      action: { label: "Desfazer", onClick: () => restoreItems(removed) },
     });
+  };
+
+  const handleQuantityChange = (item: CartItem, next: number) => {
+    if (next <= 0) {
+      setPendingRemoval(item);
+      return;
+    }
+    setItemQuantity(item.id, next);
+  };
+
+  const confirmPendingRemoval = () => {
+    if (pendingRemoval) removeFromCart(pendingRemoval.id);
+    setPendingRemoval(null);
   };
 
   const handleSendToWhatsApp = async () => {
@@ -156,9 +214,14 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
 
   const countLabel =
     selectedCount === 1 ? "1 item selecionado" : `${selectedCount} itens selecionados`;
+  const piecesLabel = `${selectedCount} ${selectedCount === 1 ? "peça" : "peças"}`;
 
   return (
-    <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 md:py-8 space-y-6">
+    <div
+      className={`max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 md:py-8 space-y-6 ${
+        hasItems ? "pb-24 md:pb-8" : ""
+      }`}
+    >
       {/* Cabeçalho da Sacola */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -168,12 +231,12 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
           <Badge variant="blush">{countLabel}</Badge>
         </div>
 
-        {items.length > 0 && (
+        {hasItems && (
           <div className="flex flex-wrap items-center gap-1">
             {hasSelection && !allSelected && (
               <button
                 type="button"
-                onClick={handleRemoveSelected}
+                onClick={() => removeWithUndo(selectedItems)}
                 className="touch-target inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-brand-muted hover:text-status-danger hover:bg-brand-soft transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -192,7 +255,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
         )}
       </div>
 
-      {items.length === 0 ? (
+      {!hasItems ? (
         <EmptyState
           title="Sua sacola está vazia"
           description="Explore o catálogo da Menina Mulher para adicionar suas peças favoritas e enviar o pedido pronto pelo WhatsApp."
@@ -215,6 +278,11 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                 const imageKey = item.imageUrl ? `${item.id}:${item.imageUrl}` : "";
                 const showImage = Boolean(item.imageUrl) && !failedImages[imageKey];
                 const isSelected = !excludedIds.has(item.id);
+                const stock = stockByVariant[item.variantId];
+                const hasStockInfo = typeof stock === "number";
+                const isSoldOut = hasStockInfo && stock <= 0;
+                const isAboveStock = hasStockInfo && stock > 0 && item.quantity > stock;
+                const isAtStock = hasStockInfo && stock > 0 && item.quantity === stock;
                 return (
                   <article
                     key={item.id}
@@ -261,27 +329,40 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                           </span>
                         </div>
 
-                        <div className="inline-flex items-center gap-1 bg-brand-soft border border-brand-border rounded-xl p-1 mt-1">
-                          <button
-                            type="button"
-                            aria-label={`Diminuir quantidade de ${item.name}`}
-                            onClick={() => updateQuantity(item.id, -1)}
-                            className="touch-target min-w-11 min-h-11 rounded-lg bg-brand-surface text-brand-plum hover:text-brand-primary transition-colors inline-flex items-center justify-center cursor-pointer"
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
-                          <span className="min-w-[28px] text-center text-xs font-bold">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={`Aumentar quantidade de ${item.name}`}
-                            onClick={() => updateQuantity(item.id, 1)}
-                            className="touch-target min-w-11 min-h-11 rounded-lg bg-brand-surface text-brand-plum hover:text-brand-primary transition-colors inline-flex items-center justify-center cursor-pointer"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
+                        <div className="mt-1">
+                          <QuantityStepper
+                            value={item.quantity}
+                            max={hasStockInfo && stock > 0 ? stock : undefined}
+                            disabled={isSoldOut}
+                            itemLabel={item.name}
+                            onChange={(next) => handleQuantityChange(item, next)}
+                          />
                         </div>
+
+                        {isSoldOut && (
+                          <p
+                            data-testid={`bag-stock-hint-${item.id}`}
+                            className="text-[11px] font-semibold text-status-danger"
+                          >
+                            Esgotado no momento. Remova ou escolha outra variação.
+                          </p>
+                        )}
+                        {isAboveStock && (
+                          <p
+                            data-testid={`bag-stock-hint-${item.id}`}
+                            className="text-[11px] font-semibold text-status-warning"
+                          >
+                            Só restam {stock} em estoque. Diminua a quantidade.
+                          </p>
+                        )}
+                        {isAtStock && (
+                          <p
+                            data-testid={`bag-stock-hint-${item.id}`}
+                            className="text-[11px] text-brand-muted"
+                          >
+                            Máximo disponível em estoque: {stock}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -289,7 +370,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                       <button
                         type="button"
                         aria-label={`Remover ${item.name} da sacola`}
-                        onClick={() => removeFromCart(item.id)}
+                        onClick={() => removeWithUndo([item])}
                         className="touch-target inline-flex items-center justify-center text-brand-muted hover:text-status-danger rounded-xl cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -320,9 +401,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
 
             <div className="bg-brand-blush/20 rounded-xl p-4 space-y-3 border border-brand-border">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-brand-muted">
-                  Subtotal ({selectedCount} {selectedCount === 1 ? "peça" : "peças"})
-                </span>
+                <span className="text-brand-muted">Subtotal ({piecesLabel})</span>
                 <strong className="text-text-primary">
                   {formatOrderCurrencyBRL(selectedAmount)}
                 </strong>
@@ -356,28 +435,36 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
               />
             </div>
 
-            {/* Prévia da Mensagem do WhatsApp (PBI #24 / PBI #25 — RF08, RF09, US06, US08) */}
-            <div className="bg-status-success-bg/50 border border-status-success/25 rounded-xl p-3.5 space-y-2">
+            {/* Prévia da Mensagem do WhatsApp (PBI #24 / #25 — RF08, RF09; recolhível na Task #321) */}
+            <div className="bg-status-success-bg/50 border border-status-success/25 rounded-xl p-2 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-status-success">
-                  💬 PRÉVIA DA MENSAGEM DO WHATSAPP
+                <button
+                  type="button"
+                  aria-expanded={isPreviewOpen}
+                  aria-controls={PREVIEW_PANEL_ID}
+                  onClick={() => setIsPreviewOpen((open) => !open)}
+                  className="touch-target inline-flex items-center gap-1.5 px-1.5 rounded-lg text-xs font-bold text-status-success hover:bg-status-success/10 cursor-pointer"
+                >
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform ${isPreviewOpen ? "rotate-180" : ""}`}
+                  />
+                  {isPreviewOpen ? "Ocultar prévia da mensagem" : "Ver prévia da mensagem"}
+                </button>
+                <span
+                  data-testid="whatsapp-order-number"
+                  className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-brand-surface text-brand-plum border border-brand-border"
+                >
+                  Pedido {orderTag}
                 </span>
-                <div className="flex items-center gap-1.5">
-                  <span
-                    data-testid="whatsapp-order-number"
-                    className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-brand-surface text-brand-plum border border-brand-border"
-                  >
-                    Pedido {orderTag}
-                  </span>
-                  <Badge variant="available">Automática</Badge>
-                </div>
               </div>
-              <pre
-                data-testid="whatsapp-order-preview"
-                className="text-xs text-text-primary whitespace-pre-wrap font-sans leading-relaxed"
-              >
-                {whatsappMessageLines.join("\n")}
-              </pre>
+              <div id={PREVIEW_PANEL_ID} hidden={!isPreviewOpen} className="px-1.5 pb-1.5">
+                <pre
+                  data-testid="whatsapp-order-preview"
+                  className="text-xs text-text-primary whitespace-pre-wrap font-sans leading-relaxed"
+                >
+                  {whatsappMessageLines.join("\n")}
+                </pre>
+              </div>
             </div>
 
             {submitError && (
@@ -455,6 +542,52 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
           </section>
         </div>
       )}
+
+      {/* Barra fixa inferior (celular): total dos itens marcados + envio (Task #321) */}
+      {hasItems && (
+        <div
+          data-testid="bag-mobile-bar"
+          className="md:hidden fixed inset-x-0 bottom-[53px] z-30 bg-brand-surface border-t border-brand-border shadow-[0_-6px_16px_rgba(82,1,57,0.08)] px-4 py-2.5 flex items-center justify-between gap-3"
+        >
+          <div className="min-w-0">
+            <p className="text-[11px] text-brand-muted leading-tight">Total ({piecesLabel})</p>
+            <p className="font-editorial text-xl font-bold text-brand-primary leading-tight">
+              {formatOrderCurrencyBRL(selectedAmount)}
+            </p>
+          </div>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={isSubmitting || !hasSelection}
+            onClick={() => void handleSendToWhatsApp()}
+          >
+            <MessageCircle className="w-4 h-4" />
+            {isSubmitting ? "Registrando..." : "Enviar pelo WhatsApp"}
+          </Button>
+        </div>
+      )}
+
+      <Modal
+        isOpen={pendingRemoval !== null}
+        onClose={() => setPendingRemoval(null)}
+        subtitle="CONFIRMAÇÃO"
+        title="Remover peça da sacola?"
+        description={
+          pendingRemoval
+            ? `${pendingRemoval.name} (${pendingRemoval.color}, Tam ${pendingRemoval.size}) será removida da sua sacola.`
+            : undefined
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setPendingRemoval(null)}>
+              Manter na sacola
+            </Button>
+            <Button variant="primary" onClick={confirmPendingRemoval}>
+              Sim, remover
+            </Button>
+          </>
+        }
+      />
 
       <Modal
         isOpen={isClearModalOpen}

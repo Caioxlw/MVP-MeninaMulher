@@ -359,6 +359,33 @@ describe("StoreContext (Cart & Favorites)", () => {
     expect(result.current.favorites.favoritesCount).toBe(3);
   });
 
+  it("setItemQuantity define a quantidade exata, arredonda para baixo e remove com 0 (Task #321)", () => {
+    const { result } = renderHook(() => useCart(), { wrapper: createWrapper() });
+
+    act(() => {
+      result.current.addToCart(SAMPLE_BRA, 1);
+      result.current.addToCart(SAMPLE_PANTY, 1);
+    });
+    const braId = result.current.items[0].id;
+    const pantyId = result.current.items[1].id;
+
+    act(() => {
+      result.current.setItemQuantity(braId, 4.7);
+    });
+    expect(result.current.items[0].quantity).toBe(4);
+    expect(result.current.totalCount).toBe(5);
+
+    act(() => {
+      result.current.setItemQuantity(braId, Number.NaN);
+    });
+    expect(result.current.items[0].quantity).toBe(4);
+
+    act(() => {
+      result.current.setItemQuantity(pantyId, 0);
+    });
+    expect(result.current.items.map((item) => item.id)).toEqual([braId]);
+  });
+
   it("deve ignorar atualização de quantidade com delta não inteiro ou zero", () => {
     const { result } = renderHook(() => useCart(), { wrapper: createWrapper() });
 
