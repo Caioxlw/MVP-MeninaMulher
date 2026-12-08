@@ -13,6 +13,7 @@ import { Alert, Badge, Button, EmptyState, ProductCard } from "../../components/
 import { StoreCategoryCarousel } from "../../components/store/StoreCategoryCarousel";
 import { STORE_INFO } from "../../config/storeConfig";
 import { useFavorites } from "../../contexts/StoreContext";
+import { useFavoriteToggle } from "../../hooks/useFavoriteToggle";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
   fetchPublicProducts,
@@ -28,7 +29,8 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState<number>(0);
-  const { isFavorite, toggleFavorite } = useFavorites();
+  const { isFavorite } = useFavorites();
+  const toggleFavorite = useFavoriteToggle();
   const searchQuery = searchParams.get("q") ?? "";
 
   useEffect(() => {
