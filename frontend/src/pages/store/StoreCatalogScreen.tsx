@@ -4,6 +4,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, ProductCard } from "../../components/ui";
 import { StoreCategoryCarousel } from "../../components/store/StoreCategoryCarousel";
 import { useFavorites } from "../../contexts/StoreContext";
+import { useFavoriteToggle } from "../../hooks/useFavoriteToggle";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
   fetchPublicProducts,
@@ -28,7 +29,8 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
   const [selectedColor, setSelectedColor] = useState("Todas");
   const [selectedSize, setSelectedSize] = useState("Todos");
   const searchQuery = searchParams.get("q") ?? "";
-  const { isFavorite, toggleFavorite } = useFavorites();
+  const { isFavorite } = useFavorites();
+  const toggleFavorite = useFavoriteToggle();
 
   useEffect(() => {
     let active = true;

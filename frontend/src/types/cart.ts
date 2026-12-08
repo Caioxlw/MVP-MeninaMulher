@@ -34,9 +34,17 @@ export interface FavoriteItem {
   size?: string;
 }
 
-export interface MoveFavoritesToCartResult {
+export interface AddFavoritesToCartOptions {
+  /** IDs dos produtos favoritados a enviar à sacola. Se omitido, usa todos os favoritos. */
+  productIds?: string[];
+  /** Regra extra de disponibilidade (ex.: estoque da variação no catálogo). */
+  isAvailable?: (favorite: FavoriteItem) => boolean;
+}
+
+export interface AddFavoritesToCartResult {
   transferredCount: number;
   transferredItems: CartItem[];
+  /** Favoritos que não foram para a sacola (sem variação definida ou indisponíveis). */
   pendingFavorites: FavoriteItem[];
 }
 
@@ -58,5 +66,6 @@ export interface FavoritesContextValue {
   toggleFavorite: (item: FavoriteItem) => void;
   isFavorite: (productId: string) => boolean;
   clearFavorites: () => void;
-  moveAllFavoritesToCart: () => MoveFavoritesToCartResult;
+  /** Adiciona favoritos à sacola sem removê-los da lista de favoritos (Task #322). */
+  addFavoritesToCart: (options?: AddFavoritesToCartOptions) => AddFavoritesToCartResult;
 }

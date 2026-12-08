@@ -18,12 +18,13 @@ import {
   writeStorageList,
 } from "../services/storeStorage";
 import type {
+  AddFavoritesToCartOptions,
+  AddFavoritesToCartResult,
   AddToCartInput,
   CartContextValue,
   CartItem,
   FavoriteItem,
   FavoritesContextValue,
-  MoveFavoritesToCartResult,
 } from "../types/cart";
 
 const DEFAULT_COLOR_HEX = "#23101B";
@@ -226,33 +227,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setFavorites([]);
   }, []);
 
-  const moveAllFavoritesToCart = useCallback((): MoveFavoritesToCartResult => {
-    const currentFavorites = favoritesRef.current;
-    const transferredItems: CartItem[] = [];
-    const pendingFavorites: FavoriteItem[] = [];
+  const addFavoritesToCart = useCallback(
+    (options: AddFavoritesToCartOptions = {}): AddFavoritesToCartResult => {
+      const { productIds, isAvailable } = options;
+      const selectedIds = productIds ? new Set(productIds) : null;
+      const transferredItems: CartItem[] = [];
+      const pendingFavorites: FavoriteItem[] = [];
 
-    for (const fav of currentFavorites) {
-      if (hasCompleteVariant(fav)) {
-        transferredItems.push(favoriteToCartItem(fav));
-      } else {
-        pendingFavorites.push(fav);
+      for (const fav of favoritesRef.current) {
+        if (selectedIds && !selectedIds.has(fav.productId)) continue;
+
+        if (hasCompleteVariant(fav) && (!isAvailable || isAvailable(fav))) {
+          transferredItems.push(favoriteToCartItem(fav));
+        } else {
+          pendingFavorites.push(fav);
+        }
       }
-    }
 
-    if (transferredItems.length > 0) {
-      favoritesRef.current = pendingFavorites;
-      setItems((prev) =>
-        transferredItems.reduce((acc, nextItem) => mergeCartItem(acc, nextItem, 1), prev)
-      );
-      setFavorites(pendingFavorites);
-    }
+      if (transferredItems.length > 0) {
+        setItems((prev) =>
+          transferredItems.reduce((acc, nextItem) => mergeCartItem(acc, nextItem, 1), prev)
+        );
+      }
 
-    return {
-      transferredCount: transferredItems.length,
-      transferredItems,
-      pendingFavorites,
-    };
-  }, []);
+      return {
+        transferredCount: transferredItems.length,
+        transferredItems,
+        pendingFavorites,
+      };
+    },
+    []
+  );
 
   const favoritesValue = useMemo<FavoritesContextValue>(
     () => ({
@@ -263,7 +268,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       toggleFavorite,
       isFavorite,
       clearFavorites,
-      moveAllFavoritesToCart,
+      addFavoritesToCart,
     }),
     [
       favorites,
@@ -272,7 +277,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       toggleFavorite,
       isFavorite,
       clearFavorites,
-      moveAllFavoritesToCart,
+      addFavoritesToCart,
     ]
   );
 
