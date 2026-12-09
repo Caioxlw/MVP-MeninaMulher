@@ -484,7 +484,10 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     expect(within(successAlert).getByText("Pedido #0001 confirmado com sucesso")).toBeDefined();
     expect(within(successAlert).getByText(/debitadas automaticamente do estoque/)).toBeDefined();
     expect(within(feedback).queryByRole("alert")).toBeNull();
-    expect(document.activeElement).toBe(feedback);
+    // O foco e a rolagem acontecem num efeito logo depois do alerta aparecer: espera por eles
+    await waitFor(() => {
+      expect(document.activeElement).toBe(feedback);
+    });
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
   });
 
@@ -718,7 +721,10 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     expect(
       within(errorAlert).getByText("Estoque insuficiente para Sutiã Renda Noir (M / Preto).")
     ).toBeDefined();
-    expect(document.activeElement).toBe(feedback);
+    // O foco vai para o alerta num efeito logo depois dele aparecer: espera em vez de conferir na hora
+    await waitFor(() => {
+      expect(document.activeElement).toBe(feedback);
+    });
 
     // Sem falso positivo: o pedido continua pendente e a lista não é recarregada
     expect(screen.queryByRole("dialog")).toBeNull();
