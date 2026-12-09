@@ -56,6 +56,12 @@ export interface CartContextValue {
   updateQuantity: (id: string, delta: number) => void;
   /** Define a quantidade exata de um item; 0 ou menos remove o item (Task #321). */
   setItemQuantity: (id: string, quantity: number) => void;
+  /**
+   * Troca a variação (cor/tamanho) de um item mantendo a posição na sacola. Se a nova variação
+   * já estiver na sacola, as duas viram um item só com a quantidade informada (Task #321).
+   * Retorna o id do item atualizado, ou null se os dados forem inválidos.
+   */
+  changeItemVariant: (id: string, item: AddToCartInput, quantity: number) => string | null;
   removeFromCart: (id: string) => void;
   clearCart: () => void;
 }
