@@ -202,8 +202,10 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
     const addBtn = screen.getByRole("button", { name: /Adicionar à sacola/i });
     fireEvent.click(addBtn);
 
-    expect(screen.getByText("Adicionado à sacola!")).toBeDefined();
-    expect(screen.getByRole("button", { name: /Ir para a Sacola/i })).toBeDefined();
+    const toast = within(screen.getByTestId("store-toast"));
+    expect(toast.getByText("Adicionado à sacola")).toBeDefined();
+    expect(toast.getByText("1x Conjunto Renda Aurora • Vermelho Rubi • M")).toBeDefined();
+    expect(toast.getByRole("button", { name: "Ver sacola" })).toBeDefined();
     expect(screen.getByTestId("store-bag-count").textContent).toBe("1");
 
     const savedCart = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) ?? "[]");
@@ -224,7 +226,7 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
     expect(typeof savedCart[0].colorHex).toBe("string");
   });
 
-  it("envia a quantidade selecionada para o carrinho, respeita o estoque máximo e limpa o alerta ao alterar quantidade", async () => {
+  it("envia a quantidade selecionada (botões ou digitada) para o carrinho e respeita o estoque máximo", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
@@ -259,23 +261,43 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
     const increaseBtn = screen.getByRole("button", { name: "Aumentar quantidade" });
     const decreaseBtn = screen.getByRole("button", { name: "Diminuir quantidade" });
 
+    const qtyInput = screen.getByTestId("detail-selected-qty") as HTMLInputElement;
+
     fireEvent.click(increaseBtn);
-    expect(screen.getByTestId("detail-selected-qty").textContent).toBe("2");
+    expect(qtyInput.value).toBe("2");
     expect(increaseBtn.hasAttribute("disabled")).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: /Adicionar à sacola/i }));
 
-    expect(screen.getByText("Adicionado à sacola!")).toBeDefined();
+    expect(
+      within(screen.getByTestId("store-toast")).getByText("Adicionado à sacola")
+    ).toBeDefined();
     expect(screen.getByTestId("store-bag-count").textContent).toBe("2");
 
-    const savedCart = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) ?? "[]");
+    let savedCart = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) ?? "[]");
     expect(savedCart).toHaveLength(1);
     expect(savedCart[0].quantity).toBe(2);
 
-    // Alterar a quantidade limpa o alerta de feedback anterior
     fireEvent.click(decreaseBtn);
-    expect(screen.getByTestId("detail-selected-qty").textContent).toBe("1");
-    expect(screen.queryByText("Adicionado à sacola!")).toBeNull();
+    expect(qtyInput.value).toBe("1");
+
+    // Quantidade digitada: acima do estoque vira o máximo; Esc desfaz a digitação
+    fireEvent.click(screen.getByTestId("size-option-P"));
+    fireEvent.change(qtyInput, { target: { value: "5" } });
+    fireEvent.keyDown(qtyInput, { key: "Enter" });
+    expect(qtyInput.value).toBe("5");
+    fireEvent.change(qtyInput, { target: { value: "50" } });
+    fireEvent.blur(qtyInput);
+    expect(qtyInput.value).toBe("8");
+    fireEvent.change(qtyInput, { target: { value: "3" } });
+    fireEvent.keyDown(qtyInput, { key: "Escape" });
+    expect(qtyInput.value).toBe("8");
+
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar à sacola/i }));
+    savedCart = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) ?? "[]");
+    expect(
+      savedCart.find((i: { variantId: string }) => i.variantId === "var-aurora-p")
+    ).toMatchObject({ quantity: 8 });
   });
 
   it("mantém o botão desabilitado para variação esgotada e não adiciona nada à sacola", async () => {
@@ -320,7 +342,7 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
     expect(outBtn.hasAttribute("disabled")).toBe(true);
     fireEvent.click(outBtn);
 
-    expect(screen.queryByText("Adicionado à sacola!")).toBeNull();
+    expect(screen.queryByTestId("store-toast")).toBeNull();
     expect(screen.queryByTestId("store-bag-count")).toBeNull();
     expect(localStorage.getItem(CART_STORAGE_KEY)).toBeNull();
   });
@@ -480,18 +502,35 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
     const relatedSection = await screen.findByTestId("related-products-section");
     expect(within(relatedSection).getByText("Calcinha Renda Floral")).toBeDefined();
 
-    // 6. Adiciona peça atual à sacola (qty 2) e navega para produto relacionado:
-    // deve resetar qty para 1 e não vazar o alerta "Adicionado à sacola!"
+    // 6. O botão do card relacionado abre o seletor rápido sem sair da página
+    const relatedCard = within(relatedSection)
+      .getByText("Calcinha Renda Floral")
+      .closest("article");
+    fireEvent.click(
+      within(relatedCard as HTMLElement).getByRole("button", { name: "Adicionar à sacola" })
+    );
+    const quickAdd = screen.getByRole("dialog", { name: "Calcinha Renda Floral" });
+    expect(within(quickAdd).getByTestId("quick-add-modal")).toBeDefined();
+    fireEvent.click(within(quickAdd).getByRole("button", { name: "Fechar janela modal" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Conjunto Renda Aurora" })).toBeDefined();
+
+    // 7. Adiciona peça atual à sacola (qty 2) e navega para produto relacionado: qty volta para 1
+    const mainAddButton = () =>
+      screen
+        .getAllByRole("button", { name: /Adicionar à sacola/i })
+        .find((btn) => !relatedSection.contains(btn)) as HTMLElement;
     fireEvent.click(screen.getByRole("button", { name: "Aumentar quantidade" }));
-    expect(screen.getByTestId("detail-selected-qty").textContent).toBe("2");
-    fireEvent.click(screen.getByRole("button", { name: /Adicionar à sacola/i }));
-    expect(screen.getByText("Adicionado à sacola!")).toBeDefined();
+    expect((screen.getByTestId("detail-selected-qty") as HTMLInputElement).value).toBe("2");
+    fireEvent.click(mainAddButton());
+    expect(
+      within(screen.getByRole("region", { name: "Notificações" })).getByText("Adicionado à sacola")
+    ).toBeDefined();
 
     fireEvent.click(within(relatedSection).getByText("Calcinha Renda Floral"));
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Calcinha Renda Floral" })).toBeDefined();
     });
-    expect(screen.queryByText("Adicionado à sacola!")).toBeNull();
-    expect(screen.getByTestId("detail-selected-qty").textContent).toBe("1");
+    expect((screen.getByTestId("detail-selected-qty") as HTMLInputElement).value).toBe("1");
   });
 });

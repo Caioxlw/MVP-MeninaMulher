@@ -2,6 +2,7 @@ import { MessageCircle, Ruler } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, ProductCard } from "../../components/ui";
+import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
 import { StoreCategoryCarousel } from "../../components/store/StoreCategoryCarousel";
 import { useFavorites } from "../../contexts/StoreContext";
 import { useFavoriteToggle } from "../../hooks/useFavoriteToggle";
@@ -28,6 +29,7 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
   const [reloadKey, setReloadKey] = useState<number>(0);
   const [selectedColor, setSelectedColor] = useState("Todas");
   const [selectedSize, setSelectedSize] = useState("Todos");
+  const [quickAddProduct, setQuickAddProduct] = useState<CatalogProductItem | null>(null);
   const searchQuery = searchParams.get("q") ?? "";
   const { isFavorite } = useFavorites();
   const toggleFavorite = useFavoriteToggle();
@@ -200,7 +202,8 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
               isFavorite={isFavorite(product.id)}
               onToggleFavorite={() => toggleFavorite(mapCatalogProductToFavorite(product))}
               onCardClick={(id) => navigate(`/produto/${id}`)}
-              onAction={(id) => navigate(`/produto/${id}`)}
+              actionLabel="Adicionar à sacola"
+              onAction={() => setQuickAddProduct(product)}
             />
           ))}
         </section>
@@ -220,6 +223,8 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
           }}
         />
       )}
+
+      <QuickAddToBagModal product={quickAddProduct} onClose={() => setQuickAddProduct(null)} />
 
       {/* Banner de Apoio: Guia de Medidas (conforme C04 Categoria) */}
       <section className="bg-brand-soft border border-brand-border rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">

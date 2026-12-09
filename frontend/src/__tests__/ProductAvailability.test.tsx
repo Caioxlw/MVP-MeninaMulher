@@ -147,11 +147,11 @@ describe("Etiquetas de Disponibilidade e Bloqueio de Variações Esgotadas (PBI 
     expect(within(statusBanner).getByText("Últimas unidades")).toBeDefined();
 
     const increaseQtyBtn = screen.getByRole("button", { name: "Aumentar quantidade" });
-    const qtyDisplay = screen.getByTestId("detail-selected-qty");
-    expect(qtyDisplay.textContent).toBe("1");
+    const qtyDisplay = screen.getByTestId("detail-selected-qty") as HTMLInputElement;
+    expect(qtyDisplay.value).toBe("1");
 
     fireEvent.click(increaseQtyBtn);
-    expect(qtyDisplay.textContent).toBe("2");
+    expect(qtyDisplay.value).toBe("2");
     // Ao atingir o limite do estoque da variação (2 un.), o botão "+" fica desabilitado
     expect(increaseQtyBtn.hasAttribute("disabled")).toBe(true);
 
@@ -174,7 +174,8 @@ describe("Etiquetas de Disponibilidade e Bloqueio de Variações Esgotadas (PBI 
     });
     expect(addBtn.hasAttribute("disabled")).toBe(true);
 
-    const qtyDisplay = screen.getByTestId("detail-selected-qty");
-    expect(qtyDisplay.textContent).toBe("0");
+    const qtyDisplay = screen.getByTestId("detail-selected-qty") as HTMLInputElement;
+    expect(qtyDisplay.value).toBe("0");
+    expect(qtyDisplay.disabled).toBe(true);
   });
 });
