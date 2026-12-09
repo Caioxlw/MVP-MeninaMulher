@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
+import { usePresence } from "../../hooks/useMotion";
 
 export interface ModalProps {
   isOpen: boolean;
@@ -45,6 +46,9 @@ export function Modal({
   children,
   footer,
 }: ModalProps) {
+  // Mantém a janela montada durante a saída de 120ms (Task #323)
+  const { isMounted, isClosing } = usePresence(isOpen);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -56,22 +60,30 @@ export function Modal({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isMounted) return null;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${
+        isClosing ? "pointer-events-none" : ""
+      }`}
     >
       <div
         data-testid="modal-backdrop"
         onClick={onClose}
-        className="fixed inset-0 bg-black/45 backdrop-blur-xs"
+        className={`fixed inset-0 bg-black/45 backdrop-blur-xs ${
+          isClosing ? "m-backdrop-out" : "m-backdrop-in"
+        }`}
       />
 
-      <div className="relative z-10 w-full max-w-lg rounded-2xl bg-brand-surface border border-brand-border overflow-hidden shadow-xl">
+      <div
+        className={`relative z-10 w-full max-w-lg rounded-2xl bg-brand-surface border border-brand-border overflow-hidden shadow-xl ${
+          isClosing ? "m-panel-out" : "m-panel-in"
+        }`}
+      >
         <div className="bg-brand-soft border-b border-brand-border px-5 sm:px-6 py-4 sm:py-5 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             {icon && (

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "../ui";
 import { useCart } from "../../contexts/StoreContext";
@@ -20,19 +21,29 @@ export function QuickAddToBagModal({ product, onClose }: QuickAddToBagModalProps
   const { addToCart } = useCart();
   const { showToast } = useToast();
 
-  if (!product) return null;
+  // Guarda o último produto aberto para a janela animar a saída (Task #323);
+  // cada nova abertura ganha um id novo e recomeça cor, tamanho e quantidade do zero
+  const [session, setSession] = useState<{ product: CatalogProductItem; id: number } | null>(null);
+  const [prevProduct, setPrevProduct] = useState<CatalogProductItem | null>(null);
+  if (product !== prevProduct) {
+    setPrevProduct(product);
+    if (product) setSession((current) => ({ product, id: (current?.id ?? 0) + 1 }));
+  }
+
+  if (!session) return null;
+  const shown = session.product;
 
   const handleAdd = (selection: VariantPickerSelection) => {
     addToCart(
       {
-        productId: product.id,
+        productId: shown.id,
         variantId: selection.variantId,
-        name: product.name,
-        category: product.category,
+        name: shown.name,
+        category: shown.category,
         color: selection.color,
         colorHex: selection.colorHex,
         size: selection.size,
-        unitPrice: product.price,
+        unitPrice: shown.price,
         imageUrl: selection.imageUrl,
         imageAlt: selection.imageAlt,
       },
@@ -41,17 +52,17 @@ export function QuickAddToBagModal({ product, onClose }: QuickAddToBagModalProps
     showToast({
       variant: "success",
       title: "Adicionado à sacola",
-      description: `${selection.quantity}x ${product.name} • ${selection.color} • ${selection.size}`,
+      description: `${selection.quantity}x ${shown.name} • ${selection.color} • ${selection.size}`,
       action: { label: "Ver sacola", onClick: () => navigate(ROUTES.store.bag) },
     });
     onClose();
   };
 
   return (
-    // key garante estado novo (cor, tamanho, quantidade) a cada produto aberto
     <VariantPickerModal
-      key={product.id}
-      product={product}
+      key={session.id}
+      isOpen={Boolean(product)}
+      product={shown}
       onClose={onClose}
       subtitle="ADICIONAR À SACOLA"
       confirmLabel="Adicionar à sacola"
@@ -60,7 +71,7 @@ export function QuickAddToBagModal({ product, onClose }: QuickAddToBagModalProps
         label: "Ver detalhes",
         onClick: () => {
           onClose();
-          navigate(`/produto/${product.id}`);
+          navigate(`/produto/${shown.id}`);
         },
       }}
     />

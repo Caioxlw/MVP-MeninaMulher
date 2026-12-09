@@ -61,9 +61,9 @@ export function Checkbox({
         }`}
       >
         {indeterminate ? (
-          <Minus className="w-3.5 h-3.5" strokeWidth={3} />
+          <Minus className="w-3.5 h-3.5 m-check-in" strokeWidth={3} />
         ) : checked ? (
-          <Check className="w-3.5 h-3.5" strokeWidth={3} />
+          <Check className="w-3.5 h-3.5 m-check-in" strokeWidth={3} />
         ) : null}
       </span>
       {label}

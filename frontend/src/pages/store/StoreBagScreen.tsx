@@ -87,6 +87,23 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const [pendingRemoval, setPendingRemoval] = useState<CartItem | null>(null);
   const [editingItem, setEditingItem] = useState<CartItem | null>(null);
   const editingProduct = editingItem ? productsById[editingItem.productId] : undefined;
+  // Mantém a última peça editada para a janela animar a saída (Task #323); cada abertura recomeça
+  const [editSession, setEditSession] = useState<{
+    item: CartItem;
+    product: CatalogProductItem;
+    id: number;
+  } | null>(null);
+  const [prevEditingItem, setPrevEditingItem] = useState<CartItem | null>(null);
+  if (editingItem !== prevEditingItem) {
+    setPrevEditingItem(editingItem);
+    if (editingItem && editingProduct) {
+      setEditSession((current) => ({
+        item: editingItem,
+        product: editingProduct,
+        id: (current?.id ?? 0) + 1,
+      }));
+    }
+  }
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
   const [customerName, setCustomerName] = useState("");
@@ -538,7 +555,11 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                   Pedido {orderTag}
                 </span>
               </div>
-              <div id={PREVIEW_PANEL_ID} hidden={!isPreviewOpen} className="px-1.5 pb-1.5">
+              <div
+                id={PREVIEW_PANEL_ID}
+                hidden={!isPreviewOpen}
+                className={`px-1.5 pb-1.5 ${isPreviewOpen ? "m-reveal" : ""}`}
+              >
                 <pre
                   data-testid="whatsapp-order-preview"
                   className="text-xs text-text-primary whitespace-pre-wrap font-sans leading-relaxed"
@@ -628,7 +649,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
       {hasItems && (
         <div
           data-testid="bag-mobile-bar"
-          className="md:hidden fixed inset-x-0 bottom-[53px] z-30 bg-brand-surface border-t border-brand-border shadow-[0_-6px_16px_rgba(82,1,57,0.08)] px-4 py-2.5 flex items-center justify-between gap-3"
+          className="m-bar-in md:hidden fixed inset-x-0 bottom-[53px] z-30 bg-brand-surface border-t border-brand-border shadow-[0_-6px_16px_rgba(82,1,57,0.08)] px-4 py-2.5 flex items-center justify-between gap-3"
         >
           <div className="min-w-0">
             <p className="text-[11px] text-brand-muted leading-tight">Total ({piecesLabel})</p>
@@ -648,18 +669,19 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
         </div>
       )}
 
-      {editingItem && editingProduct && (
+      {editSession && (
         <VariantPickerModal
-          key={editingItem.id}
-          product={editingProduct}
+          key={editSession.id}
+          isOpen={Boolean(editingItem && editingProduct)}
+          product={editSession.product}
           onClose={() => setEditingItem(null)}
           subtitle="ALTERAR PEÇA"
           confirmLabel="Salvar alteração"
           confirmIcon={<Check className="w-4 h-4" />}
-          initialColor={editingItem.color}
-          initialVariantId={editingItem.variantId}
-          initialQuantity={editingItem.quantity}
-          onConfirm={(selection) => handleChangeVariant(editingItem, selection)}
+          initialColor={editSession.item.color}
+          initialVariantId={editSession.item.variantId}
+          initialQuantity={editSession.item.quantity}
+          onConfirm={(selection) => handleChangeVariant(editSession.item, selection)}
           secondaryAction={{ label: "Cancelar", onClick: () => setEditingItem(null) }}
         />
       )}

@@ -29,6 +29,8 @@ export interface VariantPickerModalProps {
   onConfirm: (selection: VariantPickerSelection) => void;
   /** Botão secundário do rodapé (ex.: "Ver detalhes" ou "Cancelar"). */
   secondaryAction: { label: string; onClick: () => void };
+  /** Falso durante a saída animada (o componente pai mantém a janela montada). */
+  isOpen?: boolean;
   /** Valores iniciais (ex.: a peça que já está na sacola). */
   initialColor?: string;
   initialVariantId?: string;
@@ -55,6 +57,7 @@ export function VariantPickerModal({
   confirmIcon,
   onConfirm,
   secondaryAction,
+  isOpen = true,
   initialColor,
   initialVariantId,
   initialQuantity,
@@ -137,7 +140,7 @@ export function VariantPickerModal({
 
   return (
     <Modal
-      isOpen
+      isOpen={isOpen}
       onClose={onClose}
       subtitle={subtitle}
       title={product.name}
@@ -207,7 +210,7 @@ export function VariantPickerModal({
                   aria-pressed={isSelected}
                   aria-label={`Cor ${c.color} - ${c.availability.label}`}
                   onClick={() => handleSelectColor(c.color)}
-                  className={`min-h-11 rounded-xl border inline-flex items-center gap-2 transition-colors ${
+                  className={`m-press min-h-11 rounded-xl border inline-flex items-center gap-2 ${
                     image ? "p-1 pr-2.5" : "px-3 py-1.5"
                   } ${
                     isOut
@@ -256,7 +259,7 @@ export function VariantPickerModal({
                     s.availability.available ? ` (${s.stock} un.)` : ""
                   }`}
                   onClick={() => handleSelectSize(s.id, s.stock)}
-                  className={`min-w-12 min-h-11 px-4 rounded-xl border inline-flex items-center justify-center text-sm font-semibold transition-colors ${
+                  className={`m-press min-w-12 min-h-11 px-4 rounded-xl border inline-flex items-center justify-center text-sm font-semibold ${
                     isOut
                       ? "bg-transparent border-dashed border-brand-border text-brand-muted opacity-45 line-through cursor-not-allowed"
                       : isSelected

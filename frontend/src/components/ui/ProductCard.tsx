@@ -1,4 +1,5 @@
 import { Ban, Heart, ShoppingBag } from "lucide-react";
+import { pulse } from "../../hooks/useMotion";
 import { Badge, type BadgeVariant } from "./Badge";
 import { Button } from "./Button";
 import { ColorSwatch } from "./ColorSwatch";
@@ -108,8 +109,8 @@ export function ProductCard({
           : undefined
       }
       tabIndex={handleCardOpen ? 0 : undefined}
-      className={`group bg-brand-surface border border-brand-border/80 rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-300 ease-out hover:border-brand-primary/35 hover:shadow-md ${
-        handleCardOpen ? "cursor-pointer hover:-translate-y-0.5" : ""
+      className={`group bg-brand-surface border border-brand-border/80 rounded-2xl overflow-hidden flex flex-col justify-between ${
+        handleCardOpen ? "m-card cursor-pointer hover:border-brand-primary/35" : ""
       }`}
     >
       <div>
@@ -120,8 +121,8 @@ export function ProductCard({
               src={imageUrl}
               alt={imageAlt ?? name}
               loading="lazy"
-              className={`absolute inset-0 w-full h-full object-cover transition-transform duration-500 ${
-                isOutOfStock ? "grayscale opacity-65" : "group-hover:scale-[1.03]"
+              className={`absolute inset-0 w-full h-full object-cover ${
+                isOutOfStock ? "grayscale opacity-65" : "m-zoom-img"
               }`}
             />
           ) : (
@@ -146,13 +147,14 @@ export function ProductCard({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
+                  pulse(e.currentTarget.firstElementChild, "heart");
                   onToggleFavorite(id);
                 }}
                 aria-label={
                   isFavorite ? `Remover ${name} dos favoritos` : `Adicionar ${name} aos favoritos`
                 }
                 aria-pressed={isFavorite}
-                className="touch-target min-h-[44px] min-w-[44px] rounded-full bg-white/85 backdrop-blur-xs border border-brand-border/80 inline-flex items-center justify-center text-brand-primary shadow-xs hover:bg-white transition-all cursor-pointer"
+                className="touch-target min-h-[44px] min-w-[44px] rounded-full bg-white/85 backdrop-blur-xs border border-brand-border/80 inline-flex items-center justify-center text-brand-primary shadow-xs hover:bg-white transition-colors duration-150 cursor-pointer"
               >
                 <Heart className={`w-4 h-4 ${isFavorite ? "fill-brand-primary" : ""}`} />
               </button>
