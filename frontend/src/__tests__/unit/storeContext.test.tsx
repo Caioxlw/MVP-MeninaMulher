@@ -386,6 +386,67 @@ describe("StoreContext (Cart & Favorites)", () => {
     expect(result.current.items.map((item) => item.id)).toEqual([braId]);
   });
 
+  it("changeItemVariant troca a variação mantendo a posição e absorve a mesma variação já existente (Task #321)", () => {
+    const { result } = renderHook(() => useCart(), { wrapper: createWrapper() });
+
+    act(() => {
+      result.current.addToCart(SAMPLE_BRA, 1);
+      result.current.addToCart(SAMPLE_PANTY, 1);
+      result.current.addToCart({ ...SAMPLE_BRA, variantId: "var-bra-preto-m", size: "M" }, 2);
+    });
+    const braId = result.current.items[0].id;
+
+    // Troca simples: o item continua na primeira posição com a nova variação
+    let nextId: string | null = null;
+    act(() => {
+      nextId = result.current.changeItemVariant(
+        braId,
+        { ...SAMPLE_BRA, variantId: "var-bra-vinho-g", color: "Vinho", size: "G" },
+        2
+      );
+    });
+    expect(nextId).toBe("sutia-renda-noir-var-bra-vinho-g");
+    expect(result.current.items.map((item) => item.variantId)).toEqual([
+      "var-bra-vinho-g",
+      "var-panty-rosa-m",
+      "var-bra-preto-m",
+    ]);
+    expect(result.current.items[0]).toMatchObject({ color: "Vinho", size: "G", quantity: 2 });
+
+    // Trocar para uma variação que já está na sacola junta os dois itens
+    act(() => {
+      result.current.changeItemVariant(
+        "sutia-renda-noir-var-bra-vinho-g",
+        { ...SAMPLE_BRA, variantId: "var-bra-preto-m", size: "M" },
+        4
+      );
+    });
+    expect(result.current.items.map((item) => item.variantId)).toEqual([
+      "var-bra-preto-m",
+      "var-panty-rosa-m",
+    ]);
+    expect(result.current.items[0].quantity).toBe(4);
+    expect(result.current.totalCount).toBe(5);
+
+    // Dados inválidos não mudam nada
+    act(() => {
+      expect(
+        result.current.changeItemVariant(result.current.items[0].id, SAMPLE_BRA, 0)
+      ).toBeNull();
+      expect(
+        result.current.changeItemVariant(
+          result.current.items[0].id,
+          { ...SAMPLE_BRA, variantId: "" },
+          1
+        )
+      ).toBeNull();
+    });
+    expect(result.current.items.map((item) => item.variantId)).toEqual([
+      "var-bra-preto-m",
+      "var-panty-rosa-m",
+    ]);
+  });
+
   it("deve ignorar atualização de quantidade com delta não inteiro ou zero", () => {
     const { result } = renderHook(() => useCart(), { wrapper: createWrapper() });
 

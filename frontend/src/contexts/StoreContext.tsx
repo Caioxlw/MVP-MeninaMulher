@@ -180,6 +180,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const changeItemVariant = useCallback(
+    (id: string, input: AddToCartInput, quantity: number): string | null => {
+      const safeQuantity = normalizeQuantity(quantity);
+      if (!input.productId?.trim() || !input.variantId?.trim() || safeQuantity <= 0) return null;
+
+      const nextId = input.id?.trim() || buildCartItemId(input.productId, input.variantId);
+      setItems((prev) => {
+        if (!prev.some((item) => item.id === id)) return prev;
+        const updated: CartItem = { ...input, id: nextId, quantity: safeQuantity };
+        return prev.flatMap((item) => {
+          if (item.id === id) return [updated];
+          // A mesma variação que já estava na sacola é absorvida pelo item atualizado
+          if (item.id === nextId || item.variantId === input.variantId) return [];
+          return [item];
+        });
+      });
+      return nextId;
+    },
+    []
+  );
+
   const removeFromCart = useCallback((id: string) => {
     setItems((prev) => prev.filter((item) => item.id !== id));
   }, []);
@@ -203,6 +224,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addToCart,
       updateQuantity,
       setItemQuantity,
+      changeItemVariant,
       removeFromCart,
       clearCart,
     }),
@@ -213,6 +235,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addToCart,
       updateQuantity,
       setItemQuantity,
+      changeItemVariant,
       removeFromCart,
       clearCart,
     ]

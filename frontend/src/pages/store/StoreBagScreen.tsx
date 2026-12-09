@@ -1,4 +1,13 @@
-import { Check, ChevronDown, Copy, ExternalLink, MessageCircle, Trash2, User } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  ExternalLink,
+  MessageCircle,
+  Pencil,
+  Trash2,
+  User,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -13,9 +22,13 @@ import {
   QuantityStepper,
   useToast,
 } from "../../components/ui";
+import {
+  VariantPickerModal,
+  type VariantPickerSelection,
+} from "../../components/store/VariantPickerModal";
 import { useCart } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
-import { fetchPublicProducts } from "../../services/catalogApi";
+import { fetchPublicProducts, type CatalogProductItem } from "../../services/catalogApi";
 import {
   buildWhatsAppCheckoutUrl,
   buildWhatsAppOrderMessageLines,
@@ -41,7 +54,8 @@ const PREVIEW_PANEL_ID = "whatsapp-order-preview-panel";
  */
 export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const navigate = useNavigate();
-  const { items, addToCart, setItemQuantity, removeFromCart, clearCart } = useCart();
+  const { items, addToCart, setItemQuantity, changeItemVariant, removeFromCart, clearCart } =
+    useCart();
   const { showToast } = useToast();
   // Guarda os itens DESMARCADOS: peças novas entram marcadas por padrão (Task #321)
   const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
@@ -56,9 +70,23 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const hasSelection = selectedItems.length > 0;
   const allSelected = items.length > 0 && selectedItems.length === items.length;
 
-  // Estoque por variação vindo do catálogo público; sem resposta da API, não limita (o back-end valida)
-  const [stockByVariant, setStockByVariant] = useState<Record<string, number>>({});
+  // Catálogo público: estoque por variação e troca de cor/tamanho. Sem resposta da API,
+  // a sacola não limita a quantidade (o back-end valida) e esconde o botão "Alterar".
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>([]);
+  const { stockByVariant, productsById } = useMemo(() => {
+    const stock: Record<string, number> = {};
+    const byId: Record<string, CatalogProductItem> = {};
+    for (const product of catalogProducts) {
+      byId[product.id] = product;
+      for (const variant of product.variants) {
+        stock[variant.id] = variant.stock;
+      }
+    }
+    return { stockByVariant: stock, productsById: byId };
+  }, [catalogProducts]);
   const [pendingRemoval, setPendingRemoval] = useState<CartItem | null>(null);
+  const [editingItem, setEditingItem] = useState<CartItem | null>(null);
+  const editingProduct = editingItem ? productsById[editingItem.productId] : undefined;
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
   const [customerName, setCustomerName] = useState("");
@@ -80,14 +108,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     let active = true;
     fetchPublicProducts()
       .then((products) => {
-        if (!active) return;
-        const stock: Record<string, number> = {};
-        for (const product of products) {
-          for (const variant of product.variants) {
-            stock[variant.id] = variant.stock;
-          }
-        }
-        setStockByVariant(stock);
+        if (active) setCatalogProducts(products);
       })
       .catch(() => {
         // Sem catálogo: a sacola continua funcionando sem limite de estoque
@@ -161,6 +182,54 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
       return;
     }
     setItemQuantity(item.id, next);
+  };
+
+  const handleChangeVariant = (item: CartItem, selection: VariantPickerSelection) => {
+    setEditingItem(null);
+    const isSameVariant = selection.variantId === item.variantId;
+    if (isSameVariant && selection.quantity === item.quantity) return;
+
+    // Se a nova variação já estava na sacola, soma as quantidades (sem passar do estoque)
+    const twin = isSameVariant
+      ? undefined
+      : items.find((other) => other.id !== item.id && other.variantId === selection.variantId);
+    const quantity = Math.min(selection.quantity + (twin?.quantity ?? 0), selection.stock);
+
+    const nextId = changeItemVariant(
+      item.id,
+      {
+        productId: item.productId,
+        variantId: selection.variantId,
+        name: item.name,
+        category: item.category,
+        color: selection.color,
+        colorHex: selection.colorHex,
+        size: selection.size,
+        unitPrice: item.unitPrice,
+        imageUrl: selection.imageUrl ?? item.imageUrl,
+        imageAlt: selection.imageAlt || item.imageAlt,
+      },
+      quantity
+    );
+    if (!nextId) return;
+
+    // A peça alterada continua marcada (ou desmarcada) como estava
+    setExcludedIds((prev) => {
+      const next = new Set(prev);
+      const wasExcluded = next.has(item.id);
+      next.delete(item.id);
+      next.delete(nextId);
+      if (wasExcluded) next.add(nextId);
+      return next;
+    });
+
+    showToast({
+      variant: "success",
+      title: "Peça atualizada",
+      description: twin
+        ? `${item.name} • ${selection.color} • ${selection.size}: somada à peça igual que já estava na sacola (${quantity} un.)`
+        : `${quantity}x ${item.name} • ${selection.color} • ${selection.size}`,
+    });
   };
 
   const confirmPendingRemoval = () => {
@@ -327,6 +396,17 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                           <span>
                             Tamanho: <strong className="text-text-primary">{item.size}</strong>
                           </span>
+                          {productsById[item.productId] && (
+                            <button
+                              type="button"
+                              aria-label={`Alterar cor ou tamanho de ${item.name} (${item.color}, Tam ${item.size})`}
+                              onClick={() => setEditingItem(item)}
+                              className="touch-target inline-flex items-center gap-1 -my-2 px-2 rounded-lg font-semibold text-brand-primary hover:bg-brand-soft cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              Alterar
+                            </button>
+                          )}
                         </div>
 
                         <div className="mt-1">
@@ -344,7 +424,8 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                             data-testid={`bag-stock-hint-${item.id}`}
                             className="text-[11px] font-semibold text-status-danger"
                           >
-                            Esgotado no momento. Remova ou escolha outra variação.
+                            Esgotado no momento. Remova ou toque em Alterar para escolher outra cor
+                            ou tamanho.
                           </p>
                         )}
                         {isAboveStock && (
@@ -565,6 +646,22 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
             {isSubmitting ? "Registrando..." : "Enviar pelo WhatsApp"}
           </Button>
         </div>
+      )}
+
+      {editingItem && editingProduct && (
+        <VariantPickerModal
+          key={editingItem.id}
+          product={editingProduct}
+          onClose={() => setEditingItem(null)}
+          subtitle="ALTERAR PEÇA"
+          confirmLabel="Salvar alteração"
+          confirmIcon={<Check className="w-4 h-4" />}
+          initialColor={editingItem.color}
+          initialVariantId={editingItem.variantId}
+          initialQuantity={editingItem.quantity}
+          onConfirm={(selection) => handleChangeVariant(editingItem, selection)}
+          secondaryAction={{ label: "Cancelar", onClick: () => setEditingItem(null) }}
+        />
       )}
 
       <Modal

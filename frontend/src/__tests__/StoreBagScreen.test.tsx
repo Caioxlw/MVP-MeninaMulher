@@ -647,3 +647,165 @@ describe("Task #321 — quantidade digitada, confirmação ao zerar, barra fixa 
     expect(panel.hidden).toBe(true);
   });
 });
+
+describe("Task #321 — trocar cor/tamanho de uma peça dentro da sacola", () => {
+  /** Sutiã com várias variações: Preto P (10), Preto M (3), Vermelho P (esgotado) e Vinho G (5, com foto). */
+  function catalogWithVariants(): ApiPublicProductDto[] {
+    const [sutia, calcinha] = buildCatalog({});
+    return [
+      {
+        ...sutia,
+        images: [
+          {
+            id: "img-vinho",
+            url: "https://cdn.example.com/sutia-vinho.jpg",
+            altText: "Sutiã Renda Floral Vinho",
+            color: "Vinho",
+            position: 0,
+          },
+        ],
+        variants: [
+          { id: "var-1", size: "P", color: "Preto", stock: 10 },
+          { id: "var-1m", size: "M", color: "Preto", stock: 3 },
+          { id: "var-1r", size: "P", color: "Vermelho", stock: 0 },
+          { id: "var-1v", size: "G", color: "Vinho", stock: 5 },
+        ],
+      },
+      calcinha,
+    ];
+  }
+
+  function readCart(): CartItem[] {
+    return JSON.parse(localStorage.getItem(CART_STORAGE_KEY) ?? "[]") as CartItem[];
+  }
+
+  async function openChange(itemName: string, variantLabel: string) {
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `Alterar cor ou tamanho de ${itemName} (${variantLabel})`,
+      })
+    );
+    return within(screen.getByRole("dialog", { name: itemName }));
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    document.documentElement.style.removeProperty("--toast-mobile-bottom");
+  });
+
+  it("Alterar abre o seletor com a variação atual e salvar troca a peça no mesmo lugar", async () => {
+    mockFetchRoutes({ catalog: catalogWithVariants() });
+    const sutia = { ...SAMPLE_ITEMS[0], quantity: 2 };
+    renderBagScreen([sutia, SAMPLE_ITEMS[1]]);
+
+    const modal = await openChange("Sutiã Renda Floral", "Preto, Tam P");
+    expect(modal.getByText("ALTERAR PEÇA")).toBeDefined();
+    expect(
+      modal.getByRole("button", { name: /Cor Preto - Disponível/i }).getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(modal.getByTestId("quick-size-option-P").getAttribute("aria-pressed")).toBe("true");
+    expect(
+      (modal.getByLabelText("Quantidade de Sutiã Renda Floral") as HTMLInputElement).value
+    ).toBe("2");
+    expect(
+      modal.getByRole("button", { name: /Cor Vermelho - Esgotado/i }).hasAttribute("disabled")
+    ).toBe(true);
+
+    // Troca para Vinho (único tamanho G já vem escolhido; a quantidade volta para 1)
+    fireEvent.click(modal.getByRole("button", { name: /Cor Vinho - Disponível/i }));
+    fireEvent.click(
+      modal.getByRole("button", { name: "Aumentar quantidade de Sutiã Renda Floral" })
+    );
+    fireEvent.click(modal.getByRole("button", { name: "Salvar alteração" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const cart = readCart();
+    expect(cart.map((item) => item.variantId)).toEqual(["var-1v", "var-2"]);
+    expect(cart[0]).toMatchObject({
+      id: "sutia-renda-noir-var-1v",
+      color: "Vinho",
+      size: "G",
+      quantity: 2,
+      unitPrice: 119.9,
+      imageUrl: "https://cdn.example.com/sutia-vinho.jpg",
+    });
+
+    const card = within(screen.getByTestId("bag-item-sutia-renda-noir-var-1v"));
+    expect(card.getByText("Vinho")).toBeDefined();
+    expect(card.getByText("G")).toBeDefined();
+    const toast = within(screen.getByTestId("store-toast"));
+    expect(toast.getByText("Peça atualizada")).toBeDefined();
+    expect(toast.getByText("2x Sutiã Renda Floral • Vinho • G")).toBeDefined();
+  });
+
+  it("trocar para uma variação que já está na sacola soma as peças sem passar do estoque", async () => {
+    mockFetchRoutes({ catalog: catalogWithVariants() });
+    const sutiaP = { ...SAMPLE_ITEMS[0], quantity: 2 };
+    const sutiaM: CartItem = {
+      ...SAMPLE_ITEMS[0],
+      id: "sutia-renda-noir-var-1m",
+      variantId: "var-1m",
+      size: "M",
+      quantity: 2,
+    };
+    renderBagScreen([sutiaP, sutiaM]);
+
+    const modal = await openChange("Sutiã Renda Floral", "Preto, Tam P");
+    // Troca a peça P para M, que já está na sacola e só tem 3 em estoque
+    fireEvent.click(modal.getByTestId("quick-size-option-M"));
+    fireEvent.click(modal.getByRole("button", { name: "Salvar alteração" }));
+
+    const cart = readCart();
+    expect(cart).toHaveLength(1);
+    expect(cart[0]).toMatchObject({ variantId: "var-1m", size: "M", quantity: 3 });
+    expect(screen.getAllByRole("button", { name: /^Alterar cor ou tamanho/ })).toHaveLength(1);
+    expect(
+      within(screen.getByTestId("store-toast")).getByText(/somada à peça igual que já estava/)
+    ).toBeDefined();
+  });
+
+  it("peça desmarcada continua desmarcada depois da troca", async () => {
+    mockFetchRoutes({ catalog: catalogWithVariants() });
+    renderBagScreen(SAMPLE_ITEMS);
+
+    const checkbox = screen.getByLabelText("Selecionar Sutiã Renda Floral (Preto, Tam P)");
+    fireEvent.click(checkbox);
+    expect(screen.getByText("2 itens selecionados")).toBeDefined();
+
+    const modal = await openChange("Sutiã Renda Floral", "Preto, Tam P");
+    fireEvent.click(modal.getByTestId("quick-size-option-M"));
+    fireEvent.click(modal.getByRole("button", { name: "Salvar alteração" }));
+
+    const updated = screen.getByLabelText(
+      "Selecionar Sutiã Renda Floral (Preto, Tam M)"
+    ) as HTMLInputElement;
+    expect(updated.checked).toBe(false);
+    expect(screen.getByText("2 itens selecionados")).toBeDefined();
+  });
+
+  it("Cancelar fecha sem mudar nada; sem catálogo o botão Alterar não aparece", async () => {
+    mockFetchRoutes({ catalog: catalogWithVariants() });
+    renderBagScreen(SAMPLE_ITEMS);
+
+    const modal = await openChange("Sutiã Renda Floral", "Preto, Tam P");
+    fireEvent.click(modal.getByTestId("quick-size-option-M"));
+    fireEvent.click(modal.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(readCart().map((item) => item.variantId)).toEqual(["var-1", "var-2"]);
+    expect(screen.queryByTestId("store-toast")).toBeNull();
+
+    cleanup();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    renderBagScreen(SAMPLE_ITEMS);
+    await waitFor(() => {
+      expect(vi.mocked(fetch)).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole("button", { name: /Alterar cor ou tamanho/ })).toBeNull();
+  });
+});
