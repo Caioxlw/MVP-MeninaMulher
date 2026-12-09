@@ -55,7 +55,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     setSubmitError(null);
 
     try {
-      const result = await resolveOrderNumberForCheckout(items, undefined, customerName);
+      const result = await resolveOrderNumberForCheckout(items, customerName);
       const finalOrderTag = formatOrderNumberTag(result.orderNumber);
       const finalMessageInput = {
         ...messageInput,

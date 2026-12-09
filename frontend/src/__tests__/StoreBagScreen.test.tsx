@@ -66,6 +66,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it("exibe EmptyState sem botão de demonstração e redireciona para o catálogo quando a sacola está vazia", () => {
@@ -148,8 +149,17 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     expect(screen.getByTestId("empty-state")).toBeInTheDocument();
   });
 
-  it("redireciona para o WhatsApp em 1 toque com a mensagem preenchida, avança o número do pedido e exibe confirmação pós-envio com cópia (PBI #25 — RF09, RNF03)", async () => {
+  it("redireciona para o WhatsApp em 1 toque com a mensagem preenchida e exibe confirmação pós-envio com cópia (PBI #25 — RF09, RNF03)", async () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "ord-1001", orderNumber: 1001, status: "PENDING" }), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+    );
     renderBagScreen(SAMPLE_ITEMS);
 
     expect(screen.getByText("A definir no WhatsApp")).toBeInTheDocument();
@@ -195,8 +205,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     expect(decoded).toContain("Total: R$");
     expect(decoded).toContain("199,70");
 
-    // Confirma que avançou o número da prévia para #1002 e exibiu o alerta pós-envio do pedido #1001
-    expect(screen.getByTestId("whatsapp-order-number")).toHaveTextContent("Pedido #1002");
+    // Confirma que exibiu o alerta pós-envio do pedido #1001
     const confirmationBox = screen.getByTestId("whatsapp-sent-confirmation");
     expect(confirmationBox).toHaveTextContent("Pedido #1001 pronto para envio no WhatsApp!");
 

@@ -1,11 +1,12 @@
 import type { CartItem } from "../types/cart";
+import { createPublicOrder } from "./ordersApi";
 
 export const ORDER_NUMBER_STORAGE_KEY = "menina-mulher:last-order-number";
 export const INITIAL_ORDER_NUMBER = 1001;
 export const DEFAULT_STORE_WHATSAPP_NUMBER = "5581999295127";
 
 export interface WhatsAppOrderMessageInput {
-  orderNumber?: number | string;
+  orderNumber?: number | string | null;
   items: CartItem[];
   totalAmount?: number;
   totalCount?: number;
@@ -20,7 +21,7 @@ export interface WhatsAppCheckoutUrlInput extends WhatsAppOrderMessageInput {
 
 export interface CheckoutOrderNumberResult {
   orderNumber: number;
-  source: "api" | "local";
+  source: "api";
 }
 
 /**
@@ -70,16 +71,17 @@ export function formatOrderCurrencyBRL(value: number): string {
 
 /**
  * Normaliza o identificador numérico do pedido (ex.: `1001` -> `"#1001"`).
+ * Retorna string vazia quando ainda não há número oficial gerado pelo servidor.
  */
-export function formatOrderNumberTag(orderNumber?: number | string): string {
+export function formatOrderNumberTag(orderNumber?: number | string | null): string {
   if (typeof orderNumber === "number" && Number.isInteger(orderNumber) && orderNumber > 0) {
     return `#${orderNumber}`;
   }
-  if (typeof orderNumber === "string" && orderNumber.trim().length > 0) {
+  if (typeof orderNumber === "string") {
     const cleaned = orderNumber.trim().replace(/^#+/, "");
-    return `#${cleaned}`;
+    return cleaned.length > 0 ? `#${cleaned}` : "";
   }
-  return `#${INITIAL_ORDER_NUMBER}`;
+  return "";
 }
 
 /**
@@ -119,71 +121,24 @@ export function consumeNextLocalOrderNumber(
 }
 
 /**
- * Registra o pedido em `POST /api/orders` (quando o endpoint estiver disponível) ou
- * utiliza o gerador sequencial local como fallback resiliente (`PBI #24` / `PBI #26`).
+ * Registra o pedido em `POST /api/orders` via `createPublicOrder` e propaga
+ * qualquer erro de validação, estoque ou rede sem fallback numérico local.
  */
 export async function resolveOrderNumberForCheckout(
   items: CartItem[],
-  storage: Storage | undefined = globalThis.localStorage,
   customerName?: string
 ): Promise<CheckoutOrderNumberResult> {
-  const trimmedCustomer = customerName?.trim();
-  let response: Response;
-  try {
-    response = await fetch("/api/orders", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        items: items.map((item) => ({
-          variantId: item.variantId,
-          quantity: item.quantity,
-        })),
-        ...(trimmedCustomer ? { customerName: trimmedCustomer } : {}),
-      }),
-    });
-  } catch {
-    // Fallback para sequência local quando offline
-    return {
-      orderNumber: consumeNextLocalOrderNumber(storage),
-      source: "local",
-    };
-  }
-
-  if (response.ok) {
-    const data: unknown = await response.json();
-    if (
-      data &&
-      typeof data === "object" &&
-      "orderNumber" in data &&
-      typeof (data as { orderNumber?: unknown }).orderNumber === "number"
-    ) {
-      const apiOrderNumber = (data as { orderNumber: number }).orderNumber;
-      try {
-        storage?.setItem(ORDER_NUMBER_STORAGE_KEY, String(apiOrderNumber));
-      } catch {
-        // Ignora falha de storage
-      }
-      return {
-        orderNumber: apiOrderNumber,
-        source: "api",
-      };
-    }
-  }
-
-  if (response.status >= 400 && response.status < 500 && response.status !== 404) {
-    const errBody = (await response.json().catch(() => null)) as { error?: unknown } | null;
-    const message =
-      typeof errBody?.error === "string" && errBody.error.trim()
-        ? errBody.error
-        : "Não foi possível registrar o pedido. Verifique os itens da sacola.";
-    throw new Error(message);
-  }
+  const createdOrder = await createPublicOrder({
+    items: items.map((item) => ({
+      variantId: item.variantId,
+      quantity: item.quantity,
+    })),
+    customerName,
+  });
 
   return {
-    orderNumber: consumeNextLocalOrderNumber(storage),
-    source: "local",
+    orderNumber: createdOrder.orderNumber,
+    source: "api",
   };
 }
 
@@ -209,7 +164,7 @@ export function buildWhatsAppOrderMessageLines(input: WhatsAppOrderMessageInput)
 
   const lines: Array<string | null> = [
     "Olá, Menina Mulher Lingerie! Gostaria de fazer o pedido:",
-    `Pedido: ${orderTag}`,
+    orderTag ? `Pedido: ${orderTag}` : null,
     ...items.map(
       (item) =>
         `- ${item.quantity}x ${item.name} (${item.color}, Tam ${item.size}) - ${formatOrderCurrencyBRL(
