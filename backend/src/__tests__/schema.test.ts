@@ -243,9 +243,9 @@ describe("Modelagem do Banco Relacional — Integridade, Constraints e Concorrê
       expect(order2.orderNumber).toBe(order1.orderNumber + 1);
       expect(order1.status).toBe("PENDING");
 
-      // RNF06 (Privacidade): customerName é opcional/nulo quando não informado e não existem colunas sensíveis no objeto Order
+      // RNF06 (Privacidade, Task #321): nome e telefone são opcionais/nulos quando não informados e não existem outras colunas sensíveis no objeto Order
       expect(order1.customerName).toBeNull();
-      expect("customerPhone" in order1).toBe(false);
+      expect(order1.customerPhone).toBeNull();
       expect("customerEmail" in order1).toBe(false);
       expect("cpf" in order1).toBe(false);
 
