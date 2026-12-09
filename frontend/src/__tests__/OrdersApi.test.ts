@@ -10,6 +10,7 @@ import {
   getAdminOrders,
   getOrderStatusMeta,
   sortOrdersNewestFirst,
+  updateAdminOrderCustomer,
 } from "../services/ordersApi";
 
 const API_ORDER_OLDER = {
@@ -60,6 +61,8 @@ const API_ORDER_NEWER = {
     },
   ],
 };
+
+const NO_CONTACT = { customerName: null, customerPhone: null };
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -154,13 +157,14 @@ describe("Serviço de pedidos administrativos — ordersApi (Task #221 / PBI #30
       expect(fetchMock.mock.calls[0][0]).toBe("/api/admin/orders?page=1&limit=20");
     });
 
-    it("não expõe nem repassa dados pessoais da cliente no retorno normalizado (RNF06)", async () => {
+    it("traz só o nome e o telefone opcionais da cliente e descarta outros dados pessoais (RNF06 / Task #321)", async () => {
       mockFetch(
         jsonResponse({
           data: [
             {
               ...API_ORDER_OLDER,
-              customerName: "Mariana Silva",
+              customerName: "  Mariana Silva ",
+              customerPhone: "11999999999",
               phone: "11999999999",
               address: "Rua Exemplo, 123",
               email: "mariana@example.com",
@@ -173,12 +177,15 @@ describe("Serviço de pedidos administrativos — ordersApi (Task #221 / PBI #30
       const result = await getAdminOrders();
       const order = result.data[0] as unknown as Record<string, unknown>;
 
-      expect(order).not.toHaveProperty("customerName");
+      expect(order.customerName).toBe("Mariana Silva");
+      expect(order.customerPhone).toBe("11999999999");
       expect(order).not.toHaveProperty("phone");
       expect(order).not.toHaveProperty("address");
       expect(order).not.toHaveProperty("email");
       expect(Object.keys(order).sort()).toEqual([
         "createdAt",
+        "customerName",
+        "customerPhone",
         "id",
         "items",
         "orderNumber",
@@ -298,15 +305,16 @@ describe("Serviço de pedidos administrativos — ordersApi (Task #221 / PBI #30
 
     it("sortOrdersNewestFirst ordena do mais recente para o mais antigo sem mutar o array original e tolera datas inválidas", () => {
       const input: AdminOrder[] = [
-        { ...API_ORDER_OLDER, totalAmount: 159.8, items: [] },
+        { ...API_ORDER_OLDER, ...NO_CONTACT, totalAmount: 159.8, items: [] },
         {
           ...API_ORDER_NEWER,
+          ...NO_CONTACT,
           id: "ord-invalid",
           createdAt: "invalid-date",
           totalAmount: 10,
           items: [],
         },
-        { ...API_ORDER_NEWER, totalAmount: 249.8, items: [] },
+        { ...API_ORDER_NEWER, ...NO_CONTACT, totalAmount: 249.8, items: [] },
       ];
 
       const sorted = sortOrdersNewestFirst(input);
@@ -491,5 +499,80 @@ describe("Confirmação e cancelamento de pedidos — ordersApi (Task #307 / PBI
 
       expect(error.code).toBe("UNKNOWN");
     });
+  });
+});
+
+describe("Contato da cliente no pedido — ordersApi (Task #321 / RNF06)", () => {
+  beforeEach(() => {
+    seedDemoAdminSession();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    clearAdminSession();
+  });
+
+  it("envia PATCH autenticado com nome e telefone e normaliza o pedido retornado", async () => {
+    const fetchMock = mockFetch(
+      jsonResponse({ ...API_ORDER_OLDER, customerName: "Camila", customerPhone: "81988887777" })
+    );
+
+    const order = await updateAdminOrderCustomer(" ord-1 ", {
+      customerName: "Camila",
+      customerPhone: "81988887777",
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/admin/orders/ord-1/customer");
+    expect(init.method).toBe("PATCH");
+    const headers = init.headers as Record<string, string>;
+    expect(headers["Content-Type"]).toBe("application/json");
+    expect(headers.Authorization).toBe(`Bearer ${getAdminSession()?.token}`);
+    expect(JSON.parse(String(init.body))).toEqual({
+      customerName: "Camila",
+      customerPhone: "81988887777",
+    });
+    expect(order.customerName).toBe("Camila");
+    expect(order.customerPhone).toBe("81988887777");
+    expect(order.totalAmount).toBe(159.8);
+  });
+
+  it("manda null para apagar e devolve null quando a API não traz o contato", async () => {
+    const fetchMock = mockFetch(jsonResponse({ ...API_ORDER_OLDER, customerName: null }));
+
+    const order = await updateAdminOrderCustomer("ord-1", {
+      customerName: null,
+      customerPhone: null,
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ customerName: null, customerPhone: null });
+    expect(order.customerName).toBeNull();
+    expect(order.customerPhone).toBeNull();
+  });
+
+  it("repassa a mensagem do 400, trata 404 e não chama a API sem ID", async () => {
+    mockFetch(
+      jsonResponse({ error: "O campo 'customerPhone' deve ter de 10 a 13 dígitos." }, 400),
+      jsonResponse({ error: "Pedido não encontrado." }, 404)
+    );
+
+    const validation = await captureError(
+      updateAdminOrderCustomer("ord-1", { customerName: null, customerPhone: "123" })
+    );
+    expect(validation.code).toBe("VALIDATION");
+    expect(validation.message).toBe("O campo 'customerPhone' deve ter de 10 a 13 dígitos.");
+
+    const notFound = await captureError(
+      updateAdminOrderCustomer("ord-x", { customerName: "Ana", customerPhone: null })
+    );
+    expect(notFound.code).toBe("NOT_FOUND");
+
+    const fetchMock = mockFetch();
+    const noId = await captureError(
+      updateAdminOrderCustomer("  ", { customerName: "Ana", customerPhone: null })
+    );
+    expect(noId.code).toBe("VALIDATION");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -99,6 +99,24 @@ function orderRequestBody(fetchMock: ReturnType<typeof mockFetchRoutes>) {
   return call ? JSON.parse(String(call[1].body)) : null;
 }
 
+const CHECKOUT_DIALOG = "Enviar pedido pelo WhatsApp";
+
+/** Na janela de envio (Task #321): preenche nome/telefone opcionais e confirma. */
+function sendThroughCheckoutModal(fields: { name?: string; phone?: string } = {}) {
+  const dialog = within(screen.getByRole("dialog", { name: CHECKOUT_DIALOG }));
+  if (fields.name !== undefined) {
+    fireEvent.change(dialog.getByLabelText("Seu nome ou apelido (opcional)"), {
+      target: { value: fields.name },
+    });
+  }
+  if (fields.phone !== undefined) {
+    fireEvent.change(dialog.getByLabelText("Seu WhatsApp (opcional)"), {
+      target: { value: fields.phone },
+    });
+  }
+  fireEvent.click(dialog.getByRole("button", { name: /Enviar pelo WhatsApp/ }));
+}
+
 function renderBagScreen(initialItems: CartItem[] = []) {
   localStorage.clear();
   if (initialItems.length > 0) {
@@ -220,7 +238,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     expect(screen.getByTestId("empty-state")).toBeDefined();
   });
 
-  it("redireciona para o WhatsApp em 1 toque com a mensagem preenchida, avança o número do pedido e exibe confirmação pós-envio com cópia (PBI #25 — RF09, RNF03)", async () => {
+  it("revisa a mensagem na janela de envio, abre o WhatsApp preenchido, avança o número do pedido e exibe confirmação pós-envio com cópia (PBI #25 — RF09, RNF03; Task #321)", async () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
     renderBagScreen(SAMPLE_ITEMS);
 
@@ -233,20 +251,30 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     expect(previewBox.textContent).toContain("Pedido: #1001");
     expect(previewBox.textContent).toContain("Quantidade total: 3 peças");
 
-    fireEvent.change(screen.getByPlaceholderText("Ex.: Amanda Ferreira"), {
-      target: { value: "Amanda" },
-    });
+    // O nome saiu do resumo: agora fica na janela de envio
+    expect(screen.queryByPlaceholderText("Ex.: Amanda Ferreira")).toBeNull();
     fireEvent.change(
       screen.getByPlaceholderText("Ex.: Embalagem para presente, tirar etiqueta..."),
       {
         target: { value: "Embalar para presente" },
       }
     );
-
-    expect(previewBox.textContent).toContain("Cliente: Amanda");
     expect(previewBox.textContent).toContain("Obs: Embalar para presente");
 
+    // 1º toque abre a revisão; o WhatsApp só abre ao confirmar
     fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    expect(openSpy).not.toHaveBeenCalled();
+    const dialog = within(screen.getByRole("dialog", { name: CHECKOUT_DIALOG }));
+    expect(dialog.getByText("REVISAR ENVIO • PEDIDO #1001")).toBeDefined();
+    fireEvent.change(dialog.getByLabelText("Seu nome ou apelido (opcional)"), {
+      target: { value: "Amanda" },
+    });
+    const modalPreview = dialog.getByTestId("whatsapp-checkout-preview").textContent ?? "";
+    expect(modalPreview).toContain(
+      "Olá, Menina Mulher Lingerie! Aqui é Amanda e gostaria de fazer o pedido:"
+    );
+    expect(modalPreview).toContain("Obs: Embalar para presente");
+    fireEvent.click(dialog.getByRole("button", { name: /Enviar pelo WhatsApp/ }));
 
     await waitFor(() => {
       expect(openSpy).toHaveBeenCalledTimes(1);
@@ -262,10 +290,12 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     expect(decoded).toContain("- 2x Calcinha Algodão Doce (Rosa, Tam M)");
     expect(decoded).toContain("Quantidade total: 3 peças");
     expect(decoded).toContain("Forma de envio: A definir no WhatsApp");
-    expect(decoded).toContain("Cliente: Amanda");
+    expect(decoded).toContain("Aqui é Amanda e gostaria de fazer o pedido:");
+    expect(decoded).not.toContain("Cliente:");
     expect(decoded).toContain("Obs: Embalar para presente");
     expect(decoded).toContain("Total: R$");
     expect(decoded).toContain("199,70");
+    expect(screen.queryByRole("dialog")).toBeNull();
 
     // Confirma que avançou o número da prévia para #1002 e exibiu o alerta pós-envio do pedido #1001
     expect(screen.getByTestId("whatsapp-order-number").textContent).toContain("Pedido #1002");
@@ -281,7 +311,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     });
   });
 
-  it("registra o pedido em POST /api/orders com customerName e usa o orderNumber oficial no WhatsApp", async () => {
+  it("registra o pedido em POST /api/orders com customerName e customerPhone e usa o orderNumber oficial no WhatsApp", async () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
     const fetchMock = mockFetchRoutes({
       order: { id: "ord-42", orderNumber: 42, status: "PENDING" },
@@ -289,10 +319,8 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
 
     renderBagScreen(SAMPLE_ITEMS);
 
-    fireEvent.change(screen.getByPlaceholderText("Ex.: Amanda Ferreira"), {
-      target: { value: "  Amanda Ferreira  " },
-    });
     fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    sendThroughCheckoutModal({ name: "  Amanda Ferreira  ", phone: "(81) 99999-8888" });
 
     await waitFor(() => {
       expect(openSpy).toHaveBeenCalledTimes(1);
@@ -307,6 +335,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
           { variantId: "var-2", quantity: 2 },
         ],
         customerName: "Amanda Ferreira",
+        customerPhone: "81999998888",
       }),
     });
 
@@ -386,12 +415,16 @@ describe("Task #321 — caixas de seleção na sacola (PBI #318)", () => {
 
     fireEvent.click(screen.getByLabelText(SUTIA_CHECKBOX));
     fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    sendThroughCheckoutModal();
 
     await waitFor(() => {
       expect(openSpy).toHaveBeenCalledTimes(1);
     });
 
     expect(orderRequestBody(fetchMock).items).toEqual([{ variantId: "var-2", quantity: 2 }]);
+    // Sem nome e telefone, nada de dado pessoal no pedido
+    expect(orderRequestBody(fetchMock)).not.toHaveProperty("customerName");
+    expect(orderRequestBody(fetchMock)).not.toHaveProperty("customerPhone");
 
     const decoded = decodeURIComponent(String(openSpy.mock.calls[0][0]).split("?text=")[1]);
     expect(decoded).toContain("- 2x Calcinha Algodão Doce (Rosa, Tam M)");
@@ -599,6 +632,7 @@ describe("Task #321 — quantidade digitada, confirmação ao zerar, barra fixa 
     expect(bar.getByText("Total (1 peça)")).toBeDefined();
 
     fireEvent.click(bar.getByRole("button", { name: /Enviar pelo WhatsApp/ }));
+    sendThroughCheckoutModal();
     await waitFor(() => {
       expect(openSpy).toHaveBeenCalledTimes(1);
     });
@@ -807,5 +841,79 @@ describe("Task #321 — trocar cor/tamanho de uma peça dentro da sacola", () =>
       expect(vi.mocked(fetch)).toHaveBeenCalled();
     });
     expect(screen.queryByRole("button", { name: /Alterar cor ou tamanho/ })).toBeNull();
+  });
+});
+
+describe("Task #321 — janela de envio pelo WhatsApp com nome e telefone opcionais", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("telefone inválido mostra o erro no campo e não envia; Voltar fecha sem enviar", () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const fetchMock = mockFetchRoutes({ order: { id: "ord-1", orderNumber: 1 } });
+    renderBagScreen(SAMPLE_ITEMS);
+
+    fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    sendThroughCheckoutModal({ phone: "9999-888" });
+
+    const dialog = within(screen.getByRole("dialog", { name: CHECKOUT_DIALOG }));
+    const phoneInput = dialog.getByLabelText("Seu WhatsApp (opcional)");
+    expect(dialog.getByText(/Informe o número com DDD/)).toBeDefined();
+    expect(phoneInput.getAttribute("aria-invalid")).toBe("true");
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(orderRequestBody(fetchMock)).toBeNull();
+
+    // Corrigir o campo tira o erro
+    fireEvent.change(phoneInput, { target: { value: "(81) 9999" } });
+    expect(phoneInput.getAttribute("aria-invalid")).toBe("false");
+
+    fireEvent.click(dialog.getByRole("button", { name: "Voltar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(openSpy).not.toHaveBeenCalled();
+  });
+
+  it("se a API recusar o pedido, o erro aparece dentro da janela e ela continua aberta", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).startsWith("/api/products")) {
+          return Promise.resolve(
+            new Response(JSON.stringify(buildCatalog({})), { status: 200, headers: JSON_HEADERS })
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: "Estoque insuficiente para Sutiã Renda Floral." }), {
+            status: 409,
+            headers: JSON_HEADERS,
+          })
+        );
+      })
+    );
+    renderBagScreen(SAMPLE_ITEMS);
+
+    fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    sendThroughCheckoutModal({ name: "Amanda" });
+
+    const dialog = within(screen.getByRole("dialog", { name: CHECKOUT_DIALOG }));
+    expect(await dialog.findByText("Estoque insuficiente para Sutiã Renda Floral.")).toBeDefined();
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(
+      (dialog.getByRole("button", { name: /Enviar pelo WhatsApp/ }) as HTMLButtonElement).disabled
+    ).toBe(false);
+  });
+
+  it("sem peça marcada, a janela não abre", () => {
+    renderBagScreen(SAMPLE_ITEMS);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar todos" }));
+    fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

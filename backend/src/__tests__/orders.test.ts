@@ -189,7 +189,8 @@ describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [re
     });
     expect(typeof firstOrder.orderNumber).toBe("number");
     expect(firstOrder.customerName).toBeNull();
-    expect(firstOrder).not.toHaveProperty("customerPhone");
+    // RNF06 (Task #321): telefone opcional, null quando não informado; nada além de nome e telefone
+    expect(firstOrder.customerPhone).toBeNull();
     expect(firstOrder).not.toHaveProperty("customerEmail");
 
     expect(firstOrder.items).toEqual(
@@ -651,5 +652,79 @@ describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [re
       .set("Authorization", `Bearer ${adminToken}`);
     expect(missingRes.status).toBe(404);
     expect(missingRes.body).toEqual({ error: "Pedido não encontrado." });
+  });
+
+  it("Cenário 10 (Task #321 / RNF06): POST /api/orders grava o telefone opcional só com dígitos e o painel edita nome e telefone", async () => {
+    const createRes = await request(app)
+      .post("/api/orders")
+      .send({
+        customerName: "Ana",
+        customerPhone: "(81) 99999-8888",
+        items: [{ variantId: variantAuroraPId, quantity: 1 }],
+      });
+    expect(createRes.status).toBe(201);
+    expect(createRes.body).toMatchObject({ customerName: "Ana", customerPhone: "81999998888" });
+
+    const invalidCreate = await request(app)
+      .post("/api/orders")
+      .send({ customerPhone: "123", items: [{ variantId: variantAuroraPId, quantity: 1 }] });
+    expect(invalidCreate.status).toBe(400);
+
+    const orderId = createRes.body.id as string;
+
+    // Edição exige token ADMIN
+    const unauthorized = await request(app)
+      .patch(`/api/admin/orders/${orderId}/customer`)
+      .send({ customerName: "Ana Paula" });
+    expect(unauthorized.status).toBe(401);
+
+    const updateRes = await request(app)
+      .patch(`/api/admin/orders/${orderId}/customer`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ customerName: " Ana Paula ", customerPhone: "81 98888-7777" });
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body).toMatchObject({
+      id: orderId,
+      status: "PENDING",
+      customerName: "Ana Paula",
+      customerPhone: "81988887777",
+    });
+
+    // Só o telefone; string vazia limpa
+    const clearPhone = await request(app)
+      .patch(`/api/admin/orders/${orderId}/customer`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ customerPhone: "" });
+    expect(clearPhone.status).toBe(200);
+    expect(clearPhone.body).toMatchObject({ customerName: "Ana Paula", customerPhone: null });
+
+    // Pedido já finalizado também pode ter o contato corrigido
+    const confirmedUpdate = await request(app)
+      .patch(`/api/admin/orders/${confirmedOrderId}/customer`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ customerName: "Cliente do balcão" });
+    expect(confirmedUpdate.status).toBe(200);
+    expect(confirmedUpdate.body.status).toBe("CONFIRMED");
+
+    const invalidUpdate = await request(app)
+      .patch(`/api/admin/orders/${orderId}/customer`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ customerPhone: "99" });
+    expect(invalidUpdate.status).toBe(400);
+
+    const emptyUpdate = await request(app)
+      .patch(`/api/admin/orders/${orderId}/customer`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({});
+    expect(emptyUpdate.status).toBe(400);
+
+    const missingUpdate = await request(app)
+      .patch("/api/admin/orders/00000000-0000-4000-9000-999999999999/customer")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ customerName: "Ana" });
+    expect(missingUpdate.status).toBe(404);
+
+    const stored = await prisma.order.findUnique({ where: { id: orderId } });
+    expect(stored).toMatchObject({ customerName: "Ana Paula", customerPhone: null });
   });
 });

@@ -18,10 +18,19 @@ export interface AdminOrder {
   id: string;
   orderNumber: number;
   status: OrderStatus;
+  /** Nome ou apelido opcional, só para identificar o pedido (RNF06). */
+  customerName: string | null;
+  /** Telefone opcional, só dígitos (RNF06 / Task #321). */
+  customerPhone: string | null;
   totalAmount: number;
   items: AdminOrderItem[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface UpdateAdminOrderCustomerInput {
+  customerName: string | null;
+  customerPhone: string | null;
 }
 
 export interface OrdersPaginationMeta {
@@ -67,7 +76,9 @@ export class OrdersApiError extends Error {
   }
 }
 
-type RawOrder = Omit<AdminOrder, "totalAmount" | "items"> & {
+type RawOrder = Omit<AdminOrder, "totalAmount" | "items" | "customerName" | "customerPhone"> & {
+  customerName?: string | null;
+  customerPhone?: string | null;
   totalAmount: string | number;
   items?: Array<Omit<AdminOrderItem, "unitPrice"> & { unitPrice: string | number }>;
 };
@@ -100,11 +111,17 @@ function parseTimestamp(isoDate: string): number {
   return Number.isNaN(time) ? 0 : time;
 }
 
+function optionalText(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
 function normalizeOrder(raw: RawOrder): AdminOrder {
   return {
     id: String(raw.id ?? ""),
     orderNumber: Math.max(0, Math.trunc(toNumber(raw.orderNumber))),
     status: raw.status,
+    customerName: optionalText(raw.customerName),
+    customerPhone: optionalText(raw.customerPhone),
     totalAmount: toNumber(raw.totalAmount),
     items: Array.isArray(raw.items)
       ? raw.items.map((item) => ({
@@ -333,6 +350,42 @@ export async function cancelAdminOrder(orderId: string): Promise<AdminOrder> {
 
   if (!rawBody || typeof rawBody !== "object" || !("id" in rawBody)) {
     throw new OrdersApiError("UNKNOWN", "Resposta inesperada ao cancelar o pedido.", 200);
+  }
+
+  return normalizeOrder(rawBody as RawOrder);
+}
+
+/**
+ * Preenche ou corrige o nome e o telefone da cliente no pedido
+ * (`PATCH /api/admin/orders/:id/customer`, Task #321 / RNF06). `null` apaga o campo.
+ */
+export async function updateAdminOrderCustomer(
+  orderId: string,
+  input: UpdateAdminOrderCustomerInput
+): Promise<AdminOrder> {
+  const cleanId = orderId.trim();
+  if (!cleanId) {
+    throw new OrdersApiError("VALIDATION", "ID do pedido inválido.", 400);
+  }
+
+  const rawBody = await fetchAdminOrdersApi(
+    `/api/admin/orders/${encodeURIComponent(cleanId)}/customer`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        customerName: input.customerName,
+        customerPhone: input.customerPhone,
+      }),
+    },
+    {
+      validationMessage: "Confira o nome e o telefone informados.",
+      unknownMessage: "Não foi possível salvar o contato. Tente novamente.",
+    }
+  );
+
+  if (!rawBody || typeof rawBody !== "object" || !("id" in rawBody)) {
+    throw new OrdersApiError("UNKNOWN", "Resposta inesperada ao salvar o contato.", 200);
   }
 
   return normalizeOrder(rawBody as RawOrder);

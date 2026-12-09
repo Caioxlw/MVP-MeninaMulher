@@ -113,16 +113,17 @@ model ProductVariant {
   @@index([productId])
 }
 
-// Pedidos enviados ao WhatsApp (RF08, RF14, RF15, RNF06 - sem dados pessoais de clientes)
+// Pedidos enviados ao WhatsApp (RF08, RF14, RF15, RNF06 - nome e telefone opcionais, só para identificar o pedido)
 model Order {
-  id           String      @id @default(uuid())
-  orderNumber  Int         @unique @default(autoincrement())
-  customerName String?
-  status       OrderStatus @default(PENDING)
-  totalAmount  Decimal     @db.Decimal(10, 2)
-  items        OrderItem[]
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  id            String      @id @default(uuid())
+  orderNumber   Int         @unique @default(autoincrement())
+  customerName  String?
+  customerPhone String?
+  status        OrderStatus @default(PENDING)
+  totalAmount   Decimal     @db.Decimal(10, 2)
+  items         OrderItem[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 
   @@index([status, createdAt])
 }
