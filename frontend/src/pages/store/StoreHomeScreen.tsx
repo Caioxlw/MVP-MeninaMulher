@@ -23,6 +23,9 @@ import {
   type CatalogProductItem,
 } from "../../services/catalogApi";
 
+/** Marca que o Hero já fez a entrada nesta aba do navegador (Task #323). */
+let heroHasEntered = false;
+
 export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -34,6 +37,11 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
   const { isFavorite } = useFavorites();
   const toggleFavorite = useFavoriteToggle();
   const searchQuery = searchParams.get("q") ?? "";
+  // O Hero entra só na primeira visita à Home nesta aba (nunca ao rolar nem ao voltar)
+  const [animateHero] = useState(() => !heroHasEntered);
+  useEffect(() => {
+    heroHasEntered = true;
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -75,21 +83,41 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-3.5 md:py-6 space-y-5 md:space-y-8">
       {/* Hero Editorial Enxuto */}
-      <section className="bg-brand-surface border border-brand-border rounded-2xl p-3.5 sm:p-5 md:p-6 shadow-xs">
+      {/* Entrada única por visita (Task #323): o nome chega primeiro, depois o que fazer */}
+      <section
+        data-enter={animateHero ? "" : undefined}
+        className="bg-brand-surface border border-brand-border rounded-2xl p-3.5 sm:p-5 md:p-6 shadow-xs"
+      >
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-5">
           <div className="space-y-1 max-w-2xl">
-            <h1 className="font-editorial text-lg sm:text-2xl md:text-3xl font-bold text-brand-plum leading-tight">
+            <h1
+              className={`font-editorial text-lg sm:text-2xl md:text-3xl font-bold text-brand-plum leading-tight ${
+                animateHero ? "m-hero-rise" : ""
+              }`}
+            >
               {descriptor.title}
             </h1>
-            <p className="font-editorial text-sm sm:text-base font-semibold text-brand-primary">
+            <p
+              className={`font-editorial text-sm sm:text-base font-semibold text-brand-primary ${
+                animateHero ? "m-hero-rise m-delay-1" : ""
+              }`}
+            >
               {STORE_INFO.slogan}
             </p>
-            <p className="text-xs sm:text-sm text-text-secondary leading-snug">
+            <p
+              className={`text-xs sm:text-sm text-text-secondary leading-snug ${
+                animateHero ? "m-hero-follow m-delay-2" : ""
+              }`}
+            >
               {descriptor.subtitle}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div
+            className={`flex flex-wrap items-center gap-2.5 shrink-0 ${
+              animateHero ? "m-hero-follow m-delay-3" : ""
+            }`}
+          >
             <Button size="sm" variant="primary" onClick={() => navigate(ROUTES.store.catalog)}>
               Explorar Coleção
             </Button>

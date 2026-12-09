@@ -68,7 +68,7 @@ export function QuantityStepper({
   };
 
   const buttonClass =
-    "touch-target min-w-11 min-h-11 rounded-lg bg-brand-surface text-brand-plum hover:text-brand-primary transition-colors inline-flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-brand-plum";
+    "m-press touch-target min-w-11 min-h-11 rounded-lg bg-brand-surface text-brand-plum hover:text-brand-primary inline-flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-brand-plum";
 
   return (
     <div className="inline-flex items-center gap-1 bg-brand-soft border border-brand-border rounded-xl p-1">

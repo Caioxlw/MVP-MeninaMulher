@@ -75,10 +75,10 @@ export function StoreCategoryCarousel({
               aria-label={item.name}
               title={item.name}
               aria-current={isActive ? "page" : undefined}
-              className="group snap-start shrink-0 w-[72px] sm:w-[84px] min-h-[44px] py-0.5 flex flex-col items-center text-center gap-1.5 no-underline transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.98]"
+              className="m-lift group snap-start shrink-0 w-[72px] sm:w-[84px] min-h-[44px] py-0.5 flex flex-col items-center text-center gap-1.5 no-underline"
             >
               <span
-                className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden flex items-center justify-center bg-brand-soft border transition-colors duration-200 ${
+                className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden flex items-center justify-center bg-brand-soft border transition-colors duration-150 ${
                   isActive
                     ? "border-brand-primary ring-2 ring-brand-primary/25"
                     : "border-brand-border group-hover:border-brand-primary/60"
@@ -90,7 +90,7 @@ export function StoreCategoryCarousel({
                     alt={item.imageAlt}
                     loading="lazy"
                     onError={() => setFailedSlugs((prev) => ({ ...prev, [item.slug]: true }))}
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    className="m-zoom-img w-full h-full object-cover"
                   />
                 ) : (
                   <span

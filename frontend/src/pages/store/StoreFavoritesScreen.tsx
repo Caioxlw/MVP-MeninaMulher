@@ -348,7 +348,7 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
                 <article
                   key={fav.productId}
                   data-testid={`favorite-card-${fav.productId}`}
-                  className={`bg-brand-surface border rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col gap-3 transition-colors ${
+                  className={`bg-brand-surface border rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col gap-3 transition-colors duration-150 ${
                     isSelected
                       ? "border-brand-primary/60"
                       : "border-brand-border hover:border-brand-primary/30"

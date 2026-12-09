@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { canAnimate, MOTION_EXIT_MS } from "../../hooks/useMotion";
 
 export type ToastVariant = "success" | "info" | "warning" | "error";
 
@@ -34,6 +35,8 @@ export interface ToastContextValue {
 
 interface ToastEntry extends ToastOptions {
   id: string;
+  /** Em saída (animação de 120ms antes de sair da lista). */
+  leaving?: boolean;
 }
 
 /** Quantidade máxima de toasts visíveis ao mesmo tempo (os mais antigos saem primeiro). */
@@ -120,7 +123,9 @@ function ToastItem({ toast, onDismiss }: { toast: ToastEntry; onDismiss: (id: st
       onMouseLeave={resume}
       onFocus={pause}
       onBlur={resume}
-      className="relative overflow-hidden pointer-events-auto w-full max-w-sm bg-brand-plum text-white rounded-2xl shadow-lg border border-white/10 p-3 pl-3.5 flex items-center gap-3"
+      className={`relative overflow-hidden w-full max-w-sm bg-brand-plum text-white rounded-2xl shadow-lg border border-white/10 p-3 pl-3.5 flex items-center gap-3 ${
+        toast.leaving ? "m-toast-out pointer-events-none" : "m-toast-in pointer-events-auto"
+      }`}
     >
       <span
         className={`w-8 h-8 rounded-xl inline-flex items-center justify-center shrink-0 ${ICON_STYLES[variant]}`}
@@ -186,7 +191,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const sequenceRef = useRef(0);
 
   const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((toast) => toast.id !== id));
+    const remove = () => setToasts((prev) => prev.filter((toast) => toast.id !== id));
+    if (!canAnimate()) {
+      remove();
+      return;
+    }
+    // Marca a saída (120ms) e só então tira da lista (Task #323)
+    setToasts((prev) =>
+      prev.map((toast) => (toast.id === id ? { ...toast, leaving: true } : toast))
+    );
+    setTimeout(remove, MOTION_EXIT_MS);
   }, []);
 
   const showToast = useCallback((options: ToastOptions) => {

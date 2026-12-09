@@ -16,6 +16,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "rea
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { OFFICIAL_STORE_CATEGORIES, STORE_INFO } from "../../config/storeConfig";
 import { useOptionalCart, useOptionalFavorites } from "../../contexts/StoreContext";
+import { usePresence, usePulseOnIncrease } from "../../hooks/useMotion";
 import { useStoreScrollRestoration } from "../../hooks/useStoreScrollRestoration";
 import { ROUTES } from "../../routes/routes.config";
 
@@ -48,6 +49,13 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
   const resolvedFavoritesCount = favoritesCount ?? favoritesContext?.favoritesCount ?? 0;
   const isDrawerOpen = drawerOpenPath === location.pathname;
   const isCategoriesOpen = openCategoriesPath === location.pathname;
+  // Motion (Task #323): saída de 120ms do menu e da gaveta; pulso nos contadores ao aumentar
+  const drawerPresence = usePresence(isDrawerOpen);
+  const categoriesPresence = usePresence(isCategoriesOpen);
+  const bagBadgeRef = useRef<HTMLSpanElement>(null);
+  const favoritesBadgeRef = useRef<HTMLSpanElement>(null);
+  usePulseOnIncrease(bagBadgeRef, resolvedBagCount);
+  usePulseOnIncrease(favoritesBadgeRef, resolvedFavoritesCount);
   const isSearchableListingRoute =
     location.pathname === ROUTES.store.home ||
     location.pathname === ROUTES.store.catalog ||
@@ -208,7 +216,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                     key={item.path}
                     to={item.path}
                     aria-current={active ? "page" : undefined}
-                    className={`touch-target relative inline-flex items-center whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] after:transition-transform after:duration-200 after:origin-left ${
+                    className={`m-underline touch-target relative inline-flex items-center whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] ${
                       active
                         ? "text-brand-primary font-semibold after:scale-x-100"
                         : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60 after:scale-x-0 hover:after:scale-x-100"
@@ -244,11 +252,13 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                   />
                 </button>
 
-                {isCategoriesOpen && (
+                {categoriesPresence.isMounted && (
                   <div
                     role="menu"
                     aria-label="Categorias oficiais"
-                    className="absolute left-0 top-full mt-2 w-72 bg-brand-surface border border-brand-border rounded-2xl shadow-lg py-2 z-40"
+                    className={`absolute left-0 top-full mt-2 w-72 bg-brand-surface border border-brand-border rounded-2xl shadow-lg py-2 z-40 ${
+                      categoriesPresence.isClosing ? "m-drop-out pointer-events-none" : "m-drop-in"
+                    }`}
                   >
                     {OFFICIAL_STORE_CATEGORIES.map((category) => (
                       <Link
@@ -272,7 +282,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                     key={item.path}
                     to={item.path}
                     aria-current={active ? "page" : undefined}
-                    className={`touch-target relative inline-flex items-center whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] after:transition-transform after:duration-200 after:origin-left ${
+                    className={`m-underline touch-target relative inline-flex items-center whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] ${
                       active
                         ? "text-brand-primary font-semibold after:scale-x-100"
                         : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60 after:scale-x-0 hover:after:scale-x-100"
@@ -323,6 +333,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                 <Heart className="w-5 h-5" />
                 {resolvedFavoritesCount > 0 && (
                   <span
+                    ref={favoritesBadgeRef}
                     data-testid="store-favorites-count"
                     className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-blush text-brand-plum text-[11px] font-bold inline-flex items-center justify-center"
                   >
@@ -340,6 +351,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                 <ShoppingBag className="w-5 h-5" />
                 {resolvedBagCount > 0 && (
                   <span
+                    ref={bagBadgeRef}
                     data-testid="store-bag-count"
                     className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-primary text-white text-[11px] font-bold inline-flex items-center justify-center"
                   >
@@ -411,7 +423,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                   <li key={category.slug}>
                     <Link
                       to={`/categoria/${category.slug}`}
-                      className="inline-flex items-center py-1 text-brand-muted hover:text-brand-primary no-underline"
+                      className="m-link inline-flex items-center py-1 text-brand-muted hover:text-brand-primary transition-colors no-underline"
                     >
                       {category.name}
                     </Link>
@@ -432,7 +444,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                     href={STORE_INFO.whatsappUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-brand-primary font-semibold hover:underline"
+                    className="m-link text-brand-primary font-semibold"
                   >
                     {STORE_INFO.whatsappDisplay}
                   </a>
@@ -458,7 +470,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                 <li>
                   <Link
                     to={ROUTES.store.sizeGuide}
-                    className="touch-target inline-flex items-center text-brand-muted hover:text-brand-primary no-underline"
+                    className="m-link touch-target inline-flex items-center text-brand-muted hover:text-brand-primary transition-colors no-underline"
                   >
                     Guia de Medidas & Tamanhos
                   </Link>
@@ -466,7 +478,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                 <li>
                   <Link
                     to={ROUTES.store.bag}
-                    className="touch-target inline-flex items-center text-brand-muted hover:text-brand-primary no-underline"
+                    className="m-link touch-target inline-flex items-center text-brand-muted hover:text-brand-primary transition-colors no-underline"
                   >
                     Sacola e Pedido pelo WhatsApp
                   </Link>
@@ -474,7 +486,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                 <li>
                   <Link
                     to={ROUTES.admin.orders}
-                    className="touch-target inline-flex items-center text-brand-muted hover:text-brand-primary no-underline"
+                    className="m-link touch-target inline-flex items-center text-brand-muted hover:text-brand-primary transition-colors no-underline"
                   >
                     Painel da Empresária
                   </Link>
@@ -535,18 +547,26 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
       </div>
 
       {/* Menu Gaveta Mobile (C02 Menu Gaveta Mobile) */}
-      {isDrawerOpen && (
+      {drawerPresence.isMounted && (
         <div
-          className="fixed inset-0 z-50 md:hidden flex"
+          className={`fixed inset-0 z-50 md:hidden flex ${
+            drawerPresence.isClosing ? "pointer-events-none" : ""
+          }`}
           role="dialog"
           aria-modal="true"
           aria-label="Menu de navegação da loja"
         >
           <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-xs touch-none"
+            className={`fixed inset-0 bg-black/40 backdrop-blur-xs touch-none ${
+              drawerPresence.isClosing ? "m-backdrop-out" : "m-backdrop-in"
+            }`}
             onClick={() => setDrawerOpenPath(null)}
           />
-          <aside className="relative z-10 w-[85%] max-w-xs bg-brand-surface h-full flex flex-col justify-between overflow-y-auto overscroll-contain shadow-xl">
+          <aside
+            className={`relative z-10 w-[85%] max-w-xs bg-brand-surface h-full flex flex-col justify-between overflow-y-auto overscroll-contain shadow-xl ${
+              drawerPresence.isClosing ? "m-drawer-out" : "m-drawer-in"
+            }`}
+          >
             <div>
               {/* Topo da Gaveta */}
               <div className="p-4 bg-brand-soft border-b border-brand-border">

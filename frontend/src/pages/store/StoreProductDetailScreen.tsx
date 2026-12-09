@@ -15,6 +15,7 @@ import {
 } from "../../components/ui";
 import { useCart, useFavorites } from "../../contexts/StoreContext";
 import { useFavoriteToggle } from "../../hooks/useFavoriteToggle";
+import { pulse } from "../../hooks/useMotion";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
   fetchStoreProductVariants,
@@ -401,13 +402,15 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         {/* Galeria Interativa de Fotos (RF04, RNF01, RNF07 — PBI #22) */}
         <div data-testid="product-detail-gallery" className="lg:col-span-7 space-y-3.5">
-          <div className="aspect-3/4 rounded-2xl bg-brand-soft border border-brand-border/60 p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden group">
+          <div className="m-zoom aspect-3/4 rounded-2xl bg-brand-soft border border-brand-border/60 p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden group">
             {activeImage && (
+              // key: a troca de foto remonta a imagem e faz o fade de 200ms (Task #323)
               <img
+                key={activeImage.url}
                 data-testid="gallery-main-image"
                 src={activeImage.url}
                 alt={activeImage.altText}
-                className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+                className="m-swap m-zoom-img absolute inset-0 w-full h-full object-cover"
               />
             )}
 
@@ -415,17 +418,20 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
               <button
                 type="button"
                 data-testid="product-detail-favorite-btn"
-                onClick={handleToggleProductFavorite}
+                onClick={(e) => {
+                  pulse(e.currentTarget.firstElementChild, "heart");
+                  handleToggleProductFavorite();
+                }}
                 aria-pressed={isFavorite(product.id)}
                 aria-label={
                   isFavorite(product.id)
                     ? `Remover ${product.name} dos favoritos`
                     : `Adicionar ${product.name} aos favoritos`
                 }
-                className="touch-target min-w-11 min-h-11 rounded-full bg-white/90 backdrop-blur-sm border border-brand-border/70 inline-flex items-center justify-center text-brand-primary shadow-xs hover:bg-white hover:scale-105 active:scale-95 transition-all cursor-pointer"
+                className="touch-target min-w-11 min-h-11 rounded-full bg-white/90 backdrop-blur-sm border border-brand-border/70 inline-flex items-center justify-center text-brand-primary shadow-xs hover:bg-white transition-colors duration-150 cursor-pointer"
               >
                 <Heart
-                  className={`w-5 h-5 transition-transform ${isFavorite(product.id) ? "fill-brand-primary scale-105" : ""}`}
+                  className={`w-5 h-5 ${isFavorite(product.id) ? "fill-brand-primary" : ""}`}
                 />
               </button>
             </div>
@@ -437,7 +443,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                   data-testid="gallery-prev-btn"
                   aria-label="Foto anterior"
                   onClick={handlePrevImage}
-                  className="min-w-11 min-h-11 touch-target rounded-full bg-white/90 backdrop-blur-sm border border-brand-border/70 text-brand-plum hover:bg-white hover:text-brand-primary active:scale-95 inline-flex items-center justify-center shadow-xs transition-all cursor-pointer"
+                  className="m-press min-w-11 min-h-11 touch-target rounded-full bg-white/90 backdrop-blur-sm border border-brand-border/70 text-brand-plum hover:bg-white hover:text-brand-primary inline-flex items-center justify-center shadow-xs cursor-pointer"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
@@ -446,7 +452,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                   data-testid="gallery-next-btn"
                   aria-label="Próxima foto"
                   onClick={handleNextImage}
-                  className="min-w-11 min-h-11 touch-target rounded-full bg-white/90 backdrop-blur-sm border border-brand-border/70 text-brand-plum hover:bg-white hover:text-brand-primary active:scale-95 inline-flex items-center justify-center shadow-xs transition-all cursor-pointer"
+                  className="m-press min-w-11 min-h-11 touch-target rounded-full bg-white/90 backdrop-blur-sm border border-brand-border/70 text-brand-plum hover:bg-white hover:text-brand-primary inline-flex items-center justify-center shadow-xs cursor-pointer"
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>
@@ -480,7 +486,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                       aria-label={`Ir para foto ${index + 1} de ${galleryImages.length}`}
                       aria-selected={isCurrent}
                       onClick={() => handleSelectImage(index)}
-                      className={`h-2 rounded-full transition-all cursor-pointer ${
+                      className={`h-2 rounded-full transition-colors duration-150 cursor-pointer ${
                         isCurrent
                           ? "w-5 bg-brand-primary shadow-xs"
                           : "w-2 bg-white/80 hover:bg-white border border-brand-border/60"
@@ -509,7 +515,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                     aria-label={`Ver foto ${index + 1}: ${img.altText}`}
                     aria-pressed={isCurrent}
                     onClick={() => handleSelectImage(index)}
-                    className={`min-w-14 min-h-14 w-16 h-20 touch-target rounded-xl overflow-hidden border transition-all relative cursor-pointer ${
+                    className={`m-press min-w-14 min-h-14 w-16 h-20 touch-target rounded-xl overflow-hidden border relative cursor-pointer ${
                       isCurrent
                         ? "border-2 border-brand-primary ring-2 ring-brand-primary/25 shadow-xs"
                         : "border-brand-border opacity-75 hover:opacity-100 hover:border-brand-primary/50"
@@ -572,19 +578,19 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                       aria-pressed={isSelected}
                       aria-label={`Cor ${c.color} - ${c.availability.label}`}
                       onClick={() => handleSelectColor(c.color, c.availability.available)}
-                      className={`group/var w-20 p-1.5 rounded-xl border flex flex-col items-center gap-1.5 transition-all duration-200 ${
+                      className={`m-press w-20 p-1.5 rounded-xl border flex flex-col items-center gap-1.5 ${
                         isOut
                           ? "bg-brand-soft border-dashed border-brand-border text-brand-muted opacity-50 cursor-not-allowed line-through"
                           : isSelected
                             ? "bg-brand-surface border-2 border-brand-plum text-brand-plum cursor-pointer"
-                            : "bg-brand-surface border-brand-border text-text-primary hover:border-brand-plum/50 hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
+                            : "m-zoom bg-brand-surface border-brand-border text-text-primary hover:border-brand-plum/50 cursor-pointer"
                       }`}
                     >
                       <div className="w-full aspect-square rounded-lg overflow-hidden bg-brand-soft">
                         <img
                           src={colorImage.url}
                           alt={colorImage.altText}
-                          className="w-full h-full object-cover transition-transform duration-300 group-hover/var:scale-[1.04]"
+                          className="m-zoom-img w-full h-full object-cover"
                         />
                       </div>
                       <span className="text-[11px] font-medium leading-tight truncate w-full text-center">
@@ -603,7 +609,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                     aria-pressed={isSelected}
                     aria-label={`Cor ${c.color} - ${c.availability.label}`}
                     onClick={() => handleSelectColor(c.color, c.availability.available)}
-                    className={`min-h-11 px-3.5 py-2 rounded-xl border inline-flex items-center gap-2 transition-all ${
+                    className={`m-press min-h-11 px-3.5 py-2 rounded-xl border inline-flex items-center gap-2 ${
                       isOut
                         ? "bg-brand-soft border-dashed border-brand-border text-brand-muted opacity-55 cursor-not-allowed line-through"
                         : isSelected
@@ -654,12 +660,12 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                       item.availability.available ? ` (${item.stock} un.)` : ""
                     }`}
                     onClick={() => handleSelectSize(item.size, item.availability.available)}
-                    className={`min-w-12 min-h-11 touch-target px-4 py-2 rounded-xl border inline-flex items-center justify-center text-sm font-semibold tabular-nums transition-all duration-150 ${
+                    className={`m-press min-w-12 min-h-11 touch-target px-4 py-2 rounded-xl border inline-flex items-center justify-center text-sm font-semibold tabular-nums ${
                       isOut
                         ? "bg-transparent border-dashed border-brand-border text-brand-muted opacity-45 line-through cursor-not-allowed"
                         : isSelected
                           ? "bg-brand-plum text-white border-brand-plum cursor-pointer"
-                          : "bg-brand-surface text-text-primary border-brand-border hover:border-brand-plum/60 active:scale-[0.98] cursor-pointer"
+                          : "bg-brand-surface text-text-primary border-brand-border hover:border-brand-plum/60 cursor-pointer"
                     }`}
                   >
                     {item.size}
