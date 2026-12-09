@@ -48,6 +48,7 @@ interface RawOrderVariantRecord {
 
 interface CreateOrderRepositoryInput {
   customerName: string | null;
+  customerPhone?: string | null;
   totalAmount: number | string;
   items: Array<{
     variantId: string;
@@ -71,6 +72,7 @@ interface FormattedOrder {
   orderNumber: number;
   status: OrderStatusType;
   customerName: string | null;
+  customerPhone: string | null;
   totalAmount: string | number;
   items: FormattedOrderItem[];
   createdAt: Date;
@@ -401,6 +403,7 @@ describe("Unidade — Camadas de Pedidos Administrativos (PBI #31 / Task #198 [r
 
       const result = await repo.createOrder({
         customerName: "Maria Silva",
+        customerPhone: "81999998888",
         totalAmount: 149.8,
         items: [
           { variantId: "var-aurora-p", quantity: 1, unitPrice: "89.90" },
@@ -412,6 +415,7 @@ describe("Unidade — Camadas de Pedidos Administrativos (PBI #31 / Task #198 [r
         expect.objectContaining({
           data: {
             customerName: "Maria Silva",
+            customerPhone: "81999998888",
             status: "PENDING",
             totalAmount: 149.8,
             items: {
@@ -487,7 +491,9 @@ describe("Unidade — Camadas de Pedidos Administrativos (PBI #31 / Task #198 [r
           },
         ],
       });
-      expect(response.data[0]).not.toHaveProperty("customerPhone");
+      // RNF06 (Task #321): telefone é opcional e vem null quando a cliente não informou
+      expect(response.data[0].customerPhone).toBeNull();
+      expect(response.data[0]).not.toHaveProperty("customerEmail");
     });
 
     it("deve lançar OrderError 400 para filtro status inválido ou parâmetros de paginação inválidos (page < 1, limit < 1, limit > 100)", async () => {

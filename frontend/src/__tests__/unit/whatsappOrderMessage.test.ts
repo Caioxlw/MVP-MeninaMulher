@@ -92,7 +92,7 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
     expect(singleItemMessage).not.toContain("Obs:");
   });
 
-  it("inclui Cliente e Obs apenas quando preenchidos e omite quando vazios ou apenas espaços", () => {
+  it("com nome, a saudação apresenta a cliente; Obs só aparece quando preenchida (Task #321)", () => {
     const withFields = buildWhatsAppOrderMessage({
       orderNumber: 1010,
       items: [MOCK_ITEMS[1]],
@@ -100,7 +100,10 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
       notes: "  Entregar à tarde  ",
     });
 
-    expect(withFields).toContain("Cliente: Camila Ferreira");
+    expect(withFields.split("\n")[0]).toBe(
+      "Olá, Menina Mulher Lingerie! Aqui é Camila Ferreira e gostaria de fazer o pedido:"
+    );
+    expect(withFields).not.toContain("Cliente:");
     expect(withFields).toContain("Obs: Entregar à tarde");
 
     const blankFields = buildWhatsAppOrderMessage({
@@ -110,7 +113,9 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
       notes: "",
     });
 
-    expect(blankFields).not.toContain("Cliente:");
+    expect(blankFields.split("\n")[0]).toBe(
+      "Olá, Menina Mulher Lingerie! Gostaria de fazer o pedido:"
+    );
     expect(blankFields).not.toContain("Obs:");
   });
 
@@ -175,7 +180,7 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
     expect(decodedText).toContain("Pedido: #1042");
     expect(decodedText).toContain("- 2x Conjunto Renda Aurora (Vermelho Rubi, Tam M)");
     expect(decodedText).toContain("Quantidade total: 3 peças");
-    expect(decodedText).toContain("Cliente: Camila");
+    expect(decodedText).toContain("Aqui é Camila e gostaria de fazer o pedido:");
     expect(decodedText).toContain("Obs: Sem etiqueta");
     expect(decodedText).toContain("239,70");
   });

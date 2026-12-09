@@ -5,6 +5,7 @@ import {
   ExternalLink,
   MessageCircle,
   Pencil,
+  Phone,
   Trash2,
   User,
 } from "lucide-react";
@@ -29,6 +30,7 @@ import {
 import { useCart } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import { fetchPublicProducts, type CatalogProductItem } from "../../services/catalogApi";
+import { CUSTOMER_PHONE_ERROR, parseCustomerPhone } from "../../services/customerContact";
 import {
   buildWhatsAppCheckoutUrl,
   buildWhatsAppOrderMessageLines,
@@ -106,7 +108,11 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   }
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
+  // Nome e telefone opcionais, pedidos na janela de envio (Task #321 / RNF06)
   const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [notes, setNotes] = useState("");
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
@@ -254,13 +260,35 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     setPendingRemoval(null);
   };
 
+  const handleOpenCheckout = () => {
+    if (!hasSelection) return;
+    setSubmitError(null);
+    setPhoneError(null);
+    setIsCheckoutOpen(true);
+  };
+
+  const handleCloseCheckout = () => {
+    if (isSubmitting) return;
+    setIsCheckoutOpen(false);
+  };
+
   const handleSendToWhatsApp = async () => {
     if (isSubmitting || !hasSelection) return;
+    const phone = parseCustomerPhone(customerPhone);
+    if (!phone.ok) {
+      setPhoneError(CUSTOMER_PHONE_ERROR);
+      return;
+    }
     setIsSubmitting(true);
     setSubmitError(null);
 
     try {
-      const result = await resolveOrderNumberForCheckout(selectedItems, undefined, customerName);
+      const result = await resolveOrderNumberForCheckout(
+        selectedItems,
+        undefined,
+        customerName,
+        phone.digits
+      );
       const finalOrderTag = formatOrderNumberTag(result.orderNumber);
       const finalMessageInput = {
         ...messageInput,
@@ -271,6 +299,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
 
       window.open(finalWhatsappUrl, "_blank", "noopener,noreferrer");
 
+      setIsCheckoutOpen(false);
       setPreviewOrderNumber(peekNextLocalOrderNumber());
       setLastSentOrder({
         orderTag: finalOrderTag,
@@ -517,21 +546,12 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
               </div>
             </div>
 
-            <div className="space-y-3">
-              <Input
-                label="Seu nome ou apelido (opcional)"
-                placeholder="Ex.: Amanda Ferreira"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                leftIcon={<User className="w-4 h-4" />}
-              />
-              <Input
-                label="Observações do pedido (opcional)"
-                placeholder="Ex.: Embalagem para presente, tirar etiqueta..."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            </div>
+            <Input
+              label="Observações do pedido (opcional)"
+              placeholder="Ex.: Embalagem para presente, tirar etiqueta..."
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
 
             {/* Prévia da Mensagem do WhatsApp (PBI #24 / #25 — RF08, RF09; recolhível na Task #321) */}
             <div className="bg-status-success-bg/50 border border-status-success/25 rounded-xl p-2 space-y-2">
@@ -569,12 +589,6 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
               </div>
             </div>
 
-            {submitError && (
-              <Alert variant="error" title="Não foi possível enviar o pedido">
-                {submitError}
-              </Alert>
-            )}
-
             {!hasSelection && (
               <p
                 data-testid="bag-no-selection-hint"
@@ -587,11 +601,11 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
             <Button
               variant="primary"
               fullWidth
-              disabled={isSubmitting || !hasSelection}
-              onClick={() => void handleSendToWhatsApp()}
+              disabled={!hasSelection}
+              onClick={handleOpenCheckout}
             >
               <MessageCircle className="w-4 h-4" />
-              {isSubmitting ? "Registrando pedido..." : "Enviar Pedido pelo WhatsApp"}
+              Enviar Pedido pelo WhatsApp
             </Button>
 
             {lastSentOrder && (
@@ -657,17 +671,79 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
               {formatOrderCurrencyBRL(selectedAmount)}
             </p>
           </div>
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={isSubmitting || !hasSelection}
-            onClick={() => void handleSendToWhatsApp()}
-          >
+          <Button variant="primary" size="sm" disabled={!hasSelection} onClick={handleOpenCheckout}>
             <MessageCircle className="w-4 h-4" />
-            {isSubmitting ? "Registrando..." : "Enviar pelo WhatsApp"}
+            Enviar pelo WhatsApp
           </Button>
         </div>
       )}
+
+      {/* Janela de revisão antes de abrir o WhatsApp: mensagem + nome e telefone opcionais (Task #321) */}
+      <Modal
+        isOpen={isCheckoutOpen}
+        onClose={handleCloseCheckout}
+        subtitle={`REVISAR ENVIO • PEDIDO ${orderTag}`}
+        title="Enviar pedido pelo WhatsApp"
+        description="Confira a mensagem. Nome e WhatsApp são opcionais e servem só para a loja identificar o seu pedido."
+        icon={<MessageCircle className="w-5 h-5" />}
+        footer={
+          <>
+            <Button variant="secondary" onClick={handleCloseCheckout} disabled={isSubmitting}>
+              Voltar
+            </Button>
+            <Button
+              variant="primary"
+              disabled={isSubmitting}
+              onClick={() => void handleSendToWhatsApp()}
+            >
+              <MessageCircle className="w-4 h-4" />
+              {isSubmitting ? "Registrando pedido..." : "Enviar pelo WhatsApp"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Input
+            label="Seu nome ou apelido (opcional)"
+            placeholder="Ex.: Amanda Ferreira"
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+            autoComplete="name"
+            maxLength={120}
+            leftIcon={<User className="w-4 h-4" />}
+          />
+          <Input
+            label="Seu WhatsApp (opcional)"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="Ex.: (81) 99999-8888"
+            value={customerPhone}
+            onChange={(e) => {
+              setCustomerPhone(e.target.value);
+              setPhoneError(null);
+            }}
+            maxLength={20}
+            error={phoneError ?? undefined}
+            helperText="Com DDD. A loja usa só para falar sobre este pedido."
+            leftIcon={<Phone className="w-4 h-4" />}
+          />
+          <div className="bg-status-success-bg/50 border border-status-success/25 rounded-xl p-3 space-y-1.5">
+            <p className="text-xs font-bold text-status-success">Mensagem que será enviada</p>
+            <pre
+              data-testid="whatsapp-checkout-preview"
+              className="max-h-48 overflow-y-auto text-xs text-text-primary whitespace-pre-wrap font-sans leading-relaxed"
+            >
+              {whatsappMessageLines.join("\n")}
+            </pre>
+          </div>
+          {submitError && (
+            <Alert variant="error" title="Não foi possível enviar o pedido">
+              {submitError}
+            </Alert>
+          )}
+        </div>
+      </Modal>
 
       {editSession && (
         <VariantPickerModal
