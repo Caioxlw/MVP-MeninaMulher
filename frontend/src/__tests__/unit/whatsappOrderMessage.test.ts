@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OrdersApiError } from "../../services/ordersApi";
 import {
   buildWhatsAppCheckoutUrl,
   buildWhatsAppOrderMessage,
@@ -7,7 +8,6 @@ import {
   DEFAULT_STORE_WHATSAPP_NUMBER,
   formatOrderCurrencyBRL,
   formatOrderNumberTag,
-  INITIAL_ORDER_NUMBER,
   ORDER_NUMBER_STORAGE_KEY,
   peekNextLocalOrderNumber,
   resolveOrderNumberForCheckout,
@@ -61,7 +61,16 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
     expect(formatOrderNumberTag(1042)).toBe("#1042");
     expect(formatOrderNumberTag("#1055")).toBe("#1055");
     expect(formatOrderNumberTag("  2001  ")).toBe("#2001");
-    expect(formatOrderNumberTag(undefined)).toBe(`#${INITIAL_ORDER_NUMBER}`);
+    expect(formatOrderNumberTag(undefined)).toBe("");
+    expect(formatOrderNumberTag(null)).toBe("");
+    expect(formatOrderNumberTag("   ")).toBe("");
+    expect(formatOrderNumberTag("###")).toBe("");
+  });
+
+  it("omite a linha Pedido quando orderNumber ainda não foi gerado", () => {
+    const preview = buildWhatsAppOrderMessage({ items: [MOCK_ITEMS[1]] });
+    expect(preview).not.toContain("Pedido:");
+    expect(preview).toContain("Olá, Menina Mulher Lingerie! Gostaria de fazer o pedido:");
   });
 
   it("gera mensagem padronizada com número do pedido, lista de itens, quantidade total (plural e singular) e valor total", () => {
@@ -114,27 +123,36 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
     expect(blankFields).not.toContain("Obs:");
   });
 
-  it("controla a sequência local de números de pedido no localStorage e integra com POST /api/orders quando disponível", async () => {
+  it("integra resolveOrderNumberForCheckout com POST /api/orders e propaga erros sem fallback local", async () => {
     expect(peekNextLocalOrderNumber()).toBe(1001);
     expect(consumeNextLocalOrderNumber()).toBe(1001);
     expect(localStorage.getItem(ORDER_NUMBER_STORAGE_KEY)).toBe("1001");
     expect(peekNextLocalOrderNumber()).toBe(1002);
 
-    // 1. Quando a API POST /api/orders responde com sucesso, usa o orderNumber oficial do banco
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValueOnce({
-        ok: true,
-        status: 201,
-        json: async () => ({ id: "ord-1", orderNumber: 1088, status: "PENDING" }),
-      })
-    );
+    // 1. Sucesso: envia items + customerName trimado e retorna orderNumber oficial da API
+    const fetchSuccess = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      json: async () => ({ id: "ord-1", orderNumber: 1088, status: "PENDING" }),
+    });
+    vi.stubGlobal("fetch", fetchSuccess);
 
-    const apiResult = await resolveOrderNumberForCheckout(MOCK_ITEMS, undefined, "  Camila  ");
+    const apiResult = await resolveOrderNumberForCheckout(MOCK_ITEMS, "  Camila  ");
     expect(apiResult).toEqual({ orderNumber: 1088, source: "api" });
-    expect(peekNextLocalOrderNumber()).toBe(1089);
+    expect(fetchSuccess).toHaveBeenCalledWith("/api/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        items: [
+          { variantId: "var-1", quantity: 2 },
+          { variantId: "var-2", quantity: 1 },
+        ],
+        customerName: "Camila",
+      }),
+    });
+    expect(localStorage.getItem(ORDER_NUMBER_STORAGE_KEY)).toBe("1001");
 
-    // 2. Quando a API retorna erro de validação/estoque (422), propaga a mensagem
+    // 2. Erro de validação/estoque (422): propaga OrdersApiError com a mensagem do servidor
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValueOnce({
@@ -147,10 +165,10 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
       "Estoque insuficiente para a variação selecionada."
     );
 
-    // 3. Quando a API falha ou está offline, faz fallback para o próximo número sequencial local
+    // 3. Falha HTTP 500 ou rede offline: propaga OrdersApiError sem fallback numérico local
     vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error("Offline")));
-    const localResult = await resolveOrderNumberForCheckout(MOCK_ITEMS);
-    expect(localResult).toEqual({ orderNumber: 1089, source: "local" });
+    await expect(resolveOrderNumberForCheckout(MOCK_ITEMS)).rejects.toBeInstanceOf(OrdersApiError);
+    expect(localStorage.getItem(ORDER_NUMBER_STORAGE_KEY)).toBe("1001");
   });
 
   it("sanitiza telefones de WhatsApp (com ou sem DDI 55) e gera a URL wa.me com a mensagem codificada (PBI #25 — RF09)", () => {
