@@ -1,5 +1,15 @@
-import { Check, Copy, ExternalLink, MessageCircle, Minus, Plus, Trash2, User } from "lucide-react";
-import { useState } from "react";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Loader2,
+  MessageCircle,
+  Minus,
+  Plus,
+  Trash2,
+  User,
+} from "lucide-react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Alert, Badge, Button, ColorSwatch, EmptyState, Input, Modal } from "../../components/ui";
 import { useCart } from "../../contexts/StoreContext";
@@ -9,7 +19,6 @@ import {
   buildWhatsAppOrderMessageLines,
   formatOrderCurrencyBRL,
   formatOrderNumberTag,
-  peekNextLocalOrderNumber,
   resolveOrderNumberForCheckout,
 } from "../../services/whatsappOrderMessage";
 
@@ -17,6 +26,7 @@ interface LastSentOrderState {
   orderTag: string;
   whatsappUrl: string;
   messageText: string;
+  signature: string;
 }
 
 /**
@@ -30,17 +40,13 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const [notes, setNotes] = useState("");
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-  const [previewOrderNumber, setPreviewOrderNumber] = useState<number>(() =>
-    peekNextLocalOrderNumber()
-  );
   const [lastSentOrder, setLastSentOrder] = useState<LastSentOrderState | null>(null);
   const [copiedMessage, setCopiedMessage] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const isSubmittingRef = useRef(false);
 
-  const orderTag = formatOrderNumberTag(previewOrderNumber);
   const messageInput = {
-    orderNumber: previewOrderNumber,
     items,
     totalCount,
     totalAmount,
@@ -48,9 +54,19 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     notes,
   };
   const whatsappMessageLines = buildWhatsAppOrderMessageLines(messageInput);
+  const checkoutSignature = JSON.stringify({
+    items: items.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
+    customerName: customerName.trim(),
+    notes: notes.trim(),
+  });
 
   const handleSendToWhatsApp = async () => {
-    if (isSubmitting) return;
+    if (isSubmittingRef.current || items.length === 0) return;
+    if (lastSentOrder && lastSentOrder.signature === checkoutSignature) {
+      window.open(lastSentOrder.whatsappUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
 
@@ -66,20 +82,22 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
 
       window.open(finalWhatsappUrl, "_blank", "noopener,noreferrer");
 
-      setPreviewOrderNumber(peekNextLocalOrderNumber());
       setLastSentOrder({
         orderTag: finalOrderTag,
         whatsappUrl: finalWhatsappUrl,
         messageText: finalMessageText,
+        signature: checkoutSignature,
       });
       setCopiedMessage(false);
     } catch (err) {
+      setLastSentOrder(null);
       setSubmitError(
-        err instanceof Error
+        err instanceof Error && err.message.trim()
           ? err.message
           : "Não foi possível registrar seu pedido. Tente novamente."
       );
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -124,7 +142,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 items-start">
           {/* Coluna Esquerda: Lista de Itens na Sacola */}
           <section className="md:col-span-7 space-y-4">
-            <Alert variant="info" title="Seus itens ficam salvos no seu navegador!">
+            <Alert variant="info" role="status" title="Seus itens ficam salvos no seu navegador!">
               Não precisa criar conta nem fazer login. Sua seleção continua esperando por você com
               todo o carinho.
             </Alert>
@@ -285,7 +303,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                     data-testid="whatsapp-order-number"
                     className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-brand-surface text-brand-plum border border-brand-border"
                   >
-                    Pedido {orderTag}
+                    Número gerado ao enviar
                   </span>
                   <Badge variant="available">Automática</Badge>
                 </div>
@@ -299,7 +317,12 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
             </div>
 
             {submitError && (
-              <Alert variant="error" title="Não foi possível enviar o pedido">
+              <Alert
+                variant="error"
+                role="alert"
+                title="Não foi possível enviar o pedido"
+                onClose={() => setSubmitError(null)}
+              >
                 {submitError}
               </Alert>
             )}
@@ -308,9 +331,14 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
               variant="primary"
               fullWidth
               disabled={isSubmitting}
+              aria-busy={isSubmitting || undefined}
               onClick={() => void handleSendToWhatsApp()}
             >
-              <MessageCircle className="w-4 h-4" />
+              {isSubmitting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <MessageCircle className="w-4 h-4" />
+              )}
               {isSubmitting ? "Registrando pedido..." : "Enviar Pedido pelo WhatsApp"}
             </Button>
 
