@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
+import { usePresence } from "../../hooks/useMotion";
 
 export interface ModalProps {
   isOpen: boolean;
@@ -45,6 +46,9 @@ export function Modal({
   children,
   footer,
 }: ModalProps) {
+  // Mantém a janela montada durante a saída de 120ms (Task #323)
+  const { isMounted, isClosing } = usePresence(isOpen);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -56,23 +60,31 @@ export function Modal({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isMounted) return null;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${
+        isClosing ? "pointer-events-none" : ""
+      }`}
     >
       <div
         data-testid="modal-backdrop"
         onClick={onClose}
-        className="fixed inset-0 bg-black/45 backdrop-blur-xs"
+        className={`fixed inset-0 bg-black/45 backdrop-blur-xs ${
+          isClosing ? "m-backdrop-out" : "m-backdrop-in"
+        }`}
       />
 
-      <div className="relative z-10 w-full max-w-lg rounded-2xl bg-brand-surface border border-brand-border overflow-hidden shadow-xl">
-        <div className="bg-brand-soft border-b border-brand-border px-5 sm:px-6 py-4 sm:py-5 flex items-start justify-between gap-3">
+      <div
+        className={`relative z-10 w-full max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col rounded-2xl bg-brand-surface border border-brand-border overflow-hidden shadow-xl ${
+          isClosing ? "m-panel-out" : "m-panel-in"
+        }`}
+      >
+        <div className="shrink-0 bg-brand-soft border-b border-brand-border px-5 sm:px-6 py-4 sm:py-5 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             {icon && (
               <span className="w-11 h-11 rounded-2xl bg-brand-blush text-brand-primary inline-flex items-center justify-center shrink-0">
@@ -104,10 +116,15 @@ export function Modal({
           </button>
         </div>
 
-        {children && <div className="px-5 sm:px-6 py-4 text-sm text-text-primary">{children}</div>}
+        {/* Conteúdo longo rola dentro da janela no celular, mantendo os botões à vista */}
+        {children && (
+          <div className="min-h-0 overflow-y-auto px-5 sm:px-6 py-4 text-sm text-text-primary">
+            {children}
+          </div>
+        )}
 
         {footer && (
-          <div className="px-5 sm:px-6 py-3.5 border-t border-brand-border flex flex-wrap items-center justify-end gap-2.5">
+          <div className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-brand-border flex flex-wrap items-center justify-end gap-2.5">
             {footer}
           </div>
         )}

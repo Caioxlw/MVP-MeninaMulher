@@ -8,6 +8,7 @@ import {
   OrderRepository,
   type RawOrderRecord,
   type RawOrderVariantRecord,
+  type UpdateOrderCustomerInput,
 } from "../repositories/order.repository";
 
 export class OrderError extends Error {
@@ -37,6 +38,8 @@ export interface FormattedOrder {
   orderNumber: number;
   status: OrderStatus;
   customerName: string | null;
+  /** Só dígitos, com DDD (ex.: "81999998888"); opcional (RNF06). */
+  customerPhone: string | null;
   totalAmount: string | number;
   items: FormattedOrderItem[];
   createdAt: Date;
@@ -51,6 +54,12 @@ export interface CreateOrderItemInput {
 export interface CreateOrderInput {
   items: CreateOrderItemInput[];
   customerName?: string | null;
+  customerPhone?: string | null;
+}
+
+export interface UpdateOrderCustomerPayload {
+  customerName?: unknown;
+  customerPhone?: unknown;
 }
 
 export interface ListOrdersQuery {
@@ -98,6 +107,7 @@ export interface OrderRepositoryPort {
   findVariantsByIds: (variantIds: string[]) => Promise<RawOrderVariantRecord[]>;
   createOrder: (input: CreateOrderRepositoryInput) => Promise<RawOrderRecord>;
   confirmWithStockDebit?: (id: string) => Promise<RawOrderRecord>;
+  updateCustomer?: (id: string, data: UpdateOrderCustomerInput) => Promise<RawOrderRecord>;
 }
 
 export interface OrderServicePort {
@@ -106,6 +116,7 @@ export interface OrderServicePort {
   createOrder: (payload: CreateOrderInput) => Promise<FormattedOrder>;
   confirmOrder: (id: string, actorId?: string) => Promise<FormattedOrder>;
   cancelOrder: (id: string, actorId?: string) => Promise<FormattedOrder>;
+  updateCustomer?: (id: string, payload: unknown) => Promise<FormattedOrder>;
 }
 
 const VALID_ORDER_STATUSES = new Set<OrderStatus>(["PENDING", "CONFIRMED", "CANCELLED"]);
@@ -113,6 +124,10 @@ const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
 const MAX_CUSTOMER_NAME_LENGTH = 120;
+// Telefone com DDD: 10 ou 11 dígitos (fixo/celular), 12 ou 13 com o código do país (55)
+const MIN_CUSTOMER_PHONE_DIGITS = 10;
+const MAX_CUSTOMER_PHONE_DIGITS = 13;
+const CUSTOMER_PHONE_ALLOWED_CHARS = /^[\d\s()+.-]*$/;
 
 const defaultOrderLogger: OrderStatusLogger = (entry) => {
   console.info(JSON.stringify(entry));
@@ -134,6 +149,7 @@ function formatOrder(raw: RawOrderRecord): FormattedOrder {
     orderNumber: raw.orderNumber,
     status: raw.status,
     customerName: raw.customerName ?? null,
+    customerPhone: raw.customerPhone ?? null,
     totalAmount: serializeDecimal(raw.totalAmount),
     items: (raw.items ?? []).map((item) => ({
       id: item.id,
@@ -223,8 +239,62 @@ function parseOptionalCustomerName(rawName: unknown): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
+/**
+ * Valida o telefone opcional da cliente e guarda só os dígitos (ex.: "(81) 99999-8888" -> "81999998888").
+ */
+function parseOptionalCustomerPhone(rawPhone: unknown): string | null {
+  if (rawPhone === undefined || rawPhone === null) {
+    return null;
+  }
+
+  if (typeof rawPhone !== "string") {
+    throw new OrderError("O campo 'customerPhone' deve ser uma string.", 400);
+  }
+
+  const trimmed = rawPhone.trim();
+  if (trimmed === "") {
+    return null;
+  }
+
+  const digits = trimmed.replace(/\D/g, "");
+  if (
+    !CUSTOMER_PHONE_ALLOWED_CHARS.test(trimmed) ||
+    digits.length < MIN_CUSTOMER_PHONE_DIGITS ||
+    digits.length > MAX_CUSTOMER_PHONE_DIGITS
+  ) {
+    throw new OrderError(
+      "O campo 'customerPhone' deve ter de 10 a 13 dígitos, com DDD (ex.: (81) 99999-8888).",
+      400
+    );
+  }
+
+  return digits;
+}
+
+function parseUpdateCustomerPayload(payload: unknown): UpdateOrderCustomerInput {
+  if (!payload || typeof payload !== "object") {
+    throw new OrderError("Payload de contato inválido.", 400);
+  }
+
+  const record = payload as Record<string, unknown>;
+  const data: UpdateOrderCustomerInput = {};
+  if ("customerName" in record) {
+    data.customerName = parseOptionalCustomerName(record.customerName);
+  }
+  if ("customerPhone" in record) {
+    data.customerPhone = parseOptionalCustomerPhone(record.customerPhone);
+  }
+
+  if (Object.keys(data).length === 0) {
+    throw new OrderError("Informe 'customerName' e/ou 'customerPhone' para atualizar.", 400);
+  }
+
+  return data;
+}
+
 function parseCreateOrderPayload(payload: unknown): {
   customerName: string | null;
+  customerPhone: string | null;
   quantityByVariant: Map<string, number>;
 } {
   if (!payload || typeof payload !== "object") {
@@ -237,6 +307,7 @@ function parseCreateOrderPayload(payload: unknown): {
   }
 
   const customerName = parseOptionalCustomerName(record.customerName);
+  const customerPhone = parseOptionalCustomerPhone(record.customerPhone);
   const quantityByVariant = new Map<string, number>();
 
   for (const rawItem of record.items) {
@@ -264,7 +335,7 @@ function parseCreateOrderPayload(payload: unknown): {
     quantityByVariant.set(variantId, (quantityByVariant.get(variantId) ?? 0) + item.quantity);
   }
 
-  return { customerName, quantityByVariant };
+  return { customerName, customerPhone, quantityByVariant };
 }
 
 /**
@@ -321,7 +392,7 @@ export class OrderService implements OrderServicePort {
    * Cria um pedido (`PENDING`) validando produto ativo, estoque suficiente e calculando preços no servidor.
    */
   async createOrder(payload: CreateOrderInput): Promise<FormattedOrder> {
-    const { customerName, quantityByVariant } = parseCreateOrderPayload(payload);
+    const { customerName, customerPhone, quantityByVariant } = parseCreateOrderPayload(payload);
     const variantIds = Array.from(quantityByVariant.keys());
     const variants = await this.orderRepository.findVariantsByIds(variantIds);
     const variantById = new Map(variants.map((variant) => [variant.id, variant]));
@@ -353,6 +424,7 @@ export class OrderService implements OrderServicePort {
 
     const created = await this.orderRepository.createOrder({
       customerName,
+      customerPhone,
       totalAmount: (totalCents / 100).toFixed(2),
       items: itemsToCreate,
     });
@@ -395,6 +467,22 @@ export class OrderService implements OrderServicePort {
     return this.transitionPendingOrder(id, "CANCELLED", actorId, async (order) =>
       this.orderRepository.updateStatus(order.id, "CANCELLED")
     );
+  }
+
+  /**
+   * Atualiza nome e/ou telefone da cliente em qualquer status (só identificação — RNF06).
+   * Não grava log com os dados de contato.
+   */
+  async updateCustomer(id: string, payload: unknown): Promise<FormattedOrder> {
+    const data = parseUpdateCustomerPayload(payload);
+    const existing = await this.findExistingOrderOrThrow(id);
+
+    if (!this.orderRepository.updateCustomer) {
+      throw new OrderError("Atualização de contato indisponível.", 500);
+    }
+
+    const updated = await this.orderRepository.updateCustomer(existing.id, data);
+    return formatOrder(updated);
   }
 
   private async findExistingOrderOrThrow(id: string): Promise<RawOrderRecord> {

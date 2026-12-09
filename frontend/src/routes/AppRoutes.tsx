@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { StoreLayout } from "../components/layout/StoreLayout";
+import { ToastProvider } from "../components/ui";
 import { StoreProvider } from "../contexts/StoreContext";
 import { AdminLoginScreen, ProtectedAdminRoute } from "../pages/admin/AdminLoginScreen";
 import { AdminOrdersScreen } from "../pages/admin/AdminOrdersScreen";
@@ -26,11 +27,13 @@ function findDescriptor(descriptors: RouteDescriptor[], path: string): RouteDesc
 export function AppRoutes() {
   return (
     <Routes>
-      {/* Rotas Públicas da Loja com StoreLayout e StoreProvider */}
+      {/* Rotas Públicas da Loja com StoreLayout, StoreProvider e ToastProvider */}
       <Route
         element={
           <StoreProvider>
-            <StoreLayout />
+            <ToastProvider>
+              <StoreLayout />
+            </ToastProvider>
           </StoreProvider>
         }
       >

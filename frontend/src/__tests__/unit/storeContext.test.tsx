@@ -274,7 +274,7 @@ describe("StoreContext (Cart & Favorites)", () => {
     expect(result.current.cart.items).toEqual([]);
   });
 
-  it("deve manipular favoritos e transferir apenas peças com variante em moveAllFavoritesToCart", () => {
+  it("deve manipular favoritos e enviar à sacola apenas peças com variante em addFavoritesToCart, sem tirá-las dos favoritos (Task #322)", () => {
     const { result } = renderHook(() => useCombinedStore(), { wrapper: createWrapper() });
 
     act(() => {
@@ -286,10 +286,10 @@ describe("StoreContext (Cart & Favorites)", () => {
     expect(result.current.favorites.favoritesCount).toBe(2);
     expect(result.current.favorites.isFavorite("sutia-renda-noir")).toBe(true);
 
-    let transferResult!: ReturnType<typeof result.current.favorites.moveAllFavoritesToCart>;
+    let transferResult!: ReturnType<typeof result.current.favorites.addFavoritesToCart>;
 
     act(() => {
-      transferResult = result.current.favorites.moveAllFavoritesToCart();
+      transferResult = result.current.favorites.addFavoritesToCart();
     });
 
     expect(transferResult.transferredCount).toBe(1);
@@ -301,16 +301,150 @@ describe("StoreContext (Cart & Favorites)", () => {
     });
     expect(transferResult.pendingFavorites).toEqual([FAVORITE_WITHOUT_VARIANT]);
 
-    // Item transferido entrou na sacola e saiu dos favoritos; item sem variante permaneceu pendente
+    // Item com variante entrou na sacola e CONTINUA nos favoritos; o sem variante ficou pendente
     expect(result.current.cart.totalCount).toBe(1);
-    expect(result.current.favorites.favoritesCount).toBe(1);
-    expect(result.current.favorites.isFavorite("sutia-renda-noir")).toBe(false);
+    expect(result.current.favorites.favoritesCount).toBe(2);
+    expect(result.current.favorites.isFavorite("sutia-renda-noir")).toBe(true);
     expect(result.current.favorites.isFavorite("conjunto-microfibra-nude")).toBe(true);
 
     act(() => {
       result.current.favorites.toggleFavorite(FAVORITE_WITHOUT_VARIANT);
     });
-    expect(result.current.favorites.favoritesCount).toBe(0);
+    expect(result.current.favorites.favoritesCount).toBe(1);
+  });
+
+  it("addFavoritesToCart deve respeitar productIds e isAvailable (Task #322)", () => {
+    const { result } = renderHook(() => useCombinedStore(), { wrapper: createWrapper() });
+    const secondFavorite: FavoriteItem = {
+      ...FAVORITE_WITH_VARIANT,
+      productId: "calcinha-renda-rose",
+      name: "Calcinha Renda Rosé",
+      variantId: "var-calcinha-rose-m",
+    };
+
+    act(() => {
+      result.current.favorites.addToFavorites(FAVORITE_WITH_VARIANT);
+      result.current.favorites.addToFavorites(secondFavorite);
+      result.current.favorites.addToFavorites(FAVORITE_WITHOUT_VARIANT);
+    });
+
+    let onlySecond!: ReturnType<typeof result.current.favorites.addFavoritesToCart>;
+    act(() => {
+      onlySecond = result.current.favorites.addFavoritesToCart({
+        productIds: ["calcinha-renda-rose"],
+      });
+    });
+
+    expect(onlySecond.transferredCount).toBe(1);
+    expect(onlySecond.pendingFavorites).toEqual([]);
+    expect(result.current.cart.items.map((item) => item.productId)).toEqual([
+      "calcinha-renda-rose",
+    ]);
+
+    let withAvailability!: ReturnType<typeof result.current.favorites.addFavoritesToCart>;
+    act(() => {
+      withAvailability = result.current.favorites.addFavoritesToCart({
+        isAvailable: (fav) => fav.productId !== "sutia-renda-noir",
+      });
+    });
+
+    // Sutiã marcado como indisponível e o item sem variante ficam pendentes
+    expect(withAvailability.transferredCount).toBe(1);
+    expect(withAvailability.pendingFavorites.map((fav) => fav.productId)).toEqual([
+      "sutia-renda-noir",
+      "conjunto-microfibra-nude",
+    ]);
+    expect(result.current.cart.items).toHaveLength(1);
+    expect(result.current.cart.items[0].quantity).toBe(2);
+    expect(result.current.favorites.favoritesCount).toBe(3);
+  });
+
+  it("setItemQuantity define a quantidade exata, arredonda para baixo e remove com 0 (Task #321)", () => {
+    const { result } = renderHook(() => useCart(), { wrapper: createWrapper() });
+
+    act(() => {
+      result.current.addToCart(SAMPLE_BRA, 1);
+      result.current.addToCart(SAMPLE_PANTY, 1);
+    });
+    const braId = result.current.items[0].id;
+    const pantyId = result.current.items[1].id;
+
+    act(() => {
+      result.current.setItemQuantity(braId, 4.7);
+    });
+    expect(result.current.items[0].quantity).toBe(4);
+    expect(result.current.totalCount).toBe(5);
+
+    act(() => {
+      result.current.setItemQuantity(braId, Number.NaN);
+    });
+    expect(result.current.items[0].quantity).toBe(4);
+
+    act(() => {
+      result.current.setItemQuantity(pantyId, 0);
+    });
+    expect(result.current.items.map((item) => item.id)).toEqual([braId]);
+  });
+
+  it("changeItemVariant troca a variação mantendo a posição e absorve a mesma variação já existente (Task #321)", () => {
+    const { result } = renderHook(() => useCart(), { wrapper: createWrapper() });
+
+    act(() => {
+      result.current.addToCart(SAMPLE_BRA, 1);
+      result.current.addToCart(SAMPLE_PANTY, 1);
+      result.current.addToCart({ ...SAMPLE_BRA, variantId: "var-bra-preto-m", size: "M" }, 2);
+    });
+    const braId = result.current.items[0].id;
+
+    // Troca simples: o item continua na primeira posição com a nova variação
+    let nextId: string | null = null;
+    act(() => {
+      nextId = result.current.changeItemVariant(
+        braId,
+        { ...SAMPLE_BRA, variantId: "var-bra-vinho-g", color: "Vinho", size: "G" },
+        2
+      );
+    });
+    expect(nextId).toBe("sutia-renda-noir-var-bra-vinho-g");
+    expect(result.current.items.map((item) => item.variantId)).toEqual([
+      "var-bra-vinho-g",
+      "var-panty-rosa-m",
+      "var-bra-preto-m",
+    ]);
+    expect(result.current.items[0]).toMatchObject({ color: "Vinho", size: "G", quantity: 2 });
+
+    // Trocar para uma variação que já está na sacola junta os dois itens
+    act(() => {
+      result.current.changeItemVariant(
+        "sutia-renda-noir-var-bra-vinho-g",
+        { ...SAMPLE_BRA, variantId: "var-bra-preto-m", size: "M" },
+        4
+      );
+    });
+    expect(result.current.items.map((item) => item.variantId)).toEqual([
+      "var-bra-preto-m",
+      "var-panty-rosa-m",
+    ]);
+    expect(result.current.items[0].quantity).toBe(4);
+    expect(result.current.totalCount).toBe(5);
+
+    // Dados inválidos não mudam nada
+    act(() => {
+      expect(
+        result.current.changeItemVariant(result.current.items[0].id, SAMPLE_BRA, 0)
+      ).toBeNull();
+      expect(
+        result.current.changeItemVariant(
+          result.current.items[0].id,
+          { ...SAMPLE_BRA, variantId: "" },
+          1
+        )
+      ).toBeNull();
+    });
+    expect(result.current.items.map((item) => item.variantId)).toEqual([
+      "var-bra-preto-m",
+      "var-panty-rosa-m",
+    ]);
   });
 
   it("deve ignorar atualização de quantidade com delta não inteiro ou zero", () => {
@@ -361,7 +495,7 @@ describe("StoreContext (Cart & Favorites)", () => {
     unmount();
   });
 
-  it("moveAllFavoritesToCart deve usar cor padrão e não duplicar em chamadas consecutivas", () => {
+  it("addFavoritesToCart deve usar cor padrão e somar a quantidade em chamadas consecutivas sem duplicar o item", () => {
     const { result } = renderHook(() => useCombinedStore(), { wrapper: createWrapper() });
 
     const favNoHex: FavoriteItem = {
@@ -380,14 +514,14 @@ describe("StoreContext (Cart & Favorites)", () => {
     });
 
     act(() => {
-      result.current.favorites.moveAllFavoritesToCart();
-      result.current.favorites.moveAllFavoritesToCart(); // chamada consecutiva no mesmo tick
+      result.current.favorites.addFavoritesToCart();
+      result.current.favorites.addFavoritesToCart(); // chamada consecutiva no mesmo tick
     });
 
     expect(result.current.cart.items).toHaveLength(1);
     expect(result.current.cart.items[0].colorHex).toBe("#23101B");
-    expect(result.current.cart.items[0].quantity).toBe(1);
-    expect(result.current.favorites.favorites).toHaveLength(0);
+    expect(result.current.cart.items[0].quantity).toBe(2);
+    expect(result.current.favorites.favorites).toHaveLength(1);
   });
 
   it("deve lançar erro claro ao chamar useCart ou useFavorites fora do StoreProvider", () => {

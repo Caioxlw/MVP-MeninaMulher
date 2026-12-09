@@ -1,8 +1,24 @@
-import { CheckCircle2, ClipboardCheck, RefreshCw, ShoppingBag, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  MessageCircle,
+  Pencil,
+  Phone,
+  RefreshCw,
+  ShoppingBag,
+  User,
+  XCircle,
+} from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Alert, Badge, Button, EmptyState, Modal } from "../../components/ui";
+import { Alert, Badge, Button, EmptyState, Input, Modal } from "../../components/ui";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
+import {
+  CUSTOMER_PHONE_ERROR,
+  buildCustomerWhatsAppUrl,
+  formatCustomerPhone,
+  parseCustomerPhone,
+} from "../../services/customerContact";
 import {
   type AdminOrder,
   type OrderStatusFilter,
@@ -15,6 +31,7 @@ import {
   getAdminOrders,
   getOrderStatusMeta,
   sortOrdersNewestFirst,
+  updateAdminOrderCustomer,
 } from "../../services/ordersApi";
 import { formatPriceBRL } from "../../services/productsApi";
 
@@ -26,6 +43,12 @@ export interface AdminOrdersScreenProps {
 type PendingOrderAction = {
   order: AdminOrder;
   type: "CONFIRM" | "CANCEL";
+};
+
+type ContactDraft = {
+  order: AdminOrder;
+  name: string;
+  phone: string;
 };
 
 type ActionFeedbackState = {
@@ -115,6 +138,12 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<ActionFeedbackState | null>(null);
   const actionFeedbackRef = useRef<HTMLDivElement>(null);
+  // Contato da cliente (Task #321 / RNF06): o rascunho fica guardado para a janela animar a saída
+  const [contactDraft, setContactDraft] = useState<ContactDraft | null>(null);
+  const [isContactOpen, setIsContactOpen] = useState(false);
+  const [isSavingContact, setIsSavingContact] = useState(false);
+  const [contactPhoneError, setContactPhoneError] = useState<string | null>(null);
+  const [contactError, setContactError] = useState<string | null>(null);
 
   // No celular o alerta pode ficar fora da tela depois que o modal fecha: rola até ele e foca
   useEffect(() => {
@@ -265,6 +294,72 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
       }
     } finally {
       setIsSubmittingAction(false);
+    }
+  };
+
+  const handleOpenContact = (order: AdminOrder) => {
+    setActionFeedback(null);
+    setContactDraft({
+      order,
+      name: order.customerName ?? "",
+      phone: order.customerPhone ? formatCustomerPhone(order.customerPhone) : "",
+    });
+    setContactPhoneError(null);
+    setContactError(null);
+    setIsContactOpen(true);
+  };
+
+  const handleCloseContact = () => {
+    if (isSavingContact) return;
+    setIsContactOpen(false);
+  };
+
+  const handleSaveContact = async () => {
+    if (!contactDraft || isSavingContact) return;
+    const phone = parseCustomerPhone(contactDraft.phone);
+    if (!phone.ok) {
+      setContactPhoneError(CUSTOMER_PHONE_ERROR);
+      return;
+    }
+
+    const orderTag = formatOrderNumber(contactDraft.order.orderNumber);
+    setIsSavingContact(true);
+    setContactError(null);
+
+    try {
+      const updatedOrder = await updateAdminOrderCustomer(contactDraft.order.id, {
+        customerName: contactDraft.name.trim() || null,
+        customerPhone: phone.digits,
+      });
+      setOrders((prev) => prev.map((item) => (item.id === updatedOrder.id ? updatedOrder : item)));
+      setIsContactOpen(false);
+      setActionFeedback({
+        variant: "success",
+        title: `Contato do pedido ${orderTag} atualizado`,
+        message: "O nome e o telefone ficam salvos só neste pedido.",
+      });
+    } catch (err: unknown) {
+      const apiError = err instanceof OrdersApiError ? err : null;
+      if (apiError?.code === "UNAUTHORIZED") {
+        setIsContactOpen(false);
+        redirectToLogin();
+        return;
+      }
+      const message =
+        err instanceof Error ? err.message : "Não foi possível salvar o contato. Tente novamente.";
+      if (apiError?.code === "NOT_FOUND") {
+        setIsContactOpen(false);
+        setActionFeedback({
+          variant: "error",
+          title: `O pedido ${orderTag} não foi encontrado`,
+          message: `${message} A lista foi atualizada.`,
+        });
+        reloadOrdersSilently();
+        return;
+      }
+      setContactError(message);
+    } finally {
+      setIsSavingContact(false);
     }
   };
 
@@ -427,6 +522,11 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
             const actionsNode = renderOrderActions
               ? renderOrderActions(order)
               : renderDefaultOrderActions(order);
+            const orderTag = formatOrderNumber(order.orderNumber);
+            const hasContact = Boolean(order.customerName || order.customerPhone);
+            const customerWhatsAppUrl = order.customerPhone
+              ? buildCustomerWhatsAppUrl(order.customerPhone, order.orderNumber, order.customerName)
+              : null;
 
             return (
               <article
@@ -459,9 +559,74 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
                   </div>
                 </div>
 
+                {/* Contato opcional da cliente: nome, telefone e atalho para o WhatsApp (Task #321) */}
+                <div
+                  data-testid={`order-contact-${order.id}`}
+                  className="px-4 sm:px-6 py-3 border-b border-brand-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <dl className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <dt className="shrink-0 text-brand-muted">
+                        <User className="w-4 h-4" aria-hidden="true" />
+                        <span className="sr-only">Cliente</span>
+                      </dt>
+                      <dd
+                        className={
+                          order.customerName
+                            ? "font-semibold text-text-primary truncate"
+                            : "text-text-secondary"
+                        }
+                      >
+                        {order.customerName ?? "Nome não informado"}
+                      </dd>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <dt className="shrink-0 text-brand-muted">
+                        <Phone className="w-4 h-4" aria-hidden="true" />
+                        <span className="sr-only">Telefone</span>
+                      </dt>
+                      <dd
+                        className={
+                          order.customerPhone
+                            ? "font-semibold text-text-primary tabular-nums"
+                            : "text-text-secondary"
+                        }
+                      >
+                        {order.customerPhone
+                          ? formatCustomerPhone(order.customerPhone)
+                          : "Telefone não informado"}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {customerWhatsAppUrl && (
+                      <a
+                        href={customerWhatsAppUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Enviar mensagem no WhatsApp para a cliente do pedido ${orderTag}`}
+                        className="m-btn touch-target inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-xl border border-brand-primary bg-brand-primary text-white text-xs font-semibold no-underline hover:opacity-90"
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                        Enviar mensagem
+                      </a>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      leftIcon={<Pencil className="w-4 h-4" />}
+                      aria-label={`${hasContact ? "Editar" : "Adicionar"} contato do pedido ${orderTag}`}
+                      onClick={() => handleOpenContact(order)}
+                    >
+                      {hasContact ? "Editar contato" : "Adicionar contato"}
+                    </Button>
+                  </div>
+                </div>
+
                 {/* Lista de itens separada por linhas sutis (sem caixas aninhadas) */}
                 <ul
-                  aria-label={`Itens do pedido ${formatOrderNumber(order.orderNumber)}`}
+                  aria-label={`Itens do pedido ${orderTag}`}
                   className="divide-y divide-brand-border/60 px-4 sm:px-6"
                 >
                   {order.items.map((item) => (
@@ -568,6 +733,73 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
                 </Badge>
               </div>
             ))}
+          </div>
+        )}
+      </Modal>
+
+      {/* Edição manual do contato da cliente (Task #321 / RNF06) */}
+      <Modal
+        isOpen={isContactOpen}
+        onClose={handleCloseContact}
+        subtitle={
+          contactDraft
+            ? `CONTATO • PEDIDO ${formatOrderNumber(contactDraft.order.orderNumber)}`
+            : undefined
+        }
+        title="Contato da cliente"
+        description="Opcional. Fica salvo só neste pedido, para você identificar a cliente e falar com ela pelo WhatsApp."
+        icon={<User className="w-5 h-5" />}
+        footer={
+          <>
+            <Button variant="secondary" onClick={handleCloseContact} disabled={isSavingContact}>
+              Voltar
+            </Button>
+            <Button
+              variant="primary"
+              loading={isSavingContact}
+              onClick={() => void handleSaveContact()}
+            >
+              Salvar contato
+            </Button>
+          </>
+        }
+      >
+        {contactDraft && (
+          <div className="space-y-3">
+            <Input
+              label="Nome ou apelido"
+              placeholder="Ex.: Amanda Ferreira"
+              value={contactDraft.name}
+              onChange={(e) => {
+                const name = e.target.value;
+                setContactDraft((draft) => (draft ? { ...draft, name } : draft));
+              }}
+              maxLength={120}
+              autoComplete="off"
+              leftIcon={<User className="w-4 h-4" />}
+            />
+            <Input
+              label="WhatsApp / telefone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              placeholder="Ex.: (81) 99999-8888"
+              value={contactDraft.phone}
+              onChange={(e) => {
+                const phone = e.target.value;
+                setContactDraft((draft) => (draft ? { ...draft, phone } : draft));
+                setContactPhoneError(null);
+              }}
+              maxLength={20}
+              error={contactPhoneError ?? undefined}
+              helperText="Com DDD. Deixe em branco para apagar."
+              leftIcon={<Phone className="w-4 h-4" />}
+            />
+            {contactError && (
+              <Alert variant="error" title="Não foi possível salvar o contato">
+                {contactError}
+              </Alert>
+            )}
           </div>
         )}
       </Modal>

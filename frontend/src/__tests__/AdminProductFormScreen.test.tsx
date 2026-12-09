@@ -157,4 +157,20 @@ describe("AdminProductFormScreen - Formulário de Criação e Edição (PBI #92 
     const backBtn = screen.getByRole("button", { name: /Voltar ao Catálogo/i });
     expect(backBtn).toBeDefined();
   });
+
+  it("permite vincular uma cor opcional a uma foto da galeria no formulário do produto", async () => {
+    renderAdminProductFormPage(["/painel/produtos/novo"]);
+
+    await screen.findByRole("heading", { name: "Novo Produto" });
+
+    const urlInput = screen.getByLabelText(/Link \(URL\) da Foto/i);
+    const colorSelect = screen.getByLabelText(/Cor vinculada \(opcional\)/i);
+
+    fireEvent.change(urlInput, { target: { value: "https://cdn.example.com/rubi.webp" } });
+    fireEvent.change(colorSelect, { target: { value: "Vermelho Rubi" } });
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar Foto/i }));
+
+    const imageCard = await screen.findByTestId("product-image-card-0");
+    expect(imageCard.textContent).toContain("Vermelho Rubi");
+  });
 });

@@ -43,6 +43,7 @@ export class ProductImageController {
       const created = await this.productImageService.addProductImage(productId, {
         url: uploadedUrl ?? body.url,
         altText: body.altText,
+        color: body.color,
         position: body.position,
         isPrimary: body.isPrimary,
       });

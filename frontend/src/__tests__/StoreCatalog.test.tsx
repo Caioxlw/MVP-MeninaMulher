@@ -201,10 +201,11 @@ describe("Listagem de Produtos Ativos no Catálogo Público (PBI #20 — RF02, R
     );
     expect(within(auroraCard).getByText(/89,90/)).toBeDefined();
     expect(
-      within(auroraCard).getByText(
+      within(auroraCard).queryByText(
         "Conjunto em renda floral macia com bojo estruturado e calcinha fio duplo."
       )
-    ).toBeDefined();
+    ).toBeNull();
+    expect(within(auroraCard).queryByText("Destaque")).toBeNull();
   });
 
   it("exibe alerta e EmptyState quando a API está offline e permite tentar novamente ao restabelecer a conexão", async () => {
@@ -324,7 +325,7 @@ describe("Filtragem de Produtos por Categoria no Catálogo e Rotas /categoria/:s
     expect(matchesCatalogCategoryFilter(sexShopItem, "Sex Shop")).toBe(true);
   });
 
-  it("permite filtrar os produtos por pílulas de categoria na tela /catalogo e combinar com Cor, Tamanho e Limpar Filtros", async () => {
+  it("Task #319 — não renderiza pílulas de categoria no catálogo e filtra produtos via ?q= combinado com Cor e Tamanho", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -335,7 +336,7 @@ describe("Filtragem de Produtos por Categoria no Catálogo e Rotas /categoria/:s
     );
 
     render(
-      <MemoryRouter initialEntries={[ROUTES.store.catalog]}>
+      <MemoryRouter initialEntries={[`${ROUTES.store.catalog}?q=aurora`]}>
         <AppRoutes />
       </MemoryRouter>
     );
@@ -344,37 +345,15 @@ describe("Filtragem de Produtos por Categoria no Catálogo e Rotas /categoria/:s
       expect(screen.getByText("Conjunto Renda Aurora")).toBeDefined();
     });
 
-    const pillsContainer = screen.getByTestId("catalog-category-pills");
-    const pillTodas = within(pillsContainer).getByRole("button", { name: "Todas" });
-    const pillSutias = within(pillsContainer).getByRole("button", { name: "Sutiãs" });
-    const pillConjuntos = within(pillsContainer).getByRole("button", { name: "Conjuntos" });
-    const pillCalcinhas = within(pillsContainer).getByRole("button", {
-      name: "Calcinhas tradicionais, semi, fio duplo",
-    });
-
-    expect(pillTodas.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByText("3 peças")).toBeDefined();
-
-    // Filtra por Sutiãs
-    fireEvent.click(pillSutias);
-    expect(pillSutias.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByText("Sutiã Push-Up Pérola")).toBeDefined();
-    expect(screen.queryByText("Conjunto Renda Aurora")).toBeNull();
-    expect(screen.queryByText("Baby Doll Cetim Noite")).toBeNull();
+    expect(screen.queryByTestId("catalog-category-pills")).toBeNull();
+    expect(screen.getByTestId("category-carousel")).toBeDefined();
+    expect(screen.queryByText("Sutiã Push-Up Pérola")).toBeNull();
     expect(screen.getByText("1 peças")).toBeDefined();
 
-    // Filtra por Conjuntos
-    fireEvent.click(pillConjuntos);
-    expect(pillConjuntos.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByText("Conjunto Renda Aurora")).toBeDefined();
-    expect(screen.queryByText("Sutiã Push-Up Pérola")).toBeNull();
-
-    // Filtra por Calcinhas (nenhuma ativa no seed -> exibe EmptyState e permite Limpar Filtros)
-    fireEvent.click(pillCalcinhas);
+    fireEvent.click(screen.getByRole("button", { name: "Branco" }));
     expect(screen.getByText("Nenhuma peça encontrada com esses filtros")).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: "Limpar Filtros" }));
-    expect(pillTodas.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("Conjunto Renda Aurora")).toBeDefined();
     expect(screen.getByText("Sutiã Push-Up Pérola")).toBeDefined();
     expect(screen.getByText("Baby Doll Cetim Noite")).toBeDefined();

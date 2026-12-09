@@ -16,5 +16,7 @@ adminOrderRoutes.get("/", orderController.list);
 adminOrderRoutes.get("/:id", orderController.getById);
 adminOrderRoutes.patch("/:id/confirm", orderController.confirm);
 adminOrderRoutes.patch("/:id/cancel", orderController.cancel);
+// Nome e telefone da cliente editáveis pela empresária (Task #321 — RNF06)
+adminOrderRoutes.patch("/:id/customer", orderController.updateCustomer);
 
 export { adminOrderRoutes, publicOrderRoutes };

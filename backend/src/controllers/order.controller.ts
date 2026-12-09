@@ -65,6 +65,19 @@ export class OrderController {
     }
   };
 
+  updateCustomer = async (req: Request, res: Response): Promise<void> => {
+    try {
+      if (!this.orderService.updateCustomer) {
+        res.status(500).json({ error: "Erro interno ao processar pedidos." });
+        return;
+      }
+      const updated = await this.orderService.updateCustomer(extractOrderId(req), req.body);
+      res.status(200).json(updated);
+    } catch (error) {
+      this.handleError(error, res);
+    }
+  };
+
   private handleError(error: unknown, res: Response): void {
     if (error instanceof OrderError) {
       res

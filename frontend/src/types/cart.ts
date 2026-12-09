@@ -34,9 +34,17 @@ export interface FavoriteItem {
   size?: string;
 }
 
-export interface MoveFavoritesToCartResult {
+export interface AddFavoritesToCartOptions {
+  /** IDs dos produtos favoritados a enviar à sacola. Se omitido, usa todos os favoritos. */
+  productIds?: string[];
+  /** Regra extra de disponibilidade (ex.: estoque da variação no catálogo). */
+  isAvailable?: (favorite: FavoriteItem) => boolean;
+}
+
+export interface AddFavoritesToCartResult {
   transferredCount: number;
   transferredItems: CartItem[];
+  /** Favoritos que não foram para a sacola (sem variação definida ou indisponíveis). */
   pendingFavorites: FavoriteItem[];
 }
 
@@ -46,6 +54,14 @@ export interface CartContextValue {
   totalAmount: number;
   addToCart: (item: AddToCartInput, quantity?: number) => void;
   updateQuantity: (id: string, delta: number) => void;
+  /** Define a quantidade exata de um item; 0 ou menos remove o item (Task #321). */
+  setItemQuantity: (id: string, quantity: number) => void;
+  /**
+   * Troca a variação (cor/tamanho) de um item mantendo a posição na sacola. Se a nova variação
+   * já estiver na sacola, as duas viram um item só com a quantidade informada (Task #321).
+   * Retorna o id do item atualizado, ou null se os dados forem inválidos.
+   */
+  changeItemVariant: (id: string, item: AddToCartInput, quantity: number) => string | null;
   removeFromCart: (id: string) => void;
   clearCart: () => void;
 }
@@ -58,5 +74,6 @@ export interface FavoritesContextValue {
   toggleFavorite: (item: FavoriteItem) => void;
   isFavorite: (productId: string) => boolean;
   clearFavorites: () => void;
-  moveAllFavoritesToCart: () => MoveFavoritesToCartResult;
+  /** Adiciona favoritos à sacola sem removê-los da lista de favoritos (Task #322). */
+  addFavoritesToCart: (options?: AddFavoritesToCartOptions) => AddFavoritesToCartResult;
 }

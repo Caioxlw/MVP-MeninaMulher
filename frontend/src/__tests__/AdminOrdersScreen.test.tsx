@@ -432,8 +432,8 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     }
 
     for (const orderId of ["ord-42", "ord-19"]) {
-      const card = screen.getByTestId(`order-card-${orderId}`);
-      expect(within(card).queryByRole("button")).toBeNull();
+      const actions = screen.getByTestId(`order-actions-${orderId}`);
+      expect(within(actions).queryByRole("button")).toBeNull();
     }
   });
 
@@ -477,14 +477,17 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     const updatedCard = screen.getByTestId("order-card-ord-1");
     expect(updatedCard.getAttribute("data-order-status")).toBe("CONFIRMED");
     expect(within(updatedCard).getByText("Confirmado")).toBeDefined();
-    expect(within(updatedCard).queryByRole("button")).toBeNull();
+    expect(within(screen.getByTestId("order-actions-ord-1")).queryByRole("button")).toBeNull();
 
     // Alerta de sucesso acessível, sem interromper o leitor de tela, rolado e focado
     const successAlert = within(feedback).getByRole("status");
     expect(within(successAlert).getByText("Pedido #0001 confirmado com sucesso")).toBeDefined();
     expect(within(successAlert).getByText(/debitadas automaticamente do estoque/)).toBeDefined();
     expect(within(feedback).queryByRole("alert")).toBeNull();
-    expect(document.activeElement).toBe(feedback);
+    // O foco e a rolagem acontecem num efeito logo depois do alerta aparecer: espera por eles
+    await waitFor(() => {
+      expect(document.activeElement).toBe(feedback);
+    });
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
   });
 
@@ -517,7 +520,7 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     const updatedCard = screen.getByTestId("order-card-ord-1");
     expect(updatedCard.getAttribute("data-order-status")).toBe("CANCELLED");
     expect(within(updatedCard).getByText("Cancelado")).toBeDefined();
-    expect(within(updatedCard).queryByRole("button")).toBeNull();
+    expect(within(screen.getByTestId("order-actions-ord-1")).queryByRole("button")).toBeNull();
 
     const successAlert = within(feedback).getByRole("status");
     expect(within(successAlert).getByText("Pedido #0001 cancelado")).toBeDefined();
@@ -718,7 +721,10 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     expect(
       within(errorAlert).getByText("Estoque insuficiente para Sutiã Renda Noir (M / Preto).")
     ).toBeDefined();
-    expect(document.activeElement).toBe(feedback);
+    // O foco vai para o alerta num efeito logo depois dele aparecer: espera em vez de conferir na hora
+    await waitFor(() => {
+      expect(document.activeElement).toBe(feedback);
+    });
 
     // Sem falso positivo: o pedido continua pendente e a lista não é recarregada
     expect(screen.queryByRole("dialog")).toBeNull();

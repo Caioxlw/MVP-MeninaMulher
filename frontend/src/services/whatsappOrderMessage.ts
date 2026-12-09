@@ -125,9 +125,11 @@ export function consumeNextLocalOrderNumber(
 export async function resolveOrderNumberForCheckout(
   items: CartItem[],
   storage: Storage | undefined = globalThis.localStorage,
-  customerName?: string
+  customerName?: string,
+  customerPhone?: string | null
 ): Promise<CheckoutOrderNumberResult> {
   const trimmedCustomer = customerName?.trim();
+  const trimmedPhone = customerPhone?.trim();
   let response: Response;
   try {
     response = await fetch("/api/orders", {
@@ -141,6 +143,7 @@ export async function resolveOrderNumberForCheckout(
           quantity: item.quantity,
         })),
         ...(trimmedCustomer ? { customerName: trimmedCustomer } : {}),
+        ...(trimmedPhone ? { customerPhone: trimmedPhone } : {}),
       }),
     });
   } catch {
@@ -207,8 +210,13 @@ export function buildWhatsAppOrderMessageLines(input: WhatsAppOrderMessageInput)
   const trimmedCustomer = input.customerName?.trim() || "";
   const trimmedNotes = input.notes?.trim() || "";
 
+  // Com nome, a saudação já apresenta a cliente (Task #321)
+  const greeting = trimmedCustomer
+    ? `Olá, Menina Mulher Lingerie! Aqui é ${trimmedCustomer} e gostaria de fazer o pedido:`
+    : "Olá, Menina Mulher Lingerie! Gostaria de fazer o pedido:";
+
   const lines: Array<string | null> = [
-    "Olá, Menina Mulher Lingerie! Gostaria de fazer o pedido:",
+    greeting,
     `Pedido: ${orderTag}`,
     ...items.map(
       (item) =>
@@ -218,7 +226,6 @@ export function buildWhatsAppOrderMessageLines(input: WhatsAppOrderMessageInput)
     ),
     `Quantidade total: ${totalPiecesLabel}`,
     `Forma de envio: ${shippingText}`,
-    trimmedCustomer ? `Cliente: ${trimmedCustomer}` : null,
     trimmedNotes ? `Obs: ${trimmedNotes}` : null,
     `Total: ${formatOrderCurrencyBRL(calculatedTotalAmount)}`,
   ];

@@ -1,20 +1,82 @@
-import { Heart, ShoppingBag } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Alert, Button, EmptyState, ProductCard } from "../../components/ui";
-import { useCart, useFavorites } from "../../contexts/StoreContext";
+import { Heart, ShoppingBag, Ban } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  Alert,
+  Badge,
+  Button,
+  Checkbox,
+  ColorSwatch,
+  EmptyState,
+  useToast,
+  type BadgeVariant,
+} from "../../components/ui";
+import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
+import { useFavorites } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import { fetchPublicProducts, type CatalogProductItem } from "../../services/catalogApi";
+import { formatOrderCurrencyBRL } from "../../services/whatsappOrderMessage";
+import type { FavoriteItem } from "../../types/cart";
+
+interface FavoriteAvailability {
+  hasCompleteVariant: boolean;
+  isProductOutOfStock: boolean;
+  isVariantUnavailable: boolean;
+  canAddToBag: boolean;
+  badge: { label: string; variant: BadgeVariant } | null;
+}
+
+function resolveFavoriteAvailability(
+  fav: FavoriteItem,
+  catalogMatch: CatalogProductItem | undefined
+): FavoriteAvailability {
+  const hasCompleteVariant = Boolean(
+    fav.variantId?.trim() && fav.color?.trim() && fav.size?.trim()
+  );
+  const isProductOutOfStock = catalogMatch?.stockStatus === "out_of_stock";
+  // Sem catálogo carregado (API fora do ar), confia no dado salvo; o back-end valida o estoque no pedido.
+  const variant = catalogMatch?.variants.find((v) => v.id === fav.variantId);
+  const isVariantUnavailable =
+    hasCompleteVariant && Boolean(catalogMatch) && (!variant || variant.stock <= 0);
+
+  let badge: FavoriteAvailability["badge"] = null;
+  if (isProductOutOfStock) {
+    badge = { label: "Esgotado", variant: "outOfStock" };
+  } else if (isVariantUnavailable) {
+    badge = { label: "Tamanho/cor esgotado", variant: "outOfStock" };
+  } else if (catalogMatch?.stockStatus === "low_stock") {
+    badge = { label: "Últimas unidades", variant: "lowStock" };
+  }
+
+  return {
+    hasCompleteVariant,
+    isProductOutOfStock,
+    isVariantUnavailable,
+    canAddToBag: hasCompleteVariant && !isProductOutOfStock && !isVariantUnavailable,
+    badge,
+  };
+}
 
 /**
  * C11 — Tela de Favoritos (/favoritos)
+ * Task #322 / PBI #318: cards no padrão horizontal da sacola com caixa de seleção,
+ * adicionar à sacola sem tirar o item dos favoritos e sem redirecionar, e toasts de feedback.
  */
 export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const navigate = useNavigate();
-  const { favorites, favoritesCount, removeFromFavorites, clearFavorites, moveAllFavoritesToCart } =
-    useFavorites();
-  const { addToCart } = useCart();
+  const { showToast } = useToast();
+  const {
+    favorites,
+    favoritesCount,
+    addToFavorites,
+    removeFromFavorites,
+    clearFavorites,
+    addFavoritesToCart,
+  } = useFavorites();
   const [catalogById, setCatalogById] = useState<Record<string, CatalogProductItem>>({});
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [quickAddProduct, setQuickAddProduct] = useState<CatalogProductItem | null>(null);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [transferNotice, setTransferNotice] = useState<{
     variant: "warning" | "success" | "info";
     title: string;
@@ -41,19 +103,117 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
     };
   }, []);
 
-  const handleClearFavorites = () => {
-    setTransferNotice(null);
-    clearFavorites();
+  // Seleção considera apenas favoritos que ainda existem na lista
+  const selectedFavorites = useMemo(
+    () => favorites.filter((fav) => selectedIds.has(fav.productId)),
+    [favorites, selectedIds]
+  );
+  const selectedCount = selectedFavorites.length;
+  const allSelected = favorites.length > 0 && selectedCount === favorites.length;
+
+  const isAvailableForBag = (fav: FavoriteItem) =>
+    resolveFavoriteAvailability(fav, catalogById[fav.productId]).canAddToBag;
+
+  const goToBag = () => navigate(ROUTES.store.bag);
+
+  const toggleSelected = (productId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(productId)) {
+        next.delete(productId);
+      } else {
+        next.add(productId);
+      }
+      return next;
+    });
   };
 
-  const handleAddAllToBag = () => {
+  const handleToggleSelectAll = () => {
+    setSelectedIds(allSelected ? new Set() : new Set(favorites.map((fav) => fav.productId)));
+  };
+
+  const restoreFavorites = (items: FavoriteItem[]) => {
+    for (const item of items) addToFavorites(item);
+  };
+
+  const handleRemoveOne = (fav: FavoriteItem) => {
+    removeFromFavorites(fav.productId);
+    showToast({
+      variant: "info",
+      title: "Removido dos favoritos",
+      description: fav.name,
+      action: { label: "Desfazer", onClick: () => addToFavorites(fav) },
+    });
+  };
+
+  const handleRemoveSelected = () => {
+    const removed = selectedFavorites;
+    if (removed.length === 0) return;
+    for (const fav of removed) removeFromFavorites(fav.productId);
+    setSelectedIds(new Set());
+    setTransferNotice(null);
+    showToast({
+      variant: "info",
+      title:
+        removed.length === 1
+          ? "1 peça removida dos favoritos"
+          : `${removed.length} peças removidas dos favoritos`,
+      action: { label: "Desfazer", onClick: () => restoreFavorites(removed) },
+    });
+  };
+
+  const handleClearFavorites = () => {
+    const removed = favorites;
+    setTransferNotice(null);
+    setSelectedIds(new Set());
+    clearFavorites();
+    showToast({
+      variant: "info",
+      title: "Favoritos limpos",
+      action: { label: "Desfazer", onClick: () => restoreFavorites(removed) },
+    });
+  };
+
+  const handleAddOneToBag = (fav: FavoriteItem) => {
+    if (!isAvailableForBag(fav)) {
+      // Com o catálogo carregado, escolhe cor/tamanho ali mesmo; sem ele, vai para a página da peça
+      const catalogMatch = catalogById[fav.productId];
+      if (catalogMatch) setQuickAddProduct(catalogMatch);
+      else navigate(`/produto/${fav.productId}`);
+      return;
+    }
+
+    addFavoritesToCart({ productIds: [fav.productId], isAvailable: isAvailableForBag });
+    showToast({
+      variant: "success",
+      title: "Adicionado à sacola",
+      description: `${fav.name} • ${fav.color} • ${fav.size}`,
+      action: { label: "Ver sacola", onClick: goToBag },
+    });
+  };
+
+  const handleAddSelectionToBag = () => {
     if (favorites.length === 0) return;
 
-    const result = moveAllFavoritesToCart();
+    const result = addFavoritesToCart({
+      productIds: selectedCount > 0 ? selectedFavorites.map((fav) => fav.productId) : undefined,
+      isAvailable: isAvailableForBag,
+    });
+
+    if (result.transferredCount > 0) {
+      setSelectedIds(new Set());
+    }
 
     if (result.pendingFavorites.length === 0 && result.transferredCount > 0) {
       setTransferNotice(null);
-      navigate(ROUTES.store.bag);
+      showToast({
+        variant: "success",
+        title:
+          result.transferredCount === 1
+            ? "1 peça adicionada à sacola"
+            : `${result.transferredCount} peças adicionadas à sacola`,
+        action: { label: "Ver sacola", onClick: goToBag },
+      });
       return;
     }
 
@@ -75,6 +235,11 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
       showBagAction: false,
     });
   };
+
+  const addButtonLabel =
+    selectedCount > 0
+      ? `Adicionar selecionados à sacola (${selectedCount})`
+      : "Adicionar todos à sacola";
 
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-6">
@@ -98,19 +263,24 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {favorites.length > 0 && (
-            <Button variant="secondary" size="sm" onClick={handleClearFavorites}>
-              Limpar Favoritos
-            </Button>
-          )}
+          {favorites.length > 0 &&
+            (selectedCount > 0 ? (
+              <Button variant="secondary" size="sm" onClick={handleRemoveSelected}>
+                Remover selecionados
+              </Button>
+            ) : (
+              <Button variant="secondary" size="sm" onClick={handleClearFavorites}>
+                Limpar Favoritos
+              </Button>
+            ))}
           <Button
             variant="primary"
             size="sm"
             disabled={favorites.length === 0}
-            onClick={handleAddAllToBag}
+            onClick={handleAddSelectionToBag}
           >
             <ShoppingBag className="w-4 h-4" />
-            Adicionar todos à sacola
+            {addButtonLabel}
           </Button>
         </div>
       </div>
@@ -125,7 +295,7 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
           {transferNotice.showBagAction && (
             <button
               type="button"
-              onClick={() => navigate(ROUTES.store.bag)}
+              onClick={goToBag}
               className="font-bold underline text-brand-primary ml-2 cursor-pointer"
             >
               Ir para a Sacola →
@@ -142,76 +312,157 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
           onAction={() => navigate(ROUTES.store.catalog)}
         />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {favorites.map((fav) => {
-            const catalogMatch = catalogById[fav.productId];
-            const hasCompleteVariant = Boolean(
-              fav.variantId?.trim() && fav.color?.trim() && fav.size?.trim()
-            );
-            const isOutOfStock = catalogMatch?.stockStatus === "out_of_stock";
+        <section aria-label="Peças favoritas" className="space-y-3">
+          <Checkbox
+            checked={allSelected}
+            indeterminate={selectedCount > 0 && !allSelected}
+            onChange={handleToggleSelectAll}
+            className="px-1 text-sm font-semibold text-brand-plum"
+            label={
+              <span>
+                Selecionar todos
+                {selectedCount > 0 && (
+                  <span
+                    data-testid="favorites-selected-count"
+                    className="text-brand-muted font-normal"
+                  >
+                    {" "}
+                    ({selectedCount} {selectedCount === 1 ? "selecionada" : "selecionadas"})
+                  </span>
+                )}
+              </span>
+            }
+          />
 
-            const cardSubtitle =
-              catalogMatch?.subtitle ??
-              (hasCompleteVariant
-                ? `Cor ${fav.color} • Tamanho ${fav.size}`
-                : "Selecione tamanho e cor na página do produto");
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
+            {favorites.map((fav) => {
+              const catalogMatch = catalogById[fav.productId];
+              const availability = resolveFavoriteAvailability(fav, catalogMatch);
+              const imageUrl = fav.imageUrl ?? catalogMatch?.imageUrl;
+              const imageKey = imageUrl ? `${fav.productId}:${imageUrl}` : "";
+              const showImage = Boolean(imageUrl) && !failedImages[imageKey];
+              const productPath = `/produto/${fav.productId}`;
+              const isSelected = selectedIds.has(fav.productId);
 
-            const cardSizes = catalogMatch?.sizes ?? (fav.size ? [fav.size] : undefined);
-            const cardColors = catalogMatch?.colors ?? (fav.colorHex ? [fav.colorHex] : undefined);
+              return (
+                <article
+                  key={fav.productId}
+                  data-testid={`favorite-card-${fav.productId}`}
+                  className={`bg-brand-surface border rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col gap-3 transition-colors duration-150 ${
+                    isSelected
+                      ? "border-brand-primary/60"
+                      : "border-brand-border hover:border-brand-primary/30"
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <Checkbox
+                      checked={isSelected}
+                      onChange={() => toggleSelected(fav.productId)}
+                      aria-label={`Selecionar ${fav.name}`}
+                      className="-ml-1.5 shrink-0 self-center"
+                    />
 
-            const handleCardAction = () => {
-              if (hasCompleteVariant && fav.variantId && fav.color && fav.size && !isOutOfStock) {
-                addToCart(
-                  {
-                    productId: fav.productId,
-                    variantId: fav.variantId,
-                    name: fav.name,
-                    category: fav.category,
-                    color: fav.color,
-                    colorHex: fav.colorHex || "#23101B",
-                    size: fav.size,
-                    unitPrice: fav.price,
-                    imageUrl: fav.imageUrl,
-                    imageAlt: fav.imageAlt,
-                  },
-                  1
-                );
-                removeFromFavorites(fav.productId);
-                navigate(ROUTES.store.bag);
-                return;
-              }
+                    <Link
+                      to={productPath}
+                      aria-label={`Ver detalhes de ${fav.name}`}
+                      className="shrink-0 rounded-xl"
+                    >
+                      {showImage ? (
+                        <img
+                          src={imageUrl}
+                          alt={fav.imageAlt || catalogMatch?.imageAlt || fav.name}
+                          onError={() => setFailedImages((prev) => ({ ...prev, [imageKey]: true }))}
+                          className={`w-20 h-24 object-cover rounded-xl bg-brand-soft border border-brand-border ${
+                            availability.isProductOutOfStock ? "grayscale opacity-65" : ""
+                          }`}
+                        />
+                      ) : (
+                        <div className="w-20 h-24 rounded-xl bg-brand-soft border border-brand-border flex flex-col items-center justify-center p-2">
+                          <span className="text-[9px] font-bold uppercase text-brand-primary text-center leading-tight mb-1">
+                            {fav.category}
+                          </span>
+                          <span className="font-editorial font-bold text-brand-plum">MM</span>
+                        </div>
+                      )}
+                    </Link>
 
-              navigate(`/produto/${fav.productId}`);
-            };
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">
+                        {fav.category}
+                      </p>
+                      <h2 className="font-editorial text-base sm:text-lg font-bold text-brand-plum leading-snug">
+                        <Link to={productPath} className="hover:text-brand-primary">
+                          {fav.name}
+                        </Link>
+                      </h2>
+                      {availability.hasCompleteVariant ? (
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-brand-muted">
+                          <ColorSwatch colorName={fav.color} colorHex={fav.colorHex} size="xs" />
+                          <span>
+                            Cor: <strong className="text-text-primary">{fav.color}</strong>
+                          </span>
+                          <span aria-hidden="true">•</span>
+                          <span>
+                            Tamanho: <strong className="text-text-primary">{fav.size}</strong>
+                          </span>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-brand-muted">
+                          Selecione tamanho e cor na página do produto
+                        </p>
+                      )}
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <span className="font-editorial text-lg font-bold text-brand-plum">
+                          {formatOrderCurrencyBRL(fav.price)}
+                        </span>
+                        {availability.badge && (
+                          <Badge variant={availability.badge.variant}>
+                            {availability.badge.label}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
 
-            return (
-              <ProductCard
-                key={fav.productId}
-                id={fav.productId}
-                name={fav.name}
-                category={fav.category}
-                subtitle={cardSubtitle}
-                price={fav.price}
-                installmentText={catalogMatch?.installmentText}
-                imageUrl={fav.imageUrl ?? catalogMatch?.imageUrl}
-                imageAlt={fav.imageAlt || catalogMatch?.imageAlt || fav.name}
-                sizes={cardSizes}
-                colors={cardColors}
-                badgeText={catalogMatch?.badgeText}
-                stockStatus={catalogMatch?.stockStatus ?? "available"}
-                isFavorite={true}
-                onToggleFavorite={(id) => removeFromFavorites(id)}
-                actionLabel={
-                  hasCompleteVariant && !isOutOfStock
-                    ? "Adicionar à sacola"
-                    : "Escolher tamanho e cor"
-                }
-                onAction={handleCardAction}
-              />
-            );
-          })}
-        </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveOne(fav)}
+                      aria-label={`Remover ${fav.name} dos favoritos`}
+                      aria-pressed={true}
+                      className="touch-target -mr-1.5 -mt-1 shrink-0 rounded-full inline-flex items-center justify-center text-brand-primary hover:bg-brand-soft transition-colors cursor-pointer"
+                    >
+                      <Heart className="w-4 h-4 fill-brand-primary" />
+                    </button>
+                  </div>
+
+                  {availability.isProductOutOfStock ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      fullWidth
+                      disabled
+                      leftIcon={<Ban className="w-4 h-4" />}
+                    >
+                      Indisponível
+                    </Button>
+                  ) : (
+                    <Button
+                      variant={availability.canAddToBag ? "primary" : "secondary"}
+                      size="sm"
+                      fullWidth
+                      leftIcon={<ShoppingBag className="w-4 h-4" />}
+                      onClick={() => handleAddOneToBag(fav)}
+                    >
+                      {availability.canAddToBag ? "Adicionar à sacola" : "Escolher tamanho e cor"}
+                    </Button>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
       )}
+
+      <QuickAddToBagModal product={quickAddProduct} onClose={() => setQuickAddProduct(null)} />
     </div>
   );
 }
