@@ -302,6 +302,29 @@ describe("Task #217 — Tela de Favoritos conectada ao StoreContext (/favoritos)
     expect(readCart()).toEqual([]);
   });
 
+  it("Escolher tamanho e cor abre o seletor rápido quando a peça está no catálogo", async () => {
+    saveFavorites([{ ...FAV_AURORA, variantId: "var-aurora-m", color: "Preto", size: "M" }]);
+    renderAt(ROUTES.store.favorites);
+
+    await waitFor(() => {
+      expect(favoriteCard("prod-aurora-1").getByText("Tamanho/cor esgotado")).toBeDefined();
+    });
+    fireEvent.click(
+      favoriteCard("prod-aurora-1").getByRole("button", { name: "Escolher tamanho e cor" })
+    );
+
+    // Continua nos favoritos; a única variação com estoque (Vermelho Rubi / P) já vem escolhida
+    const modal = within(screen.getByRole("dialog", { name: "Conjunto Renda Aurora" }));
+    expect(screen.getByText("Meus Favoritos")).toBeDefined();
+    expect(modal.getByTestId("quick-size-option-P").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(modal.getByRole("button", { name: "Adicionar à sacola" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(readCart()).toHaveLength(1);
+    expect(readCart()[0]).toMatchObject({ variantId: "var-aurora-p", size: "P", quantity: 1 });
+    expect(toastRegion().getByText("Adicionado à sacola")).toBeDefined();
+  });
+
   it("marca variação esgotada e produto esgotado conforme o catálogo", async () => {
     saveFavorites([
       { ...FAV_AURORA, variantId: "var-aurora-m", color: "Preto", size: "M" },

@@ -10,6 +10,7 @@ import {
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, ProductCard } from "../../components/ui";
+import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
 import { StoreCategoryCarousel } from "../../components/store/StoreCategoryCarousel";
 import { STORE_INFO } from "../../config/storeConfig";
 import { useFavorites } from "../../contexts/StoreContext";
@@ -29,6 +30,7 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState<number>(0);
+  const [quickAddProduct, setQuickAddProduct] = useState<CatalogProductItem | null>(null);
   const { isFavorite } = useFavorites();
   const toggleFavorite = useFavoriteToggle();
   const searchQuery = searchParams.get("q") ?? "";
@@ -156,7 +158,8 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
                 isFavorite={isFavorite(product.id)}
                 onToggleFavorite={() => toggleFavorite(mapCatalogProductToFavorite(product))}
                 onCardClick={(id) => navigate(`/produto/${id}`)}
-                onAction={(id) => navigate(`/produto/${id}`)}
+                actionLabel="Adicionar à sacola"
+                onAction={() => setQuickAddProduct(product)}
               />
             ))}
           </div>
@@ -168,6 +171,7 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
             onAction={clearSearchQuery}
           />
         )}
+        <QuickAddToBagModal product={quickAddProduct} onClose={() => setQuickAddProduct(null)} />
       </section>
 
       {/* Seção Editorial "Nossa Essência" */}

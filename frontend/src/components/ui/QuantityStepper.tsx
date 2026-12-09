@@ -13,6 +13,8 @@ export interface QuantityStepperProps {
   /** Nome da peça para os rótulos acessíveis ("Aumentar quantidade de ..."). */
   itemLabel?: string;
   disabled?: boolean;
+  /** data-testid do campo digitável (útil em telas com mais de um seletor). */
+  inputTestId?: string;
 }
 
 /**
@@ -27,6 +29,7 @@ export function QuantityStepper({
   max,
   itemLabel,
   disabled = false,
+  inputTestId,
 }: QuantityStepperProps) {
   const [draft, setDraft] = useState(String(value));
   const [syncedValue, setSyncedValue] = useState(value);
@@ -82,6 +85,7 @@ export function QuantityStepper({
         type="text"
         inputMode="numeric"
         pattern="[0-9]*"
+        data-testid={inputTestId}
         aria-label={`Quantidade${suffix}`}
         value={draft}
         disabled={disabled}

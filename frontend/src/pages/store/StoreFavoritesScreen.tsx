@@ -11,6 +11,7 @@ import {
   useToast,
   type BadgeVariant,
 } from "../../components/ui";
+import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
 import { useFavorites } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import { fetchPublicProducts, type CatalogProductItem } from "../../services/catalogApi";
@@ -74,6 +75,7 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
   } = useFavorites();
   const [catalogById, setCatalogById] = useState<Record<string, CatalogProductItem>>({});
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [quickAddProduct, setQuickAddProduct] = useState<CatalogProductItem | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [transferNotice, setTransferNotice] = useState<{
     variant: "warning" | "success" | "info";
@@ -174,7 +176,10 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
 
   const handleAddOneToBag = (fav: FavoriteItem) => {
     if (!isAvailableForBag(fav)) {
-      navigate(`/produto/${fav.productId}`);
+      // Com o catálogo carregado, escolhe cor/tamanho ali mesmo; sem ele, vai para a página da peça
+      const catalogMatch = catalogById[fav.productId];
+      if (catalogMatch) setQuickAddProduct(catalogMatch);
+      else navigate(`/produto/${fav.productId}`);
       return;
     }
 
@@ -456,6 +461,8 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
           </div>
         </section>
       )}
+
+      <QuickAddToBagModal product={quickAddProduct} onClose={() => setQuickAddProduct(null)} />
     </div>
   );
 }

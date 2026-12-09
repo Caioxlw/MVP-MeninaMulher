@@ -1,15 +1,7 @@
-import {
-  Ban,
-  ChevronLeft,
-  ChevronRight,
-  Heart,
-  Minus,
-  Plus,
-  Ruler,
-  ShoppingBag,
-} from "lucide-react";
+import { Ban, ChevronLeft, ChevronRight, Heart, Ruler, ShoppingBag } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
 import {
   Alert,
   Badge,
@@ -17,6 +9,8 @@ import {
   ColorSwatch,
   EmptyState,
   ProductCard,
+  QuantityStepper,
+  useToast,
   type ProductStockStatus,
 } from "../../components/ui";
 import { useCart, useFavorites } from "../../contexts/StoreContext";
@@ -193,12 +187,12 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
     productId: "",
     value: 1,
   });
-  const [addedFeedbackProductId, setAddedFeedbackProductId] = useState<string | null>(null);
+  const [quickAddProduct, setQuickAddProduct] = useState<CatalogProductItem | null>(null);
+  const { showToast } = useToast();
 
   const selectedSize =
     selectedSizeState.productId === targetId ? selectedSizeState.size : firstAvailableSize;
   const qty = qtyState.productId === targetId ? qtyState.value : 1;
-  const addedFeedback = addedFeedbackProductId === targetId;
 
   const effectiveSize = sizeOptions.some((s) => s.size === selectedSize && s.availability.available)
     ? selectedSize
@@ -313,7 +307,6 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
 
   const handleSelectColor = (color: string, available: boolean) => {
     if (!available) return;
-    setAddedFeedbackProductId(null);
     setSelectedColorState({ productId: targetId, color });
     setQtyState({ productId: targetId, value: 1 });
     const matchedImageIdx = colorImageIndexMap.get(color.trim().toLowerCase());
@@ -343,7 +336,6 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
 
   const handleSelectSize = (size: string, available: boolean) => {
     if (!available) return;
-    setAddedFeedbackProductId(null);
     setSelectedSizeState({ productId: targetId, size });
     setQtyState({ productId: targetId, value: 1 });
   };
@@ -367,7 +359,12 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
       effectiveQty
     );
 
-    setAddedFeedbackProductId(targetId);
+    showToast({
+      variant: "success",
+      title: "Adicionado à sacola",
+      description: `${effectiveQty}x ${product.name} • ${effectiveColor} • ${effectiveSize}`,
+      action: { label: "Ver sacola", onClick: () => navigate(ROUTES.store.bag) },
+    });
   };
 
   return (
@@ -399,24 +396,6 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
         <span aria-hidden="true">›</span>
         <span className="font-medium text-brand-plum">{product.name}</span>
       </nav>
-
-      {addedFeedback && canAddToBag && (
-        <Alert
-          variant="success"
-          title="Adicionado à sacola!"
-          onClose={() => setAddedFeedbackProductId(null)}
-        >
-          {effectiveQty}x {product.name} ({effectiveColor}, Tam {effectiveSize}) foi salvo na sua
-          sacola.{" "}
-          <button
-            type="button"
-            onClick={() => navigate(ROUTES.store.bag)}
-            className="font-bold underline text-brand-primary ml-2 cursor-pointer"
-          >
-            Ir para a Sacola →
-          </button>
-        </Alert>
-      )}
 
       {/* Grid Principal do Produto: Galeria à Esquerda + Seleção à Direita */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
@@ -712,37 +691,15 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
 
           {/* Quantidade + Botão Adicionar à Sacola */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
-            <div className="inline-flex items-center justify-between bg-brand-surface border border-brand-border rounded-xl p-1">
-              <button
-                type="button"
-                aria-label="Diminuir quantidade"
-                disabled={!canAddToBag || effectiveQty <= 1}
-                onClick={() => {
-                  setAddedFeedbackProductId(null);
-                  setQtyState({ productId: targetId, value: Math.max(1, qty - 1) });
-                }}
-                className="min-w-11 min-h-11 rounded-lg text-brand-plum hover:bg-brand-soft disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
-              >
-                <Minus className="w-4 h-4" />
-              </button>
-              <span
-                data-testid="detail-selected-qty"
-                className="min-w-[36px] text-center text-sm font-semibold"
-              >
-                {effectiveQty}
-              </span>
-              <button
-                type="button"
-                aria-label="Aumentar quantidade"
-                disabled={!canAddToBag || effectiveQty >= maxSelectableQty}
-                onClick={() => {
-                  setAddedFeedbackProductId(null);
-                  setQtyState({ productId: targetId, value: Math.min(maxSelectableQty, qty + 1) });
-                }}
-                className="min-w-11 min-h-11 rounded-lg text-brand-plum hover:bg-brand-soft disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
+            <div className="self-start sm:self-auto">
+              <QuantityStepper
+                value={effectiveQty}
+                min={1}
+                max={maxSelectableQty}
+                disabled={!canAddToBag}
+                inputTestId="detail-selected-qty"
+                onChange={(next) => setQtyState({ productId: targetId, value: next })}
+              />
             </div>
 
             <Button
@@ -810,12 +767,15 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                 isFavorite={isFavorite(item.id)}
                 onToggleFavorite={() => toggleFavorite(mapCatalogProductToFavorite(item))}
                 onCardClick={(id) => navigate(`/produto/${id}`)}
-                onAction={(id) => navigate(`/produto/${id}`)}
+                actionLabel="Adicionar à sacola"
+                onAction={() => setQuickAddProduct(item)}
               />
             ))}
           </div>
         </section>
       )}
+
+      <QuickAddToBagModal product={quickAddProduct} onClose={() => setQuickAddProduct(null)} />
     </div>
   );
 }
