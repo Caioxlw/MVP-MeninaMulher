@@ -197,6 +197,31 @@ describe("Serviço de pedidos administrativos — ordersApi (Task #221 / PBI #30
         "updatedAt",
       ]);
     });
+
+    it("normaliza customerName ausente, nulo ou não-string para null em getAdminOrders", async () => {
+      mockFetch(
+        jsonResponse({
+          data: [
+            { ...API_ORDER_NEWER, id: "ord-null", customerName: null },
+            {
+              ...API_ORDER_NEWER,
+              id: "ord-num",
+              createdAt: "2026-11-19T14:30:00.000Z",
+              customerName: 12345,
+            },
+            { ...API_ORDER_OLDER, id: "ord-omitted" },
+          ],
+          meta: { page: 1, limit: 20, total: 3, totalPages: 1 },
+        })
+      );
+
+      const result = await getAdminOrders();
+      expect(result.data.map((order) => [order.id, order.customerName])).toEqual([
+        ["ord-null", null],
+        ["ord-num", null],
+        ["ord-omitted", null],
+      ]);
+    });
   });
 
   describe("tratamento de erros sem fallback demo", () => {
@@ -647,5 +672,43 @@ describe("Criação pública de pedidos — createPublicOrder (Task #271 / PBI #
     expect(errRateLimit.code).toBe("UNKNOWN");
     expect(errRateLimit.status).toBe(429);
     expect(errRateLimit.message).toBe("Muitas tentativas. Tente novamente em instantes.");
+  });
+
+  it("não envia Authorization mesmo com sessão admin ativa e normaliza customerName da resposta 201", async () => {
+    seedDemoAdminSession();
+    const fetchMock = mockFetch(
+      jsonResponse({ ...API_ORDER_OLDER, orderNumber: 88, customerName: "  Ana Paula  " }, 201)
+    );
+
+    const created = await createPublicOrder({
+      items: [{ variantId: "var-1", quantity: 1 }],
+      customerName: "Ana Paula",
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.headers).toEqual({ "Content-Type": "application/json" });
+    expect(created.customerName).toBe("Ana Paula");
+  });
+
+  it("aplica mensagens padrão em 400/422/404 sem error e rejeita 201 com orderNumber inválido", async () => {
+    mockFetch(
+      jsonResponse({}, 400),
+      jsonResponse({ message: "Quantidade excede o estoque." }, 422),
+      jsonResponse(null, 404),
+      jsonResponse({ ...API_ORDER_OLDER, orderNumber: "77" }, 201)
+    );
+
+    const err400 = await captureError(createPublicOrder(VALID_PAYLOAD));
+    const err422 = await captureError(createPublicOrder(VALID_PAYLOAD));
+    const err404 = await captureError(createPublicOrder(VALID_PAYLOAD));
+    const errInvalid = await captureError(createPublicOrder(VALID_PAYLOAD));
+
+    expect(err400.code).toBe("VALIDATION");
+    expect(err400.message).toBe("Não foi possível validar os itens do pedido.");
+    expect(err422.code).toBe("VALIDATION");
+    expect(err422.message).toBe("Quantidade excede o estoque.");
+    expect(err404.code).toBe("NOT_FOUND");
+    expect(err404.message).toBe("Variação de produto não encontrada.");
+    expect(errInvalid.code).toBe("UNKNOWN");
   });
 });
