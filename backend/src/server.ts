@@ -9,6 +9,7 @@ import { requireAdminAuth } from "./middlewares/auth.middleware";
 import { authRoutes } from "./routes/auth.routes";
 import { categoryRoutes } from "./routes/category.routes";
 import { adminColorRoutes, colorRoutes } from "./routes/color.routes";
+import { adminEventsRoutes, publicEventsRoutes } from "./routes/events.routes";
 import { adminOrderRoutes, publicOrderRoutes } from "./routes/order.routes";
 import { adminProductRoutes, productRoutes } from "./routes/product.routes";
 
@@ -48,6 +49,11 @@ const apiLimiter = rateLimit({
 // Middlewares
 app.use(cors(corsOptions));
 app.use(express.json());
+
+// Rotas SSE registradas antes do apiLimiter global para não consumir o limite de 300 req/15min
+app.use("/api/events", publicEventsRoutes);
+app.use("/api/admin/events", adminEventsRoutes);
+
 app.use(apiLimiter);
 
 // Disponibiliza as imagens da pasta uploads publicamente

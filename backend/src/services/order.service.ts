@@ -1,4 +1,5 @@
 import type { OrderStatus } from "@prisma/client";
+import { emitOrderCreated, emitOrderUpdated, emitStockUpdated } from "../lib/realtime";
 import {
   buildStatusChangedMessage,
   type CreateOrderRepositoryInput,
@@ -507,6 +508,19 @@ export class OrderService implements OrderServicePort {
       timestamp: new Date().toISOString(),
     });
 
+    emitOrderCreated({
+      orderId: created.id,
+      orderNumber: created.orderNumber,
+      status: created.status,
+      customerName: created.customerName ?? null,
+      totalAmount: serializeDecimal(created.totalAmount),
+    });
+    emitStockUpdated({
+      action: "order_created",
+      orderId: created.id,
+      variantIds,
+    });
+
     return formatOrder(created);
   }
 
@@ -589,6 +603,18 @@ export class OrderService implements OrderServicePort {
       newStatus: updated.status,
       ...(actorId ? { actorId } : {}),
       timestamp: new Date().toISOString(),
+    });
+
+    emitOrderUpdated({
+      orderId: updated.id,
+      orderNumber: updated.orderNumber,
+      previousStatus: existing.status,
+      status: updated.status,
+    });
+    emitStockUpdated({
+      action: targetStatus === "CONFIRMED" ? "order_confirmed" : "order_cancelled",
+      orderId: updated.id,
+      variantIds: (updated.items ?? []).map((item) => item.variantId),
     });
 
     return formatOrder(updated);

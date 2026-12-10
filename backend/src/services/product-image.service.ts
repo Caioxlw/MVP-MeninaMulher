@@ -1,4 +1,5 @@
 import type { Product, ProductImage } from "@prisma/client";
+import { emitCatalogUpdated } from "../lib/realtime";
 import { ProductImageRepository } from "../repositories/product-image.repository";
 import { ProductRepository } from "../repositories/product.repository";
 
@@ -127,13 +128,15 @@ export class ProductImageService implements ProductImageServicePort {
     const wantsPrimary = parseOptionalBoolean(input?.isPrimary) || requestedPosition === 0;
 
     if (existingImages.length === 0) {
-      return this.imageRepository.create({
+      const created = await this.imageRepository.create({
         productId,
         url: trimmedUrl,
         altText: resolvedAltText,
         color: resolvedColor,
         position: 0,
       });
+      emitCatalogUpdated({ action: "created", entity: "image", productId, imageId: created.id });
+      return created;
     }
 
     if (wantsPrimary) {
@@ -150,6 +153,7 @@ export class ProductImageService implements ProductImageServicePort {
         ...existingImages.map((img, idx) => ({ id: img.id, position: idx + 1 })),
       ];
       await this.imageRepository.reorderPositions(reorderUpdates);
+      emitCatalogUpdated({ action: "created", entity: "image", productId, imageId: created.id });
       return { ...created, position: 0 };
     }
 
@@ -174,6 +178,7 @@ export class ProductImageService implements ProductImageServicePort {
       );
     }
 
+    emitCatalogUpdated({ action: "created", entity: "image", productId, imageId: created.id });
     return created;
   }
 
@@ -218,13 +223,16 @@ export class ProductImageService implements ProductImageServicePort {
       );
 
       if (nextAltText !== existing.altText || colorChanged) {
-        return this.imageRepository.update(imageId, {
+        const updated = await this.imageRepository.update(imageId, {
           altText: nextAltText,
           ...(colorChanged ? { color: nextColor } : {}),
           position: clampedIndex,
         });
+        emitCatalogUpdated({ action: "updated", entity: "image", productId, imageId });
+        return updated;
       }
 
+      emitCatalogUpdated({ action: "updated", entity: "image", productId, imageId });
       return {
         ...existing,
         altText: nextAltText,
@@ -233,10 +241,12 @@ export class ProductImageService implements ProductImageServicePort {
       };
     }
 
-    return this.imageRepository.update(imageId, {
+    const updated = await this.imageRepository.update(imageId, {
       altText: nextAltText,
       ...(colorChanged ? { color: nextColor } : {}),
     });
+    emitCatalogUpdated({ action: "updated", entity: "image", productId, imageId });
+    return updated;
   }
 
   async deleteProductImage(productId: string, imageId: string): Promise<void> {
@@ -255,5 +265,7 @@ export class ProductImageService implements ProductImageServicePort {
         remaining.map((img, idx) => ({ id: img.id, position: idx }))
       );
     }
+
+    emitCatalogUpdated({ action: "deleted", entity: "image", productId, imageId });
   }
 }

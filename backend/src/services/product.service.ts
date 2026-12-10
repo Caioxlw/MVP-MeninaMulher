@@ -1,4 +1,5 @@
 import { Product } from "@prisma/client";
+import { emitCatalogUpdated } from "../lib/realtime";
 import { CategoryRepository } from "../repositories/category.repository";
 import {
   CreateProductData,
@@ -94,7 +95,15 @@ export class ProductService {
       categoryId,
     };
 
-    return this.productRepository.create(data);
+    const created = await this.productRepository.create(data);
+    emitCatalogUpdated({
+      action: "created",
+      entity: "product",
+      productId: created.id,
+      productName: created.name,
+      active: created.active,
+    });
+    return created;
   }
 
   async updateProduct(id: string, input: UpdateProductInput): Promise<Product> {
@@ -146,7 +155,15 @@ export class ProductService {
       updateData.categoryId = input.categoryId;
     }
 
-    return this.productRepository.update(id, updateData);
+    const updated = await this.productRepository.update(id, updateData);
+    emitCatalogUpdated({
+      action: "updated",
+      entity: "product",
+      productId: updated.id,
+      productName: updated.name,
+      active: updated.active,
+    });
+    return updated;
   }
 
   async deleteProduct(id: string): Promise<void> {
@@ -165,6 +182,12 @@ export class ProductService {
 
     try {
       await this.productRepository.delete(id);
+      emitCatalogUpdated({
+        action: "deleted",
+        entity: "product",
+        productId: existing.id,
+        productName: existing.name,
+      });
     } catch {
       throw new ProductError(
         "Não é possível excluir fisicamente um produto que já possui pedidos vinculados. Oculte o produto (active: false) para retirá-lo da vitrine mantendo o histórico de vendas.",
