@@ -648,7 +648,7 @@ describe("Task #321 — quantidade digitada, confirmação ao zerar, barra fixa 
   it("sobe os toasts acima da barra fixa enquanto há peças e desfaz ao sair da sacola", () => {
     mockFetchRoutes();
     const { unmount } = renderBagScreen(SAMPLE_ITEMS);
-    expect(document.documentElement.style.getPropertyValue("--toast-mobile-bottom")).toBe("8rem");
+    expect(document.documentElement.style.getPropertyValue("--toast-mobile-bottom")).toBe("8.5rem");
 
     unmount();
     expect(document.documentElement.style.getPropertyValue("--toast-mobile-bottom")).toBe("");

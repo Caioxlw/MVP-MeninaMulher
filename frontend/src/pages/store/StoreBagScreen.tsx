@@ -1,6 +1,7 @@
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
   Copy,
   ExternalLink,
   MessageCircle,
@@ -10,7 +11,7 @@ import {
   User,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Alert,
   Badge,
@@ -54,7 +55,7 @@ interface LastSentOrderState {
 }
 
 /** Distância do toast até a base da tela quando a barra fixa da sacola aparece (celular). */
-const TOAST_OFFSET_WITH_BAG_BAR = "8rem";
+const TOAST_OFFSET_WITH_BAG_BAR = "8.5rem";
 const PREVIEW_PANEL_ID = "whatsapp-order-preview-panel";
 
 /**
@@ -62,6 +63,15 @@ const PREVIEW_PANEL_ID = "whatsapp-order-preview-panel";
  */
 export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  /** Volta para a tela anterior; aberta por link direto, leva ao catálogo (Task #350). */
+  const handleGoBack = () => {
+    if (location.key !== "default") {
+      navigate(-1);
+      return;
+    }
+    navigate(ROUTES.store.catalog);
+  };
   const { items, addToCart, setItemQuantity, changeItemVariant, removeFromCart, clearCart } =
     useCart();
   const { showToast } = useToast();
@@ -369,6 +379,15 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
       {/* Cabeçalho da Sacola */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            data-testid="bag-back-button"
+            onClick={handleGoBack}
+            className="touch-target shrink-0 inline-flex items-center gap-1 pl-2 pr-3.5 rounded-full border border-brand-primary/40 bg-brand-blush/60 text-sm font-bold text-brand-primary-hover shadow-xs hover:bg-brand-primary hover:border-brand-primary hover:text-white transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+            Voltar
+          </button>
           <h1 className="font-editorial text-2xl sm:text-3xl md:text-4xl font-bold text-brand-plum">
             {descriptor.title}
           </h1>
@@ -686,7 +705,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
       {hasItems && (
         <div
           data-testid="bag-mobile-bar"
-          className="m-bar-in md:hidden fixed inset-x-0 bottom-[53px] z-30 bg-brand-surface border-t border-brand-border shadow-[0_-6px_16px_rgba(82,1,57,0.08)] px-4 py-2.5 flex items-center justify-between gap-3"
+          className="m-bar-in md:hidden fixed inset-x-0 bottom-14 z-30 bg-brand-surface border-t border-brand-border shadow-[0_-6px_16px_rgba(82,1,57,0.08)] px-4 py-2.5 flex items-center justify-between gap-3"
         >
           <div className="min-w-0">
             <p className="text-[11px] text-brand-muted leading-tight">Total ({piecesLabel})</p>

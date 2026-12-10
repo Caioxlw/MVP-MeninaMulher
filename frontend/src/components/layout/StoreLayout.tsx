@@ -56,6 +56,44 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
   const favoritesBadgeRef = useRef<HTMLSpanElement>(null);
   usePulseOnIncrease(bagBadgeRef, resolvedBagCount);
   usePulseOnIncrease(favoritesBadgeRef, resolvedFavoritesCount);
+  const hideMobileNav = location.pathname.startsWith("/produto/");
+  const isCatalogRoute =
+    location.pathname.startsWith(ROUTES.store.catalog) ||
+    location.pathname.startsWith("/categoria");
+  const mobileNavItems = [
+    {
+      key: "home",
+      label: "Início",
+      path: ROUTES.store.home,
+      icon: Home,
+      active: location.pathname === ROUTES.store.home,
+      count: 0,
+    },
+    {
+      key: "catalog",
+      label: "Catálogo",
+      path: ROUTES.store.catalog,
+      icon: Grid,
+      active: isCatalogRoute,
+      count: 0,
+    },
+    {
+      key: "favorites",
+      label: "Favoritos",
+      path: ROUTES.store.favorites,
+      icon: Heart,
+      active: location.pathname === ROUTES.store.favorites,
+      count: resolvedFavoritesCount,
+    },
+    {
+      key: "bag",
+      label: "Sacola",
+      path: ROUTES.store.bag,
+      icon: ShoppingBag,
+      active: location.pathname === ROUTES.store.bag,
+      count: resolvedBagCount,
+    },
+  ];
   const isSearchableListingRoute =
     location.pathname === ROUTES.store.home ||
     location.pathname === ROUTES.store.catalog ||
@@ -502,40 +540,42 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           </div>
         </footer>
 
-        {/* Navegação Inferior Mobile da Loja (< 768px) */}
-        <nav
-          aria-label="Navegação inferior mobile da loja"
-          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-brand-surface border-t border-brand-border px-4 py-1 flex items-center justify-around"
-        >
-          <Link
-            to={ROUTES.store.home}
-            aria-current={location.pathname === ROUTES.store.home ? "page" : undefined}
-            className={`touch-target flex flex-col items-center justify-center px-3 py-1 text-xs font-semibold no-underline ${
-              location.pathname === ROUTES.store.home ? "text-brand-primary" : "text-brand-muted"
-            }`}
+        {/* Navegação Inferior Mobile da Loja (< 768px): sacola e favoritos ao alcance do polegar.
+            No produto, a faixa de compra ocupa o rodapé no lugar dela; na sacola, a faixa de envio
+            fica logo acima (Task #350) */}
+        {!hideMobileNav && (
+          <nav
+            aria-label="Navegação inferior mobile da loja"
+            className="md:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-brand-surface border-t border-brand-border grid grid-cols-4"
           >
-            <Home className="w-5 h-5" />
-            <span>Início</span>
-          </Link>
-          <Link
-            to={ROUTES.store.catalog}
-            aria-current={
-              location.pathname.startsWith(ROUTES.store.catalog) ||
-              location.pathname.startsWith("/categoria")
-                ? "page"
-                : undefined
-            }
-            className={`touch-target flex flex-col items-center justify-center px-3 py-1 text-xs font-semibold no-underline ${
-              location.pathname.startsWith(ROUTES.store.catalog) ||
-              location.pathname.startsWith("/categoria")
-                ? "text-brand-primary"
-                : "text-brand-muted"
-            }`}
-          >
-            <Grid className="w-5 h-5" />
-            <span>Coleções</span>
-          </Link>
-        </nav>
+            {mobileNavItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  aria-current={item.active ? "page" : undefined}
+                  aria-label={item.count > 0 ? `${item.label} (${item.count})` : undefined}
+                  data-testid={`store-bottom-link-${item.key}`}
+                  className={`touch-target relative flex flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold no-underline ${
+                    item.active ? "text-brand-primary" : "text-brand-muted"
+                  }`}
+                >
+                  <Icon className="w-5 h-5" aria-hidden="true" />
+                  <span>{item.label}</span>
+                  {item.count > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1 left-1/2 ml-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-primary text-white text-[10px] font-bold leading-[18px] text-center"
+                    >
+                      {item.count > 99 ? "99+" : item.count}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
       </div>
 
       {/* Menu Gaveta Mobile (C02 Menu Gaveta Mobile) */}
