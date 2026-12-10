@@ -33,6 +33,7 @@ import {
   type CreateColorInput,
 } from "../../services/colorsApi";
 import { ProductsApiError } from "../../services/productsApi";
+import { useRealtimeSubscription } from "../../services/realtimeEvents";
 import {
   StockApiError,
   type StockProductGroup,
@@ -120,32 +121,50 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
     });
   }, [navigate, location.pathname]);
 
-  const loadStockData = useCallback(async () => {
-    setIsLoading(true);
-    setErrorBanner(null);
-    try {
-      const { groups, isDemo } = await fetchAdminStockGroups();
-      setStockGroups(groups);
-      setIsDemoData(isDemo);
-      setNewProductId((prev) =>
-        groups.length > 0 && (!prev || !groups.some((g) => g.id === prev)) ? groups[0].id : prev
-      );
-    } catch (err) {
-      if (err instanceof ProductsApiError && err.code === "UNAUTHORIZED") {
-        redirectToLogin();
-        return;
+  const loadStockData = useCallback(
+    async (options?: { silent?: boolean }) => {
+      const silent = options?.silent ?? false;
+      if (!silent) {
+        setIsLoading(true);
+        setErrorBanner(null);
       }
-      setErrorBanner({
-        title: "Erro ao carregar estoque",
-        message:
-          err instanceof Error
-            ? err.message
-            : "Não foi possível carregar os dados de estoque da API.",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  }, [redirectToLogin]);
+      try {
+        const { groups, isDemo } = await fetchAdminStockGroups();
+        setStockGroups(groups);
+        setIsDemoData(isDemo);
+        setNewProductId((prev) =>
+          groups.length > 0 && (!prev || !groups.some((g) => g.id === prev)) ? groups[0].id : prev
+        );
+      } catch (err) {
+        if (err instanceof ProductsApiError && err.code === "UNAUTHORIZED") {
+          redirectToLogin();
+          return;
+        }
+        if (!silent) {
+          setErrorBanner({
+            title: "Erro ao carregar estoque",
+            message:
+              err instanceof Error
+                ? err.message
+                : "Não foi possível carregar os dados de estoque da API.",
+          });
+        }
+      } finally {
+        if (!silent) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [redirectToLogin]
+  );
+
+  const reloadStockSilently = useCallback(() => {
+    void loadStockData({ silent: true });
+  }, [loadStockData]);
+
+  useRealtimeSubscription("admin", ["stock.updated", "catalog.updated"], reloadStockSilently, {
+    debounceMs: 300,
+  });
 
   useEffect(() => {
     void loadStockData();

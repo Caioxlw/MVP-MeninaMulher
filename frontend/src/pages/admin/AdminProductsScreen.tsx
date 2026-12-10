@@ -1,5 +1,5 @@
 import { AlertTriangle, Edit3, Eye, EyeOff, Plus, Search, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, Input, Modal } from "../../components/ui";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
@@ -18,6 +18,7 @@ import {
   getTotalStock,
   toggleProductActive,
 } from "../../services/productsApi";
+import { useRealtimeSubscription } from "../../services/realtimeEvents";
 
 export interface AdminProductsLocationState {
   flashMessage?: string;
@@ -48,9 +49,22 @@ export function AdminProductsScreen({ descriptor }: { descriptor: RouteDescripto
   const [conflictProduct, setConflictProduct] = useState<Product | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [isMutatingId, setIsMutatingId] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const isSilentReloadRef = useRef(false);
+
+  const reloadProductsSilently = useCallback(() => {
+    isSilentReloadRef.current = true;
+    setReloadTick((tick) => tick + 1);
+  }, []);
+
+  useRealtimeSubscription("admin", ["catalog.updated", "stock.updated"], reloadProductsSilently, {
+    debounceMs: 300,
+  });
 
   useEffect(() => {
     let active = true;
+    const silent = isSilentReloadRef.current;
+    isSilentReloadRef.current = false;
 
     getAdminProducts()
       .then((result) => {
@@ -68,9 +82,13 @@ export function AdminProductsScreen({ descriptor }: { descriptor: RouteDescripto
           });
           return;
         }
-        setErrorMessage(
-          err instanceof Error ? err.message : "Não foi possível carregar os produtos do catálogo."
-        );
+        if (!silent) {
+          setErrorMessage(
+            err instanceof Error
+              ? err.message
+              : "Não foi possível carregar os produtos do catálogo."
+          );
+        }
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -79,7 +97,7 @@ export function AdminProductsScreen({ descriptor }: { descriptor: RouteDescripto
     return () => {
       active = false;
     };
-  }, [location.pathname, navigate]);
+  }, [location.pathname, navigate, reloadTick]);
 
   const counts = useMemo(() => countProductsByStatus(products), [products]);
 

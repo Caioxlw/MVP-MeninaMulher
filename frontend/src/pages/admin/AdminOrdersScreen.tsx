@@ -40,6 +40,7 @@ import {
   updateAdminOrderCustomer,
 } from "../../services/ordersApi";
 import { formatPriceBRL } from "../../services/productsApi";
+import { useRealtimeSubscription } from "../../services/realtimeEvents";
 
 export interface AdminOrdersScreenProps {
   descriptor: RouteDescriptor;
@@ -176,6 +177,7 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const isSilentReloadRef = useRef(false);
   const [pendingAction, setPendingAction] = useState<PendingOrderAction | null>(null);
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<ActionFeedbackState | null>(null);
@@ -214,6 +216,8 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
 
   useEffect(() => {
     let active = true;
+    const silent = isSilentReloadRef.current;
+    isSilentReloadRef.current = false;
 
     getAdminOrders(statusFilter === "ALL" ? {} : { status: statusFilter })
       .then((result) => {
@@ -228,11 +232,13 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
           redirectToLogin();
           return;
         }
-        setErrorMessage(
-          err instanceof Error
-            ? err.message
-            : "Não foi possível carregar os pedidos. Tente novamente."
-        );
+        if (!silent) {
+          setErrorMessage(
+            err instanceof Error
+              ? err.message
+              : "Não foi possível carregar os pedidos. Tente novamente."
+          );
+        }
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -266,6 +272,7 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   const handleFilterChange = (nextFilter: OrderStatusFilter) => {
     // Mesmo filtro: a busca não roda de novo, então não liga o carregamento (ficaria preso)
     if (nextFilter === statusFilter) return;
+    isSilentReloadRef.current = false;
     setIsLoading(true);
     setErrorMessage(null);
     setActionFeedback(null);
@@ -273,6 +280,7 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   };
 
   const handleRetry = () => {
+    isSilentReloadRef.current = false;
     setIsLoading(true);
     setErrorMessage(null);
     setActionFeedback(null);
@@ -280,9 +288,14 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   };
 
   /** Recarrega a lista sem o esqueleto de carregamento e sem apagar o alerta da última ação. */
-  const reloadOrdersSilently = () => {
+  const reloadOrdersSilently = useCallback(() => {
+    isSilentReloadRef.current = true;
     setReloadTick((tick) => tick + 1);
-  };
+  }, []);
+
+  useRealtimeSubscription("admin", ["order.created", "order.updated"], reloadOrdersSilently, {
+    debounceMs: 300,
+  });
 
   const handleCloseActionModal = () => {
     if (isSubmittingAction) return;

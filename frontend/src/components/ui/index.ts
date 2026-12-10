@@ -8,6 +8,7 @@ export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { Input, type InputProps } from "./Input";
 export { Modal, type ModalProps } from "./Modal";
 export { ProductCard, type ProductCardProps, type ProductStockStatus } from "./ProductCard";
+export { RealtimeToast, type RealtimeToastProps } from "./RealtimeToast";
 export { QuantityStepper, type QuantityStepperProps } from "./QuantityStepper";
 export {
   MAX_VISIBLE_TOASTS,
