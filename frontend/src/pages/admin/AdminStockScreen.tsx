@@ -83,7 +83,13 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
     );
     return created;
   }
-  const [statusFilter, setStatusFilter] = useState<StockFilterStatus>("all");
+  // O resumo do painel abre o Estoque já filtrado (?filtro=low_stock, Task #352)
+  const [statusFilter, setStatusFilter] = useState<StockFilterStatus>(() => {
+    const fromUrl = new URLSearchParams(location.search).get("filtro");
+    return fromUrl === "regular" || fromUrl === "low_stock" || fromUrl === "out_of_stock"
+      ? fromUrl
+      : "all";
+  });
 
   const [lastUpdatedText, setLastUpdatedText] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<ErrorBannerState | null>(null);
@@ -692,6 +698,7 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
               key={tab.id}
               type="button"
               onClick={() => setStatusFilter(tab.id)}
+              aria-pressed={statusFilter === tab.id}
               className={`min-h-11 px-3.5 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                 statusFilter === tab.id
                   ? "bg-brand-primary text-white"

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { AdminOrdersSummary } from "../../components/admin/AdminOrdersSummary";
 import { SoldOutNoticeModal } from "../../components/admin/SoldOutNoticeModal";
 import { Alert, Badge, Button, EmptyState, Input, Modal } from "../../components/ui";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
@@ -22,6 +23,7 @@ import {
 } from "../../services/customerContact";
 import {
   type AdminOrder,
+  type AdminOrdersSummary as AdminOrdersSummaryData,
   type OrderStatusFilter,
   OrdersApiError,
   type OrdersPaginationMeta,
@@ -30,6 +32,7 @@ import {
   formatOrderDateTime,
   formatOrderNumber,
   getAdminOrders,
+  getAdminOrdersSummary,
   getOrderStatusMeta,
   sortOrdersNewestFirst,
   updateAdminOrderCustomer,
@@ -126,7 +129,10 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>("ALL");
+  // O painel abre no que precisa de ação: os pedidos pendentes (Task #352)
+  const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>("PENDING");
+  const [summary, setSummary] = useState<AdminOrdersSummaryData | null>(null);
+  const [summaryTick, setSummaryTick] = useState(0);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [meta, setMeta] = useState<OrdersPaginationMeta>({
     page: 1,
@@ -204,7 +210,29 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
     };
   }, [statusFilter, reloadTick, redirectToLogin]);
 
+  // Resumo e contadores das abas: some em caso de falha, sem atrapalhar a lista de pedidos
+  useEffect(() => {
+    let active = true;
+    getAdminOrdersSummary()
+      .then((result) => {
+        if (active) setSummary(result);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        if (err instanceof OrdersApiError && err.code === "UNAUTHORIZED") {
+          redirectToLogin();
+          return;
+        }
+        setSummary(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reloadTick, summaryTick, redirectToLogin]);
+
   const handleFilterChange = (nextFilter: OrderStatusFilter) => {
+    // Mesmo filtro: a busca não roda de novo, então não liga o carregamento (ficaria preso)
+    if (nextFilter === statusFilter) return;
     setIsLoading(true);
     setErrorMessage(null);
     setActionFeedback(null);
@@ -256,6 +284,7 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
       }
 
       const orderTag = formatOrderNumber(updatedOrder.orderNumber);
+      setSummaryTick((tick) => tick + 1);
       setPendingAction(null);
       setActionFeedback(
         type === "CONFIRM"
@@ -447,6 +476,15 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
         </div>
       </header>
 
+      {summary && (
+        <AdminOrdersSummary
+          summary={summary}
+          onShowPending={() => handleFilterChange("PENDING")}
+          onShowConfirmed={() => handleFilterChange("CONFIRMED")}
+          onShowLowStock={() => navigate(`${ROUTES.admin.stock}?filtro=low_stock`)}
+        />
+      )}
+
       {/* Barra de filtros por status */}
       <div
         role="group"
@@ -468,6 +506,14 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
               }`}
             >
               {filter.label}
+              {summary && (
+                <span
+                  data-testid={`order-filter-count-${filter.id}`}
+                  className={`ml-1.5 tabular-nums ${isSelected ? "text-white/85" : "text-brand-muted"}`}
+                >
+                  {summary.orders[filter.id]}
+                </span>
+              )}
             </button>
           );
         })}

@@ -259,6 +259,47 @@ export function getOrderStatusMeta(status: OrderStatus): { label: string; varian
   return ORDER_STATUS_META[status] ?? { label: String(status || "—"), variant: "neutral" };
 }
 
+/** Resumo do painel (`GET /api/admin/orders/summary`, Task #352). */
+export interface AdminOrdersSummary {
+  orders: Record<OrderStatusFilter, number>;
+  month: { start: string; end: string; confirmedCount: number; confirmedTotal: number };
+  lowStock: { variants: number; maxUnits: number };
+}
+
+export async function getAdminOrdersSummary(): Promise<AdminOrdersSummary> {
+  const body = (await fetchAdminOrdersApi(
+    "/api/admin/orders/summary",
+    {},
+    {
+      validationMessage: "Não foi possível carregar o resumo do painel.",
+      unknownMessage: "Não foi possível carregar o resumo do painel. Tente de novo.",
+    }
+  )) as Partial<AdminOrdersSummary> | null;
+
+  if (!body?.orders || !body.month || !body.lowStock) {
+    throw new OrdersApiError("UNKNOWN", "Resposta inesperada ao carregar o resumo do painel.", 200);
+  }
+
+  return {
+    orders: {
+      ALL: toNumber(body.orders.ALL),
+      PENDING: toNumber(body.orders.PENDING),
+      CONFIRMED: toNumber(body.orders.CONFIRMED),
+      CANCELLED: toNumber(body.orders.CANCELLED),
+    },
+    month: {
+      start: String(body.month.start ?? ""),
+      end: String(body.month.end ?? ""),
+      confirmedCount: toNumber(body.month.confirmedCount),
+      confirmedTotal: toNumber(body.month.confirmedTotal),
+    },
+    lowStock: {
+      variants: toNumber(body.lowStock.variants),
+      maxUnits: toNumber(body.lowStock.maxUnits),
+    },
+  };
+}
+
 export async function getAdminOrders(
   params: GetAdminOrdersParams = {}
 ): Promise<PaginatedOrdersResult> {
