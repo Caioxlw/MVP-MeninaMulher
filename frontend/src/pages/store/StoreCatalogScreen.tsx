@@ -4,6 +4,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, Modal, ProductCard } from "../../components/ui";
 import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
 import { StoreCategoryCarousel } from "../../components/store/StoreCategoryCarousel";
+import { STORE_INFO } from "../../config/storeConfig";
 import { useFavorites } from "../../contexts/StoreContext";
 import { useFavoriteToggle } from "../../hooks/useFavoriteToggle";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
@@ -417,7 +418,7 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
           <Button
             variant="primary"
             size="sm"
-            onClick={() => window.open("https://wa.me/5511987654321", "_blank")}
+            onClick={() => window.open(STORE_INFO.whatsappUrl, "_blank", "noopener,noreferrer")}
           >
             <MessageCircle className="w-4 h-4" />
             Chamar no WhatsApp

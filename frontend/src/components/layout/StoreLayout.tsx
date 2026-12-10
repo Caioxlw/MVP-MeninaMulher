@@ -439,43 +439,24 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           aria-label="Rodapé da loja"
           className="bg-brand-soft border-t border-brand-border text-text-secondary pb-20 md:pb-0"
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-            {/* Coluna 1: Identidade */}
+          {/* Rodapé enxuto: as categorias já estão no menu do topo, na gaveta e no carrossel, e
+              o contato aparece só aqui (sem repetir a seção do início) */}
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 md:py-8 grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-8">
+            {/* Identidade */}
             <div>
-              <p className="font-editorial text-xl font-bold text-brand-plum mb-2">
+              <p className="font-editorial text-lg font-bold text-brand-plum mb-1">
                 MM <span className="text-brand-primary">{STORE_INFO.name}</span>
               </p>
-              <p className="text-xs leading-relaxed text-brand-muted mb-3">{STORE_INFO.slogan}</p>
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-primary">
-                • Boutique Exclusiva
-              </span>
+              <p className="text-xs leading-relaxed text-brand-muted">{STORE_INFO.slogan}</p>
+              <p className="mt-1 text-xs text-brand-muted">Instagram: {STORE_INFO.instagram}</p>
             </div>
 
-            {/* Coluna 2: Categorias Oficiais */}
+            {/* Atendimento */}
             <div>
-              <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
-                Categorias
+              <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-2">
+                Atendimento
               </h2>
-              <ul className="space-y-1 text-xs list-none p-0 m-0">
-                {OFFICIAL_STORE_CATEGORIES.map((category) => (
-                  <li key={category.slug}>
-                    <Link
-                      to={`/categoria/${category.slug}`}
-                      className="m-link inline-flex items-center py-1 text-brand-muted hover:text-brand-primary transition-colors no-underline"
-                    >
-                      {category.name}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Coluna 3: Atendimento & Contato */}
-            <div>
-              <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
-                Atendimento & Contato
-              </h2>
-              <ul className="space-y-2 text-xs text-brand-muted list-none p-0 m-0">
+              <ul className="space-y-1 text-xs text-brand-muted list-none p-0 m-0">
                 <li>
                   <strong className="text-text-primary">WhatsApp:</strong>{" "}
                   <a
@@ -485,51 +466,32 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                     className="m-link text-brand-primary font-semibold"
                   >
                     {STORE_INFO.whatsappDisplay}
-                  </a>
+                  </a>{" "}
+                  · {STORE_INFO.hours}
                 </li>
-                <li>
-                  <strong className="text-text-primary">Instagram:</strong> {STORE_INFO.instagram}
-                </li>
-                <li>
-                  <strong className="text-text-primary">Endereço:</strong> {STORE_INFO.address}
-                </li>
-                <li>
-                  <strong className="text-text-primary">Horário:</strong> {STORE_INFO.hours}
-                </li>
+                <li>{STORE_INFO.address}</li>
               </ul>
             </div>
 
-            {/* Coluna 4: Ajuda & Pagamento */}
+            {/* Compra */}
             <div>
-              <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
-                Ajuda & Pagamento
+              <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-2">
+                Compra
               </h2>
-              <ul className="space-y-1 text-xs list-none p-0 m-0">
-                <li>
-                  <Link
-                    to={ROUTES.store.sizeGuide}
-                    className="m-link touch-target inline-flex items-center text-brand-muted hover:text-brand-primary transition-colors no-underline"
-                  >
-                    Guia de Medidas & Tamanhos
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    to={ROUTES.store.bag}
-                    className="m-link touch-target inline-flex items-center text-brand-muted hover:text-brand-primary transition-colors no-underline"
-                  >
-                    Sacola e Pedido pelo WhatsApp
-                  </Link>
-                </li>
-              </ul>
-              <p className="mt-3 text-xs text-brand-muted leading-relaxed">
-                <strong className="text-text-primary">Formas de pagamento:</strong>{" "}
+              <p className="text-xs text-brand-muted leading-relaxed">
+                <strong className="text-text-primary">Pagamento:</strong>{" "}
                 {STORE_INFO.paymentMethods}
               </p>
+              <Link
+                to={ROUTES.store.sizeGuide}
+                className="m-link mt-1 inline-flex items-center min-h-[32px] text-xs text-brand-muted hover:text-brand-primary transition-colors no-underline"
+              >
+                Guia de Medidas & Tamanhos
+              </Link>
             </div>
           </div>
 
-          <div className="border-t border-[#F5CCD0] py-4 px-4 sm:px-6 lg:px-8">
+          <div className="border-t border-[#F5CCD0] py-3 px-4 sm:px-6 lg:px-8">
             <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-brand-muted">
               <p>© 2026 {STORE_INFO.name}. Feito com delicadeza e amor próprio.</p>
               <span className="inline-flex items-center gap-1.5 font-medium text-[#520139]">
