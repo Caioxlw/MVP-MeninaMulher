@@ -106,7 +106,9 @@ export function buildOrderPreviewText(
 export class DashboardService {
   private readonly repository: Pick<DashboardRepository, "getDashboardData">;
 
-  constructor(repository: Pick<DashboardRepository, "getDashboardData"> = new DashboardRepository()) {
+  constructor(
+    repository: Pick<DashboardRepository, "getDashboardData"> = new DashboardRepository()
+  ) {
     this.repository = repository;
   }
 

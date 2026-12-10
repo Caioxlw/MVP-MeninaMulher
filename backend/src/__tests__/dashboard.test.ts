@@ -181,11 +181,12 @@ describe("Integração HTTP — GET /api/admin/dashboard (Task #291)", () => {
     expect(res.body.recentPendingOrders[0].previewText).toBe("1x Conjunto Aurora (G / Preto)");
 
     expect(res.body.criticalStockVariants).toHaveLength(8);
-    expect(res.body.criticalStockVariants.slice(0, 2).map((v: { variantId: string }) => v.variantId)).toEqual([
-      v0.id,
-      v1.id,
-    ]);
-    expect(res.body.criticalStockVariants.some((v: { variantId: string }) => v.variantId === v2.id)).toBe(true);
+    expect(
+      res.body.criticalStockVariants.slice(0, 2).map((v: { variantId: string }) => v.variantId)
+    ).toEqual([v0.id, v1.id]);
+    expect(
+      res.body.criticalStockVariants.some((v: { variantId: string }) => v.variantId === v2.id)
+    ).toBe(true);
     expect(res.body.criticalStockVariants[0]).toMatchObject({
       stock: 0,
       availabilityStatus: "OUT_OF_STOCK",
