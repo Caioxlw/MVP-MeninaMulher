@@ -17,6 +17,7 @@ import { useCart, useFavorites } from "../../contexts/StoreContext";
 import { useFavoriteToggle } from "../../hooks/useFavoriteToggle";
 import { pulse } from "../../hooks/useMotion";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
+import { findRelatedProducts } from "../../services/relatedProducts";
 import {
   fetchStoreProductVariants,
   getFallbackProductVariants,
@@ -220,25 +221,10 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
     return map;
   }, [galleryImages]);
 
-  const relatedProducts = useMemo(() => {
-    if (!product) return [];
-    const sameCategory: CatalogProductItem[] = [];
-    const remaining: CatalogProductItem[] = [];
-    const targetCatLower = product.category.toLowerCase();
-
-    for (const item of relatedPool) {
-      if (item.id === product.id) continue;
-      const isSame =
-        (product.categorySlug && item.categorySlug === product.categorySlug) ||
-        item.category.toLowerCase() === targetCatLower;
-      if (isSame) {
-        sameCategory.push(item);
-      } else {
-        remaining.push(item);
-      }
-    }
-    return [...sameCategory, ...remaining].slice(0, 4);
-  }, [product, relatedPool]);
+  const relatedProducts = useMemo(
+    () => (product ? findRelatedProducts(relatedPool, product, { limit: 4 }) : []),
+    [product, relatedPool]
+  );
 
   if (!product) {
     if (!detailResult) {

@@ -1,4 +1,8 @@
-import { formatOrderNumberTag, sanitizeWhatsAppPhone } from "./whatsappOrderMessage";
+import {
+  formatOrderCurrencyBRL,
+  formatOrderNumberTag,
+  sanitizeWhatsAppPhone,
+} from "./whatsappOrderMessage";
 
 /** Limites do telefone da cliente, iguais aos da API (Task #321 / RNF06). */
 export const CUSTOMER_PHONE_MIN_DIGITS = 10;
@@ -52,12 +56,60 @@ export function buildCustomerWhatsAppUrl(
   orderNumber: number,
   customerName?: string | null
 ): string | null {
+  const text = `${customerGreeting(customerName)} Aqui é da Menina Mulher Lingerie, sobre o seu pedido ${formatOrderNumberTag(orderNumber)}.`;
+  return buildCustomerWhatsAppLink(phoneDigits, text);
+}
+
+/** Link `wa.me` para o telefone da cliente com qualquer texto pronto; sem telefone válido, `null`. */
+export function buildCustomerWhatsAppLink(phoneDigits: string, text: string): string | null {
   const phone = sanitizeWhatsAppPhone(phoneDigits);
-  if (!phone) {
-    return null;
-  }
+  return phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : null;
+}
+
+function customerGreeting(customerName?: string | null): string {
   const firstName = customerName?.trim().split(/\s+/)[0];
-  const greeting = firstName ? `Olá, ${firstName}!` : "Olá!";
-  const text = `${greeting} Aqui é da Menina Mulher Lingerie, sobre o seu pedido ${formatOrderNumberTag(orderNumber)}.`;
-  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+  return firstName ? `Olá, ${firstName}!` : "Olá!";
+}
+
+function joinWithAnd(parts: string[]): string {
+  if (parts.length <= 1) return parts[0] ?? "";
+  return `${parts.slice(0, -1).join(", ")} e ${parts[parts.length - 1]}`;
+}
+
+export interface SoldOutNoticeInput {
+  customerName?: string | null;
+  orderNumber: number;
+  /** Peças que esgotaram, ex.: `Sutiã Push-Up Pérola (Nude, Tam G)`. */
+  soldOutPieces: string[];
+  /** Produtos parecidos com estoque, com o link da página na loja. */
+  suggestions: Array<{ name: string; price: number; url: string }>;
+  /** Link do catálogo, usado quando não há sugestão. */
+  catalogUrl: string;
+}
+
+/**
+ * Mensagem para avisar a cliente que uma peça do pedido esgotou antes da confirmação
+ * e levá-la para produtos parecidos na loja.
+ */
+export function buildSoldOutMessage(input: SoldOutNoticeInput): string {
+  const isSingle = input.soldOutPieces.length === 1;
+  const pieces = `${isSingle ? "a peça" : "as peças"} ${joinWithAnd(input.soldOutPieces)}`;
+  const lines = [
+    `${customerGreeting(input.customerName)} Aqui é da Menina Mulher Lingerie.`,
+    `Infelizmente ${pieces} do seu pedido ${formatOrderNumberTag(input.orderNumber)} ${
+      isSingle ? "esgotou" : "esgotaram"
+    } antes de eu conseguir confirmar.`,
+    "",
+    ...(input.suggestions.length > 0
+      ? [
+          "Separei opções parecidas que estão disponíveis:",
+          ...input.suggestions.map(
+            (item) => `- ${item.name} (${formatOrderCurrencyBRL(item.price)}): ${item.url}`
+          ),
+        ]
+      : [`Você pode ver as peças disponíveis no catálogo: ${input.catalogUrl}`]),
+    "",
+    "Se alguma te agradar, é só responder por aqui que eu separo para você!",
+  ];
+  return lines.join("\n");
 }
