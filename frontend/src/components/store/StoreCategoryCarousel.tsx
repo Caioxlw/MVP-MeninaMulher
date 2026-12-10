@@ -1,4 +1,3 @@
-import { Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OFFICIAL_STORE_CATEGORIES } from "../../config/storeConfig";
@@ -28,6 +27,16 @@ interface CategoryThumbnail {
   shortName: string;
   imageUrl: string | null;
   imageAlt: string;
+}
+
+/** Iniciais das duas primeiras palavras do nome curto: "Conjunto Plus" vira "CP". */
+function getCategoryInitials(shortName: string): string {
+  return shortName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]!.toUpperCase())
+    .join("");
 }
 
 function pickRandomCategoryThumbnails(products: CatalogProductItem[]): CategoryThumbnail[] {
@@ -97,11 +106,13 @@ export function StoreCategoryCarousel({
                     className="m-zoom-img w-full h-full object-cover"
                   />
                 ) : (
+                  // Sem foto de peça, as iniciais da categoria no lugar do ícone genérico (Task #351)
                   <span
                     data-testid={`category-fallback-${item.slug}`}
-                    className="w-full h-full flex items-center justify-center bg-brand-soft text-brand-primary"
+                    aria-hidden="true"
+                    className="w-full h-full flex items-center justify-center bg-brand-blush/40 font-editorial text-base sm:text-lg font-bold text-brand-primary/70"
                   >
-                    <Sparkles className="w-5 h-5" aria-hidden="true" />
+                    {getCategoryInitials(item.shortName)}
                   </span>
                 )}
               </span>

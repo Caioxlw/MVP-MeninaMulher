@@ -126,10 +126,11 @@ describe("StoreHomeScreen — Identidade, Nossa Essência, Contato e Categorias 
     renderHomeScreen("/?q=baby");
 
     await waitFor(() => {
-      expect(screen.getByText("Baby Doll Cetim Noite")).toBeDefined();
+      // Na grade (o nome também pode aparecer no destaque com foto do topo, Task #351)
+      expect(screen.getByRole("heading", { name: "Baby Doll Cetim Noite" })).toBeDefined();
     });
 
-    expect(screen.queryByText("Conjunto Renda Aurora")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Conjunto Renda Aurora" })).toBeNull();
     expect(screen.queryByLabelText("Categorias em destaque")).toBeNull();
     expect(screen.queryByText(/SENSUALIDADE & CUIDADO/i)).toBeNull();
     expect(screen.queryByText("Frete Facilitado")).toBeNull();
