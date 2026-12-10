@@ -168,7 +168,7 @@ describe("AdminProductFormScreen - Formulário de Criação e Edição (PBI #92 
 
     fireEvent.change(urlInput, { target: { value: "https://cdn.example.com/rubi.webp" } });
     fireEvent.change(colorSelect, { target: { value: "Vermelho Rubi" } });
-    fireEvent.click(screen.getByRole("button", { name: /Adicionar Foto/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar por Link/i }));
 
     const imageCard = await screen.findByTestId("product-image-card-0");
     expect(imageCard.textContent).toContain("Vermelho Rubi");
