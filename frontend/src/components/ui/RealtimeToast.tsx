@@ -1,5 +1,5 @@
 import { BellRing, X } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 export interface RealtimeToastProps {
   visible: boolean;
@@ -22,15 +22,21 @@ export function RealtimeToast({
   onClose,
   icon,
 }: RealtimeToastProps) {
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!visible || autoDismissMs <= 0) return;
 
     const timer = setTimeout(() => {
-      onClose();
+      onCloseRef.current();
     }, autoDismissMs);
 
     return () => clearTimeout(timer);
-  }, [visible, autoDismissMs, onClose, title, message]);
+  }, [visible, autoDismissMs, title, message]);
 
   if (!visible) return null;
 

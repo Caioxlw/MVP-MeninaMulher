@@ -185,9 +185,9 @@ describe("realtimeEvents (Task #340)", () => {
     expect((init.signal as AbortSignal).aborted).toBe(true);
   });
 
-  it("interrompe reconexão se o canal admin retornar 401", async () => {
+  it.each([401, 403])("interrompe reconexão se o canal admin retornar %i", async (status) => {
     vi.stubGlobal("EventSource", MockEventSource);
-    const fetchSpy = vi.fn(async () => new Response(null, { status: 401 }));
+    const fetchSpy = vi.fn(async () => new Response(null, { status }));
     vi.stubGlobal("fetch", fetchSpy);
 
     const { unmount } = renderHook(() =>
@@ -205,6 +205,37 @@ describe("realtimeEvents (Task #340)", () => {
       await Promise.resolve();
     });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    unmount();
+  });
+
+  it("reconecta no canal admin quando um stream 200 OK encerra (done: true)", async () => {
+    vi.stubGlobal("EventSource", MockEventSource);
+    const fetchSpy = vi.fn(
+      async () =>
+        new Response(createSseStream([": connected\n\n"], false), {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const { unmount } = renderHook(() =>
+      useRealtimeSubscription("admin", ["order.created"], vi.fn(), { debounceMs: 0 })
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+      await Promise.resolve();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
 
     unmount();
   });

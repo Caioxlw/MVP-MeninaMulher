@@ -245,7 +245,9 @@ describe("Painel Admin em Tempo Real (Task #340)", () => {
         <Routes>
           <Route element={<AdminLayout />}>
             <Route path={ROUTES.admin.products} element={<div>Produtos</div>} />
+            <Route path={ROUTES.admin.orders} element={<div>Tela de Pedidos</div>} />
           </Route>
+          <Route path={ROUTES.admin.login} element={<div>Login</div>} />
         </Routes>
       </MemoryRouter>
     );
@@ -263,6 +265,13 @@ describe("Painel Admin em Tempo Real (Task #340)", () => {
     const toast = await screen.findByRole("status");
     expect(toast.textContent).toContain("Novo pedido recebido");
     expect(toast.textContent).toContain("#0055");
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver pedidos" }));
+    expect(await screen.findByText("Tela de Pedidos")).toBeDefined();
+
+    const { disconnectAdminRealtime } = await import("../services/realtimeEvents");
+    fireEvent.click(screen.getByTestId("admin-sidebar-logout"));
+    expect(disconnectAdminRealtime).toHaveBeenCalled();
   });
 
   it("AdminProductFormScreen não sobrescreve campos em edição ao receber catalog.updated", async () => {

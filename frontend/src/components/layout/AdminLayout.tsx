@@ -49,6 +49,10 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
 
   useRealtimeSubscription("admin", ["order.created"], handleOrderCreated, { debounceMs: 150 });
 
+  const handleCloseToast = useCallback(() => {
+    setToastState(null);
+  }, []);
+
   const handleLogout = () => {
     disconnectAdminRealtime();
     clearAdminSession();
@@ -219,7 +223,7 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
             setToastState(null);
             navigate(ROUTES.admin.orders);
           }}
-          onClose={() => setToastState(null)}
+          onClose={handleCloseToast}
         />
 
         {/* Navegação Inferior no Celular (< 768px) */}

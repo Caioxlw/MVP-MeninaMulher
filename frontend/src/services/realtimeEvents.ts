@@ -147,12 +147,10 @@ function isRealtimeEventName(name: string): name is RealtimeEventName {
   return (ADMIN_EVENTS as readonly string[]).includes(name);
 }
 
-class PublicChannelClient {
-  private source: EventSource | null = null;
-  private listeners = new Set<Listener>();
+abstract class BaseRealtimeClient {
+  protected listeners = new Set<Listener>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private backoffMs = INITIAL_BACKOFF_MS;
-  private readonly boundHandlers = new Map<RealtimeEventName, (event: Event) => void>();
 
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
@@ -169,22 +167,47 @@ class PublicChannelClient {
   }
 
   disconnect(): void {
+    this.clearReconnectTimer();
+    this.teardownTransport();
+    this.backoffMs = INITIAL_BACKOFF_MS;
+  }
+
+  protected emitEvent(event: RealtimeEvent): void {
+    for (const listener of this.listeners) {
+      listener(event);
+    }
+  }
+
+  protected resetBackoff(): void {
+    this.backoffMs = INITIAL_BACKOFF_MS;
+  }
+
+  protected scheduleReconnect(): void {
+    if (this.reconnectTimer || this.listeners.size === 0) return;
+    const delay = this.backoffMs;
+    this.backoffMs = Math.min(this.backoffMs * 2, MAX_BACKOFF_MS);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.connect();
+    }, delay);
+  }
+
+  protected clearReconnectTimer(): void {
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-    if (this.source) {
-      for (const [eventName, handler] of this.boundHandlers) {
-        this.source.removeEventListener(eventName, handler);
-      }
-      this.boundHandlers.clear();
-      this.source.close();
-      this.source = null;
-    }
-    this.backoffMs = INITIAL_BACKOFF_MS;
   }
 
-  private connect(): void {
+  protected abstract connect(): void;
+  protected abstract teardownTransport(): void;
+}
+
+class PublicChannelClient extends BaseRealtimeClient {
+  private source: EventSource | null = null;
+  private readonly boundHandlers = new Map<RealtimeEventName, (event: Event) => void>();
+
+  protected connect(): void {
     if (!canUseRealtimeTransport("public") || this.source || this.listeners.size === 0) {
       return;
     }
@@ -194,17 +217,10 @@ class PublicChannelClient {
 
     for (const eventName of PUBLIC_EVENTS) {
       const handler = (rawEvent: Event) => {
-        this.backoffMs = INITIAL_BACKOFF_MS;
+        this.resetBackoff();
         const messageEvent = rawEvent as MessageEvent<string>;
         const payload = safeParseJson(messageEvent.data) as unknown as RealtimeEventMap[typeof eventName];
-        const event: RealtimeEvent = {
-          type: eventName,
-          payload,
-          receivedAt: Date.now(),
-        };
-        for (const listener of this.listeners) {
-          listener(event);
-        }
+        this.emitEvent({ type: eventName, payload, receivedAt: Date.now() });
       };
       this.boundHandlers.set(eventName, handler);
       source.addEventListener(eventName, handler);
@@ -212,13 +228,13 @@ class PublicChannelClient {
 
     source.onerror = () => {
       if (source.readyState === EventSource.CLOSED) {
-        this.cleanupSourceOnly();
+        this.teardownTransport();
         this.scheduleReconnect();
       }
     };
   }
 
-  private cleanupSourceOnly(): void {
+  protected teardownTransport(): void {
     if (!this.source) return;
     for (const [eventName, handler] of this.boundHandlers) {
       this.source.removeEventListener(eventName, handler);
@@ -227,75 +243,25 @@ class PublicChannelClient {
     this.source.close();
     this.source = null;
   }
-
-  private scheduleReconnect(): void {
-    if (this.reconnectTimer || this.listeners.size === 0) return;
-    const delay = this.backoffMs;
-    this.backoffMs = Math.min(this.backoffMs * 2, MAX_BACKOFF_MS);
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
-      this.connect();
-    }, delay);
-  }
 }
 
-class AdminChannelClient {
-  private listeners = new Set<Listener>();
+class AdminChannelClient extends BaseRealtimeClient {
   private abortController: AbortController | null = null;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private backoffMs = INITIAL_BACKOFF_MS;
   private connecting = false;
 
-  subscribe(listener: Listener): () => void {
-    this.listeners.add(listener);
-    if (this.listeners.size === 1) {
-      void this.connect();
-    }
-
-    return () => {
-      this.listeners.delete(listener);
-      if (this.listeners.size === 0) {
-        this.disconnect();
-      }
-    };
+  protected connect(): void {
+    void this.openStream();
   }
 
-  disconnect(): void {
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
+  protected teardownTransport(): void {
     if (this.abortController) {
       this.abortController.abort();
       this.abortController = null;
     }
     this.connecting = false;
-    this.backoffMs = INITIAL_BACKOFF_MS;
   }
 
-  private emit(frame: ParsedSseFrame): void {
-    if (!isRealtimeEventName(frame.type)) return;
-    const event: RealtimeEvent = {
-      type: frame.type,
-      payload: safeParseJson(frame.data) as unknown as RealtimeEventMap[typeof frame.type],
-      receivedAt: Date.now(),
-    };
-    for (const listener of this.listeners) {
-      listener(event);
-    }
-  }
-
-  private scheduleReconnect(): void {
-    if (this.reconnectTimer || this.listeners.size === 0) return;
-    const delay = this.backoffMs;
-    this.backoffMs = Math.min(this.backoffMs * 2, MAX_BACKOFF_MS);
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
-      void this.connect();
-    }, delay);
-  }
-
-  private async connect(): Promise<void> {
+  private async openStream(): Promise<void> {
     if (!canUseRealtimeTransport("admin") || this.connecting || this.listeners.size === 0) {
       return;
     }
@@ -328,7 +294,7 @@ class AdminChannelClient {
         return;
       }
 
-      this.backoffMs = INITIAL_BACKOFF_MS;
+      this.resetBackoff();
       const reader = response.body.getReader();
       const decoder = new TextDecoder("utf-8");
       let buffer = "";
@@ -340,7 +306,13 @@ class AdminChannelClient {
         const parsed = parseSseChunks(buffer);
         buffer = parsed.rest;
         for (const frame of parsed.events) {
-          this.emit(frame);
+          if (isRealtimeEventName(frame.type)) {
+            this.emitEvent({
+              type: frame.type,
+              payload: safeParseJson(frame.data) as unknown as RealtimeEventMap[typeof frame.type],
+              receivedAt: Date.now(),
+            });
+          }
         }
       }
 
