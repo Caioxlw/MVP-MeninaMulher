@@ -27,9 +27,29 @@ describe("Integração HTTP — GET /api/admin/dashboard (Task #291)", () => {
     adminToken = signJwt({ sub: admin.id, role: admin.role });
   });
 
-  it("retorna 401 quando chamado sem token JWT", async () => {
-    const res = await request(app).get("/api/admin/dashboard");
-    expect(res.status).toBe(401);
+  it("retorna 401 quando chamado sem token JWT, com token inválido ou com admin inativo", async () => {
+    const noToken = await request(app).get("/api/admin/dashboard");
+    expect(noToken.status).toBe(401);
+
+    const invalidToken = await request(app)
+      .get("/api/admin/dashboard")
+      .set("Authorization", "Bearer token-invalido");
+    expect(invalidToken.status).toBe(401);
+
+    const inactiveAdmin = await prisma.user.create({
+      data: {
+        name: "Admin Inativa",
+        email: "inativa.dashboard@meninamulher.com",
+        passwordHash: "hash-inativa",
+        role: "ADMIN",
+        active: false,
+      },
+    });
+    const inactiveToken = signJwt({ sub: inactiveAdmin.id, role: inactiveAdmin.role });
+    const inactiveRes = await request(app)
+      .get("/api/admin/dashboard")
+      .set("Authorization", `Bearer ${inactiveToken}`);
+    expect(inactiveRes.status).toBe(401);
   });
 
   it("retorna 200 com valores zerados e listas vazias quando o banco está vazio", async () => {
@@ -142,6 +162,15 @@ describe("Integração HTTP — GET /api/admin/dashboard (Task #291)", () => {
         totalAmount: "500.00",
         createdAt: prevMonthDate,
         items: { create: [{ variantId: v3.id, quantity: 5, unitPrice: "100.00" }] },
+      },
+    });
+    // Pedido cancelado hoje não deve entrar em pendentes nem em vendas confirmadas
+    await prisma.order.create({
+      data: {
+        status: "CANCELLED",
+        totalAmount: "999.00",
+        createdAt: new Date(todayStart.getTime() + 120_000),
+        items: { create: [{ variantId: v3.id, quantity: 1, unitPrice: "999.00" }] },
       },
     });
 
