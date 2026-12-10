@@ -210,10 +210,9 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
         }
       }
     }
-    return [
-      ...SIZE_SUGGESTIONS,
-      ...Array.from(customSizes).sort((a, b) => a.localeCompare(b, "pt-BR")),
-    ];
+    const sortedCustom = Array.from(customSizes).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    const standardBeforeUnique = SIZE_SUGGESTIONS.filter((s) => s !== "ÚNICO");
+    return [...standardBeforeUnique, ...sortedCustom, "ÚNICO"];
   }, [stockGroups]);
 
   const redirectToLogin = useCallback(() => {

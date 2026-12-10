@@ -250,10 +250,17 @@ describe("Gestão de Variações e Ajuste de Estoque (PBI #96 / Issue #181)", ()
       expect(screen.getByText("2GG · Vinho")).toBeDefined();
     });
 
-    // Reabre o modal e confirma que "2GG" agora aparece como botão junto aos padrões
+    // Reabre o modal e confirma que "2GG" aparece como botão antes de "ÚNICO"
     fireEvent.click(screen.getByRole("button", { name: /Entrada de Lote \/ Reposição/i }));
     const reopenedDialog = screen.getByRole("dialog");
-    expect(within(reopenedDialog).getByRole("button", { name: "2GG" })).toBeDefined();
+    const sizeButtons = within(reopenedDialog)
+      .getAllByRole("button")
+      .map((btn) => btn.textContent?.trim())
+      .filter(
+        (label): label is string =>
+          Boolean(label) && ["P", "M", "G", "GG", "2GG", "ÚNICO"].includes(label)
+      );
+    expect(sizeButtons).toEqual(["P", "M", "G", "GG", "2GG", "ÚNICO"]);
     expect(within(reopenedDialog).queryByLabelText("Novo tamanho")).toBeNull();
   });
 
