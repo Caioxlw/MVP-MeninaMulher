@@ -4,10 +4,7 @@ import { getAdminSession } from "./authApi";
 export type RealtimeChannel = "public" | "admin";
 
 export type RealtimeEventName =
-  | "catalog.updated"
-  | "stock.updated"
-  | "order.created"
-  | "order.updated";
+  "catalog.updated" | "stock.updated" | "order.created" | "order.updated";
 
 export interface CatalogUpdatedPayload {
   action: "created" | "updated" | "deleted";
@@ -22,12 +19,7 @@ export interface CatalogUpdatedPayload {
 
 export interface StockUpdatedPayload {
   action:
-    | "created"
-    | "updated"
-    | "deleted"
-    | "order_created"
-    | "order_confirmed"
-    | "order_cancelled";
+    "created" | "updated" | "deleted" | "order_created" | "order_confirmed" | "order_cancelled";
   productId?: string;
   variantId?: string;
   variantIds?: string[];
@@ -219,7 +211,9 @@ class PublicChannelClient extends BaseRealtimeClient {
       const handler = (rawEvent: Event) => {
         this.resetBackoff();
         const messageEvent = rawEvent as MessageEvent<string>;
-        const payload = safeParseJson(messageEvent.data) as unknown as RealtimeEventMap[typeof eventName];
+        const payload = safeParseJson(
+          messageEvent.data
+        ) as unknown as RealtimeEventMap[typeof eventName];
         this.emitEvent({ type: eventName, payload, receivedAt: Date.now() });
       };
       this.boundHandlers.set(eventName, handler);

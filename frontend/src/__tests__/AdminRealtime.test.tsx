@@ -16,7 +16,10 @@ function descriptorFor(path: string) {
   return found;
 }
 
-const subscriptions = new Map<string, Set<(event: { type: RealtimeEventName; payload: unknown; receivedAt: number }) => void>>();
+const subscriptions = new Map<
+  string,
+  Set<(event: { type: RealtimeEventName; payload: unknown; receivedAt: number }) => void>
+>();
 
 vi.mock("../services/realtimeEvents", async () => {
   const actual = await vi.importActual<typeof import("../services/realtimeEvents")>(
@@ -41,7 +44,11 @@ vi.mock("../services/realtimeEvents", async () => {
       const key = `${channel}:${[...eventTypes].sort().join(",")}`;
 
       React.useEffect(() => {
-        const handler = (event: { type: RealtimeEventName; payload: unknown; receivedAt: number }) => {
+        const handler = (event: {
+          type: RealtimeEventName;
+          payload: unknown;
+          receivedAt: number;
+        }) => {
           if (typesRef.current.includes(event.type)) {
             cbRef.current(event);
           }
@@ -91,7 +98,12 @@ describe("Painel Admin em Tempo Real (Task #340)", () => {
       const url = String(input);
       if (url.includes("/api/admin/orders/summary")) {
         return jsonResponse({
-          counts: { ALL: confirmedCalls >= 2 ? 2 : 1, PENDING: 0, CONFIRMED: confirmedCalls >= 2 ? 2 : 1, CANCELLED: 0 },
+          counts: {
+            ALL: confirmedCalls >= 2 ? 2 : 1,
+            PENDING: 0,
+            CONFIRMED: confirmedCalls >= 2 ? 2 : 1,
+            CANCELLED: 0,
+          },
           monthConfirmed: { count: 1, revenue: 120 },
         });
       }
@@ -149,7 +161,9 @@ describe("Painel Admin em Tempo Real (Task #340)", () => {
     });
     expect(await screen.findByText("Peça Atualizada")).toBeDefined();
     expect(screen.queryByRole("status", { name: "Carregando pedidos" })).toBeNull();
-    expect(screen.getByRole("button", { name: /^Confirmados/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /^Confirmados/ }).getAttribute("aria-pressed")).toBe(
+      "true"
+    );
   });
 
   it("AdminProductsScreen atualiza silenciosamente em catalog.updated preservando busca e filtro", async () => {
@@ -194,7 +208,9 @@ describe("Painel Admin em Tempo Real (Task #340)", () => {
 
     expect(await screen.findByText("Conjunto Renda Atualizado")).toBeDefined();
     expect(searchInput.value).toBe("Renda");
-    expect(screen.getByRole("button", { name: /^Ativos/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /^Ativos/ }).getAttribute("aria-pressed")).toBe(
+      "true"
+    );
   });
 
   it("AdminStockScreen atualiza silenciosamente em stock.updated sem mostrar loading", async () => {
@@ -213,9 +229,7 @@ describe("Painel Admin em Tempo Real (Task #340)", () => {
             featured: false,
             categoryId: "cat-1",
             category: { id: "cat-1", name: "Bodies", slug: "bodies" },
-            variants: [
-              { id: "v1", size: "P", color: "Preto", stock: stockCalls === 1 ? 5 : 2 },
-            ],
+            variants: [{ id: "v1", size: "P", color: "Preto", stock: stockCalls === 1 ? 5 : 2 }],
             images: [],
           },
         ]);
@@ -301,7 +315,9 @@ describe("Painel Admin em Tempo Real (Task #340)", () => {
         <Routes>
           <Route
             path="/painel/produtos/:id/editar"
-            element={<AdminProductFormScreen descriptor={descriptorFor(ROUTES.admin.editProduct)} />}
+            element={
+              <AdminProductFormScreen descriptor={descriptorFor(ROUTES.admin.editProduct)} />
+            }
           />
         </Routes>
       </MemoryRouter>
@@ -311,7 +327,11 @@ describe("Painel Admin em Tempo Real (Task #340)", () => {
     fireEvent.change(nameInput, { target: { value: "Nome Editado Pela Usuária" } });
 
     act(() => {
-      emitMockRealtime("catalog.updated", { action: "updated", entity: "product", productId: "prod-1" });
+      emitMockRealtime("catalog.updated", {
+        action: "updated",
+        entity: "product",
+        productId: "prod-1",
+      });
     });
 
     expect(nameInput.value).toBe("Nome Editado Pela Usuária");

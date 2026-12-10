@@ -75,7 +75,9 @@ describe("realtimeEvents (Task #340)", () => {
   });
 
   it("parseSseChunks ignora comentários (: ping) e preserva frames parciais entre chunks", () => {
-    const part1 = parseSseChunks(": connected\n\n: ping\n\nevent: order.created\ndata: {\"orderId\":");
+    const part1 = parseSseChunks(
+      ': connected\n\n: ping\n\nevent: order.created\ndata: {"orderId":'
+    );
     expect(part1.events).toEqual([]);
     expect(part1.rest).toBe('event: order.created\ndata: {"orderId":');
 
@@ -119,8 +121,14 @@ describe("realtimeEvents (Task #340)", () => {
     expect(MockEventSource.instances[0].url).toBe("/api/events");
 
     act(() => {
-      MockEventSource.instances[0].emit("catalog.updated", { action: "updated", entity: "product" });
-      MockEventSource.instances[0].emit("catalog.updated", { action: "created", entity: "product" });
+      MockEventSource.instances[0].emit("catalog.updated", {
+        action: "updated",
+        entity: "product",
+      });
+      MockEventSource.instances[0].emit("catalog.updated", {
+        action: "created",
+        entity: "product",
+      });
     });
 
     expect(onEvent).not.toHaveBeenCalled();

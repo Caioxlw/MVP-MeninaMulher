@@ -57,12 +57,7 @@ describe("RealtimeToast (Task #340)", () => {
     const onClose = vi.fn();
 
     render(
-      <RealtimeToast
-        visible
-        title="Novo pedido recebido"
-        autoDismissMs={4000}
-        onClose={onClose}
-      />
+      <RealtimeToast visible title="Novo pedido recebido" autoDismissMs={4000} onClose={onClose} />
     );
 
     act(() => {

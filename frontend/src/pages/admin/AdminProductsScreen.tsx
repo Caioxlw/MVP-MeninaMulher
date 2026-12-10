@@ -84,7 +84,9 @@ export function AdminProductsScreen({ descriptor }: { descriptor: RouteDescripto
         }
         if (!silent) {
           setErrorMessage(
-            err instanceof Error ? err.message : "Não foi possível carregar os produtos do catálogo."
+            err instanceof Error
+              ? err.message
+              : "Não foi possível carregar os produtos do catálogo."
           );
         }
       })
