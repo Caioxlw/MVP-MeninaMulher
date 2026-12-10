@@ -59,7 +59,7 @@ A solução entrega uma vitrine online _mobile-first_ integrada a um painel admi
 - **Back-end**: Node.js 22, Express.js, TypeScript, Multer e `express-rate-limit`.
 - **Banco de Dados**: PostgreSQL 18 com Prisma ORM.
 - **Autenticação e Segurança**: Hash de senha com `crypto.scrypt` em tempo constante, JWT (`Authorization: Bearer`), CORS restrito por origem e headers de segurança no proxy.
-- **Qualidade e Testes**: Vitest, Testing Library (Frontend), Supertest (Backend), Oxlint, Prettier e Husky + `lint-staged`.
+- **Qualidade e Testes**: Vitest, Testing Library (Frontend), Supertest (Backend), Playwright (E2E ponta a ponta), Oxlint, Prettier e Husky + `lint-staged`.
 - **Infraestrutura e CI/CD**: Docker multi-stage, Nginx, Caddy 2 (TLS/HTTPS automático), GitHub Actions (Lint, Build, Testes, SAST e Deploy Contínuo na OCI).
 
 ---
@@ -78,7 +78,8 @@ MVP-MeninaMulher/
 ├── .husky/                    # Git hooks (formatação automática pre-commit com lint-staged)
 ├── docs/
 │   ├── documento-de-projeto.md # Escopo, requisitos (RF/RNF), personas e User Stories
-│   └── mer-banco-de-dados.md  # Diagrama Entidade-Relacionamento (MER) e regras do banco
+│   ├── mer-banco-de-dados.md  # Diagrama Entidade-Relacionamento (MER) e regras do banco
+│   └── testes-funcionais-e2e.md # Roteiro e resultados dos testes ponta a ponta (PBI #34)
 ├── backend/                   # API REST em camadas (Controllers -> Services -> Repositories)
 │   ├── prisma/
 │   │   ├── schema.prisma      # Modelos PostgreSQL (User, Category, ColorOption, Product, Order...)
@@ -106,6 +107,9 @@ MVP-MeninaMulher/
 │   │   └── services/          # Clientes HTTP da API, disponibilidade e mensagem do WhatsApp
 │   ├── Dockerfile             # Build multi-stage com Nginx para produção
 │   └── nginx.conf             # Servidor estático SPA e proxy interno
+├── e2e/                       # Testes ponta a ponta com Playwright (catálogo → WhatsApp → baixa de estoque)
+│   ├── support/               # Sobe a API de teste, reseta o banco no seed e passos reutilizáveis
+│   └── tests/                 # Cenários CT01–CT05 (celular e computador)
 ├── Caddyfile                  # Reverse proxy HTTPS/TLS (/api, /uploads e frontend) em produção
 ├── docker-compose.yml         # Orquestração (PostgreSQL 18 + Backend + Frontend + Caddy)
 ├── package.json               # Workspaces e scripts unificados na raiz
@@ -202,25 +206,27 @@ npm run dev
 
 ## 📜 Scripts Disponíveis na Raiz
 
-| Comando                 | Descrição                                                                |
-| ----------------------- | ------------------------------------------------------------------------ |
-| `npm run install:all`   | Instala dependências da raiz, do `backend` e do `frontend`               |
-| `npm run dev`           | Inicia backend (`:3001`) e frontend (`:5173`) simultaneamente            |
-| `npm run dev:backend`   | Inicia apenas o servidor Express em modo watch (`tsx watch`)             |
-| `npm run dev:frontend`  | Inicia apenas o servidor de desenvolvimento Vite                         |
-| `npm run build`         | Compila o TypeScript do backend e gera o bundle de produção do frontend  |
-| `npm test`              | Executa todas as suítes de testes automatizados (`backend` + `frontend`) |
-| `npm run test:backend`  | Executa apenas os testes unitários e de integração do backend            |
-| `npm run test:frontend` | Executa apenas os testes de componentes e fluxos do frontend             |
-| `npm run test:coverage` | Executa os testes do backend com relatório de cobertura (`v8`)           |
-| `npm run lint`          | Executa análise estática com `oxlint` no backend e no frontend           |
-| `npm run format`        | Formata automaticamente os arquivos do projeto com Prettier              |
-| `npm run format:check`  | Verifica a formatação dos arquivos no padrão do Prettier                 |
-| `npm run db:migrate`    | Cria/aplica migrações Prisma em desenvolvimento (`prisma migrate dev`)   |
-| `npm run db:deploy`     | Aplica migrações pendentes em CI/Produção (`prisma migrate deploy`)      |
-| `npm run db:generate`   | Regenera o Prisma Client tipado (`prisma generate`)                      |
-| `npm run db:seed`       | Popula o banco com dados iniciais idempotentes (`prisma/seed.ts`)        |
-| `npm run db:studio`     | Abre a interface visual do Prisma Studio                                 |
+| Comando                    | Descrição                                                                |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `npm run install:all`      | Instala dependências da raiz, do `backend`, do `frontend` e do `e2e`     |
+| `npm run dev`              | Inicia backend (`:3001`) e frontend (`:5173`) simultaneamente            |
+| `npm run dev:backend`      | Inicia apenas o servidor Express em modo watch (`tsx watch`)             |
+| `npm run dev:frontend`     | Inicia apenas o servidor de desenvolvimento Vite                         |
+| `npm run build`            | Compila o TypeScript do backend e gera o bundle de produção do frontend  |
+| `npm test`                 | Executa todas as suítes de testes automatizados (`backend` + `frontend`) |
+| `npm run test:backend`     | Executa apenas os testes unitários e de integração do backend            |
+| `npm run test:frontend`    | Executa apenas os testes de componentes e fluxos do frontend             |
+| `npm run test:coverage`    | Executa os testes do backend com relatório de cobertura (`v8`)           |
+| `npm run test:e2e`         | Executa os testes ponta a ponta (Playwright) com API e PostgreSQL reais  |
+| `npm run test:e2e:install` | Baixa o Chromium usado pelo Playwright (uma vez por máquina)             |
+| `npm run lint`             | Executa análise estática com `oxlint` no backend e no frontend           |
+| `npm run format`           | Formata automaticamente os arquivos do projeto com Prettier              |
+| `npm run format:check`     | Verifica a formatação dos arquivos no padrão do Prettier                 |
+| `npm run db:migrate`       | Cria/aplica migrações Prisma em desenvolvimento (`prisma migrate dev`)   |
+| `npm run db:deploy`        | Aplica migrações pendentes em CI/Produção (`prisma migrate deploy`)      |
+| `npm run db:generate`      | Regenera o Prisma Client tipado (`prisma generate`)                      |
+| `npm run db:seed`          | Popula o banco com dados iniciais idempotentes (`prisma/seed.ts`)        |
+| `npm run db:studio`        | Abre a interface visual do Prisma Studio                                 |
 
 ---
 
@@ -285,11 +291,12 @@ Em pushes na branch `main`, o workflow [`.github/workflows/deploy.yml`](./.githu
 
 ### Pedidos Públicos e Administrativos (`POST /api/orders`, `PBI #31`, `PBI #33` e `PBI #98`)
 
-- `POST /api/orders` — Registra pedido `PENDING` antes do redirecionamento ao WhatsApp (Público, _rate-limited_). Recebe `{ items: [{ variantId, quantity }], customerName? }` (até 120 caracteres), agrega itens repetidos, calcula preços exclusivamente no servidor e valida peça ativa e saldo disponível (`201 Created`, `400`, `404` ou `422`).
+- `POST /api/orders` — Registra pedido `PENDING` antes do redirecionamento ao WhatsApp (Público, _rate-limited_). Recebe `{ items: [{ variantId, quantity }], customerName?, customerPhone? }` (nome até 120 caracteres; telefone com 10 a 13 dígitos, guardado só com dígitos), agrega itens repetidos, calcula preços exclusivamente no servidor e valida peça ativa e saldo disponível (`201 Created`, `400`, `404` ou `422`).
 - `GET /api/admin/orders` — Lista pedidos ordenados por `createdAt desc` com filtro `?status=PENDING|CONFIRMED|CANCELLED` e paginação `?page=1&limit=20` (`ADMIN` — `RF14`, `RNF06`).
 - `GET /api/admin/orders/:id` — Consulta os detalhes e itens de um pedido específico (`ADMIN` — `RF14`).
 - `PATCH /api/admin/orders/:id/confirm` — Confirma um pedido `PENDING` (`PENDING -> CONFIRMED`), debitando o estoque de todas as variações em transação atômica (`$transaction`) e emitindo log `ORDER_STATUS_CHANGE`. Em conflito, retorna `409 Conflict` estruturado `{ error, code }` com `code: "INSUFFICIENT_STOCK" | "STATUS_CHANGED"` (`ADMIN` — `RF15`, `RNF09`).
 - `PATCH /api/admin/orders/:id/cancel` — Cancela um pedido `PENDING` (`PENDING -> CANCELLED`) sem alterar o estoque, ou retorna `409 Conflict` (`code: "STATUS_CHANGED"`) caso já tenha sido finalizado (`ADMIN` — `RF15`).
+- `PATCH /api/admin/orders/:id/customer` — Preenche ou corrige o nome e o telefone opcionais da cliente em qualquer status; `null` apaga o campo (`ADMIN` — `RNF06`, `Task #321`).
 
 ---
 
@@ -298,3 +305,4 @@ Em pushes na branch `main`, o workflow [`.github/workflows/deploy.yml`](./.githu
 - **Fluxo Git e Padrão de Branches**: consulte [CONTRIBUTING.md](./CONTRIBUTING.md) para a convenção `<tipo>/<numero>-<slug-kebab-case>` e hierarquia **Epic $\rightarrow$ PBI $\rightarrow$ Task**.
 - **Requisitos e Histórias de Usuário**: acesse o [Documento de Projeto](./docs/documento-de-projeto.md) (`RF01–RF15`, `RNF01–RNF09` e `US01–US12`).
 - **Modelagem de Dados**: consulte o [Diagrama Entidade-Relacionamento (MER)](./docs/mer-banco-de-dados.md).
+- **Testes Funcionais Ponta a Ponta**: veja o [roteiro e os resultados do E2E](./docs/testes-funcionais-e2e.md) (`PBI #34`).

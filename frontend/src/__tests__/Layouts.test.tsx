@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminLayout } from "../components/layout/AdminLayout";
 import { StoreLayout } from "../components/layout/StoreLayout";
 import { OFFICIAL_STORE_CATEGORIES, STORE_INFO } from "../config/storeConfig";
@@ -65,6 +65,7 @@ describe("Task #114 — Layouts Responsivos da Loja e do Painel Administrativo",
   afterEach(() => {
     window.localStorage.clear();
     clearAdminSession();
+    vi.restoreAllMocks();
     cleanup();
   });
   it("deve renderizar o cabeçalho da loja com menu, busca, favoritos e sacola com contador, além do rodapé", () => {
@@ -171,6 +172,8 @@ describe("Task #114 — Layouts Responsivos da Loja e do Painel Administrativo",
 
     const footerWhatsappLink = footer.querySelector(`a[href="${STORE_INFO.whatsappUrl}"]`);
     expect(footerWhatsappLink).not.toBeNull();
+    // Rodapé enxuto: as categorias ficam no menu do topo, na gaveta e no carrossel
+    expect(footer.querySelector('a[href^="/categoria/"]')).toBeNull();
 
     expect(document.body.textContent).not.toContain("(11) 98765-4321");
     expect(document.body.textContent).not.toContain("contato@meninamulher.com.br");
@@ -250,5 +253,107 @@ describe("Task #114 — Layouts Responsivos da Loja e do Painel Administrativo",
     fireEvent.click(screen.getByText("Alternar favorito"));
     expect(screen.queryByTestId("store-bag-count")).toBeNull();
     expect(screen.queryByTestId("store-favorites-count")).toBeNull();
+  });
+
+  it("Task #319 — mantém a barra de busca mobile sempre visível e conecta a busca via ?q= no catálogo", () => {
+    render(
+      <MemoryRouter initialEntries={[ROUTES.store.bag]}>
+        <StoreLayout>
+          <Routes>
+            <Route path={ROUTES.store.bag} element={<div>Sacola</div>} />
+            <Route
+              path={ROUTES.store.catalog}
+              element={<div data-testid="catalog-dest">Catálogo</div>}
+            />
+          </Routes>
+        </StoreLayout>
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByLabelText("Alternar barra de busca")).toBeNull();
+    const mobileSearchInput = screen.getByLabelText("Buscar peças no catálogo mobile");
+    expect(mobileSearchInput).toBeDefined();
+
+    fireEvent.change(mobileSearchInput, { target: { value: "Sutiã" } });
+    fireEvent.submit(mobileSearchInput.closest("form")!);
+
+    expect(screen.getByTestId("catalog-dest")).toBeDefined();
+    expect(
+      (screen.getByLabelText("Buscar peças no catálogo mobile") as HTMLInputElement).value
+    ).toBe("Sutiã");
+  });
+
+  it("Task #319 — bloqueia rolagem e interações do fundo enquanto o menu gaveta mobile está aberto", () => {
+    render(
+      <MemoryRouter initialEntries={[ROUTES.store.home]}>
+        <StoreLayout>
+          <div data-testid="store-main-content">Conteúdo da Loja</div>
+        </StoreLayout>
+      </MemoryRouter>
+    );
+
+    const openMenuButton = screen.getByLabelText("Abrir menu de navegação");
+    fireEvent.click(openMenuButton);
+
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(document.documentElement.style.overflow).toBe("hidden");
+    const mainEl = screen.getByTestId("store-main-content").closest("main");
+    expect(mainEl?.closest("[aria-hidden='true']")).not.toBeNull();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Menu de navegação da loja" })).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+    expect(document.documentElement.style.overflow).toBe("");
+  });
+
+  it("Task #319 — inicia no topo ao navegar para uma nova rota e restaura o scroll ao voltar (POP)", async () => {
+    const scrollToSpy = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    let currentScrollY = 0;
+    Object.defineProperty(window, "scrollY", {
+      configurable: true,
+      get: () => currentScrollY,
+    });
+
+    function ScrollTestControls() {
+      const navigate = useNavigate();
+      return (
+        <div>
+          <button type="button" onClick={() => navigate("/produto/1")}>
+            Abrir Produto
+          </button>
+          <button type="button" onClick={() => navigate(-1)}>
+            Voltar
+          </button>
+        </div>
+      );
+    }
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <StoreLayout>
+          <Routes>
+            <Route path="/" element={<ScrollTestControls />} />
+            <Route path="/produto/:id" element={<ScrollTestControls />} />
+          </Routes>
+        </StoreLayout>
+      </MemoryRouter>
+    );
+
+    currentScrollY = 420;
+    fireEvent.scroll(window);
+
+    scrollToSpy.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir Produto" }));
+
+    await waitFor(() => {
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+    });
+
+    scrollToSpy.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+
+    await waitFor(() => {
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 420);
+    });
   });
 });

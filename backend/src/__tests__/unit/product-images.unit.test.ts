@@ -100,6 +100,7 @@ describe("Testes Unitários — Galeria e Upload de Fotos de Produtos (PBI #17 /
         productId: string;
         url: string;
         altText: string | null;
+        color?: string | null;
         position: number;
         createdAt: Date;
       }> = [];
@@ -117,6 +118,7 @@ describe("Testes Unitários — Galeria e Upload de Fotos de Produtos (PBI #17 /
         update: vi.fn(async (id: string, data) => {
           const item = store.find((i) => i.id === id)!;
           if (data.altText !== undefined) item.altText = data.altText;
+          if (data.color !== undefined) item.color = data.color;
           if (data.position !== undefined) item.position = data.position;
           return { ...item };
         }),
@@ -204,6 +206,69 @@ describe("Testes Unitários — Galeria e Upload de Fotos de Produtos (PBI #17 /
       await expect(service.deleteProductImage("prod-ok", "img-nao-existe")).rejects.toMatchObject({
         statusCode: 404,
       });
+    });
+
+    it("suporta vínculo opcional de cor (color) na criação, atualização e remoção da associação", async () => {
+      const store: Array<{
+        id: string;
+        productId: string;
+        url: string;
+        altText: string | null;
+        color?: string | null;
+        position: number;
+        createdAt: Date;
+      }> = [];
+
+      const mockRepo = {
+        findByProductId: vi.fn(async (productId: string) =>
+          store.filter((i) => i.productId === productId).sort((a, b) => a.position - b.position)
+        ),
+        findById: vi.fn(async (id: string) => store.find((i) => i.id === id) ?? null),
+        create: vi.fn(async (data) => {
+          const item = { id: `img-${store.length + 1}`, createdAt: new Date(), ...data };
+          store.push(item);
+          return item;
+        }),
+        update: vi.fn(async (id: string, data) => {
+          const item = store.find((i) => i.id === id)!;
+          if (data.altText !== undefined) item.altText = data.altText;
+          if (data.color !== undefined) item.color = data.color;
+          if (data.position !== undefined) item.position = data.position;
+          return { ...item };
+        }),
+        delete: vi.fn(),
+        reorderPositions: vi.fn(async () => store),
+      } as unknown as ProductImageRepository;
+
+      const mockProductRepo = {
+        findAdminById: vi.fn(async () => ({ id: "prod-1", name: "Conjunto Aurora" })),
+      };
+
+      const service = new ProductImageService(mockRepo, mockProductRepo);
+
+      const createdWithColor = await service.addProductImage("prod-1", {
+        url: "https://cdn/rubi.webp",
+        color: "  Vermelho Rubi  ",
+      });
+      expect((createdWithColor as { color?: string | null }).color).toBe("Vermelho Rubi");
+
+      const updatedColor = await service.updateProductImage("prod-1", createdWithColor.id, {
+        color: "Preto",
+      });
+      expect((updatedColor as { color?: string | null }).color).toBe("Preto");
+
+      const clearedColor = await service.updateProductImage("prod-1", createdWithColor.id, {
+        color: "   ",
+      });
+      expect((clearedColor as { color?: string | null }).color).toBeNull();
+
+      await expect(
+        service.addProductImage("prod-1", { url: "https://cdn/err.webp", color: 123 })
+      ).rejects.toMatchObject({ statusCode: 400 });
+
+      await expect(
+        service.addProductImage("prod-1", { url: "https://cdn/err.webp", color: "A".repeat(61) })
+      ).rejects.toMatchObject({ statusCode: 400 });
     });
   });
 

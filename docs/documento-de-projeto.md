@@ -110,17 +110,17 @@ Levantamento inicial com 15 requisitos funcionais e 9 não funcionais. Eles pode
 
 ### 3.2 Requisitos não funcionais
 
-| ID    | Categoria             | O sistema deve                                                                                                                   |
-| ----- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| RNF01 | Responsividade        | Ser projetado primeiro para o celular e funcionar em telas a partir de 360 px de largura.                                        |
-| RNF02 | Desempenho            | Carregar a página do catálogo em até 3 segundos em conexão 4G, com imagens otimizadas.                                           |
-| RNF03 | Usabilidade (cliente) | Permitir enviar o pedido ao WhatsApp com no máximo 2 toques a partir do carrinho.                                                |
-| RNF04 | Usabilidade (painel)  | Permitir que a empresária cadastre um produto em até 3 minutos e confirme um pedido em até 2 cliques, sem conhecimento técnico.  |
-| RNF05 | Segurança             | Proteger o painel da empresária com login e senha, guardar as senhas com hash e usar conexão HTTPS.                              |
-| RNF06 | Privacidade           | Não armazenar dados pessoais das clientes: o pedido registra apenas os itens e o número, já que não há cadastro de clientes.     |
-| RNF07 | Acessibilidade        | Ter contraste adequado, texto alternativo nas imagens e fontes legíveis.                                                         |
-| RNF08 | Custo                 | Usar tecnologias de baixo custo ou planos gratuitos de hospedagem e armazenamento no MVP.                                        |
-| RNF09 | Integridade dos dados | Garantir que a baixa de estoque seja correta, mesmo com pedidos confirmados quase ao mesmo tempo, sem permitir estoque negativo. |
+| ID    | Categoria             | O sistema deve                                                                                                                                                            |
+| ----- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RNF01 | Responsividade        | Ser projetado primeiro para o celular e funcionar em telas a partir de 360 px de largura.                                                                                 |
+| RNF02 | Desempenho            | Carregar a página do catálogo em até 3 segundos em conexão 4G, com imagens otimizadas.                                                                                    |
+| RNF03 | Usabilidade (cliente) | Permitir enviar o pedido ao WhatsApp com no máximo 2 toques a partir do carrinho.                                                                                         |
+| RNF04 | Usabilidade (painel)  | Permitir que a empresária cadastre um produto em até 3 minutos e confirme um pedido em até 2 cliques, sem conhecimento técnico.                                           |
+| RNF05 | Segurança             | Proteger o painel da empresária com login e senha, guardar as senhas com hash e usar conexão HTTPS.                                                                       |
+| RNF06 | Privacidade           | Coletar o mínimo de dados pessoais: sem cadastro de clientes, o pedido guarda só nome e telefone opcionais, para a empresária identificar o pedido e falar com a cliente. |
+| RNF07 | Acessibilidade        | Ter contraste adequado, texto alternativo nas imagens e fontes legíveis.                                                                                                  |
+| RNF08 | Custo                 | Usar tecnologias de baixo custo ou planos gratuitos de hospedagem e armazenamento no MVP.                                                                                 |
+| RNF09 | Integridade dos dados | Garantir que a baixa de estoque seja correta, mesmo com pedidos confirmados quase ao mesmo tempo, sem permitir estoque negativo.                                          |
 
 ## 4. Persona
 

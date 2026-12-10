@@ -1,9 +1,10 @@
 @import "tailwindcss";
+@import "./styles/motion.css";
 
 @theme {
   /* Tipografia Oficial Menina Mulher */
-  --font-display: "Playfair Display", Georgia, serif;
-  --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Outfit", system-ui, -apple-system, sans-serif;
 
   /* Paleta da Marca — Protótipo de Alta Fidelidade */
   --color-brand-primary: #d1025a;
@@ -34,12 +35,24 @@
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
   --radius-xl: 1.5rem;
+
+  /* Barra de tempo do Toast (Task #322): encolhe só com transform, sem animar largura */
+  --animate-toast-countdown: toast-countdown var(--toast-duration, 4000ms) linear forwards;
+
+  @keyframes toast-countdown {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
+    }
+  }
 }
 
 @layer base {
   :root {
-    --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-    --font-display: "Playfair Display", Georgia, serif;
+    --font-body: "Outfit", system-ui, -apple-system, sans-serif;
+    --font-display: "Fraunces", Georgia, serif;
 
     --brand-primary: #d1025a;
     --brand-primary-hover: #b0024b;
@@ -137,5 +150,14 @@
   .btn-secondary:hover {
     background-color: var(--bg-surface-soft);
     border-color: var(--border-subtle);
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 }

@@ -1,4 +1,5 @@
 import { Ban, Heart, ShoppingBag } from "lucide-react";
+import { pulse } from "../../hooks/useMotion";
 import { Badge, type BadgeVariant } from "./Badge";
 import { Button } from "./Button";
 import { ColorSwatch } from "./ColorSwatch";
@@ -11,7 +12,6 @@ export interface ProductCardProps {
   category: string;
   subtitle?: string;
   price: number | string;
-  installmentText?: string;
   imageUrl?: string;
   imageAlt?: string;
   sizes?: string[];
@@ -21,6 +21,7 @@ export interface ProductCardProps {
   stockStatus?: ProductStockStatus;
   isFavorite?: boolean;
   onToggleFavorite?: (id: string) => void;
+  onCardClick?: (id: string) => void;
   onAction?: (id: string) => void;
   actionLabel?: string;
 }
@@ -63,7 +64,6 @@ function resolveBadge(
  *   category="Partes de Cima"
  *   subtitle="Toque aveludado e suave"
  *   price={119.9}
- *   installmentText="3x s/ juros"
  *   sizes={["P", "M", "G"]}
  *   colors={["#23101B", "#F5CCD0"]}
  *   badgeText="Novo"
@@ -77,7 +77,6 @@ export function ProductCard({
   category,
   subtitle,
   price,
-  installmentText = "À vista",
   imageUrl,
   imageAlt,
   sizes = [],
@@ -87,16 +86,32 @@ export function ProductCard({
   stockStatus = "available",
   isFavorite = false,
   onToggleFavorite,
+  onCardClick,
   onAction,
   actionLabel = "Comprar Agora",
 }: ProductCardProps) {
   const isOutOfStock = stockStatus === "out_of_stock";
   const resolvedBadge = resolveBadge(stockStatus, badgeText, badgeVariant);
+  const handleCardOpen = onCardClick ?? (!isOutOfStock ? onAction : undefined);
 
   return (
     <article
       data-testid={`product-card-${id}`}
-      className="group bg-brand-surface border border-brand-border rounded-2xl overflow-hidden flex flex-col justify-between shadow-xs hover:border-brand-primary/30 hover:shadow-md transition-all duration-300"
+      onClick={handleCardOpen ? () => handleCardOpen(id) : undefined}
+      onKeyDown={
+        handleCardOpen
+          ? (e) => {
+              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                handleCardOpen(id);
+              }
+            }
+          : undefined
+      }
+      tabIndex={handleCardOpen ? 0 : undefined}
+      className={`group bg-brand-surface border border-brand-border/80 rounded-2xl overflow-hidden flex flex-col justify-between ${
+        handleCardOpen ? "m-card cursor-pointer hover:border-brand-primary/35" : ""
+      }`}
     >
       <div>
         {/* Foto 3:4 full-bleed no topo + Etiqueta + Favorito flutuante */}
@@ -106,8 +121,8 @@ export function ProductCard({
               src={imageUrl}
               alt={imageAlt ?? name}
               loading="lazy"
-              className={`absolute inset-0 w-full h-full object-cover transition-transform duration-500 ${
-                isOutOfStock ? "grayscale opacity-65" : "group-hover:scale-[1.03]"
+              className={`absolute inset-0 w-full h-full object-cover ${
+                isOutOfStock ? "grayscale opacity-65" : "m-zoom-img"
               }`}
             />
           ) : (
@@ -130,12 +145,16 @@ export function ProductCard({
             {onToggleFavorite && (
               <button
                 type="button"
-                onClick={() => onToggleFavorite(id)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  pulse(e.currentTarget.firstElementChild, "heart");
+                  onToggleFavorite(id);
+                }}
                 aria-label={
                   isFavorite ? `Remover ${name} dos favoritos` : `Adicionar ${name} aos favoritos`
                 }
                 aria-pressed={isFavorite}
-                className="touch-target min-h-[44px] min-w-[44px] rounded-full bg-white/85 backdrop-blur-xs border border-brand-border/80 inline-flex items-center justify-center text-brand-primary shadow-xs hover:bg-white transition-all cursor-pointer"
+                className="touch-target min-h-[44px] min-w-[44px] rounded-full bg-white/85 backdrop-blur-xs border border-brand-border/80 inline-flex items-center justify-center text-brand-primary shadow-xs hover:bg-white transition-colors duration-150 cursor-pointer"
               >
                 <Heart className={`w-4 h-4 ${isFavorite ? "fill-brand-primary" : ""}`} />
               </button>
@@ -190,12 +209,11 @@ export function ProductCard({
       </div>
 
       {/* Preço + Botão de Ação (>= 44px) */}
-      <div className="p-3.5 sm:p-4 pt-3 mt-3 border-t border-brand-border space-y-2.5">
+      <div className="p-3.5 sm:p-4 pt-3 mt-2 space-y-2.5">
         <div className="flex items-baseline justify-between gap-1">
-          <span className="text-sm sm:text-base font-bold text-brand-primary">
+          <span className="text-sm sm:text-base font-bold tabular-nums tracking-tight text-brand-plum">
             {formatPrice(price)}
           </span>
-          <span className="text-[10px] text-brand-muted">{installmentText}</span>
         </div>
 
         <Button
@@ -206,7 +224,10 @@ export function ProductCard({
           leftIcon={
             isOutOfStock ? <Ban className="w-4 h-4" /> : <ShoppingBag className="w-4 h-4" />
           }
-          onClick={() => onAction?.(id)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onAction?.(id);
+          }}
         >
           {isOutOfStock ? "Indisponível" : actionLabel}
         </Button>

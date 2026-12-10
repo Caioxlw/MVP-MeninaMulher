@@ -1,19 +1,38 @@
 import {
   Check,
+  ChevronDown,
+  ChevronLeft,
   Copy,
   ExternalLink,
-  Loader2,
   MessageCircle,
-  Minus,
-  Plus,
+  Pencil,
+  Phone,
   Trash2,
   User,
 } from "lucide-react";
-import { useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Alert, Badge, Button, ColorSwatch, EmptyState, Input, Modal } from "../../components/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+  Alert,
+  Badge,
+  Button,
+  Checkbox,
+  ColorSwatch,
+  EmptyState,
+  Input,
+  Modal,
+  QuantityStepper,
+  useToast,
+} from "../../components/ui";
+import {
+  VariantPickerModal,
+  type VariantPickerSelection,
+} from "../../components/store/VariantPickerModal";
 import { useCart } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
+import { fetchPublicProducts, type CatalogProductItem } from "../../services/catalogApi";
+import { CUSTOMER_PHONE_ERROR, parseCustomerPhone } from "../../services/customerContact";
+import { findSoldOutItems, suggestAlternatives } from "../../services/relatedProducts";
 import {
   buildWhatsAppCheckoutUrl,
   buildWhatsAppOrderMessageLines,
@@ -21,6 +40,13 @@ import {
   formatOrderNumberTag,
   resolveOrderNumberForCheckout,
 } from "../../services/whatsappOrderMessage";
+import type { CartItem } from "../../types/cart";
+
+/** Peças que esgotaram enquanto a cliente decidia, com opções parecidas (Task #34). */
+interface SoldOutState {
+  pieces: string[];
+  suggestions: CatalogProductItem[];
+}
 
 interface LastSentOrderState {
   orderTag: string;
@@ -29,14 +55,81 @@ interface LastSentOrderState {
   signature: string;
 }
 
+/** Distância do toast até a base da tela quando a barra fixa da sacola aparece (celular). */
+const TOAST_OFFSET_WITH_BAG_BAR = "8.5rem";
+const PREVIEW_PANEL_ID = "whatsapp-order-preview-panel";
+
 /**
  * C09 / Desktop Sacola de Compras (/sacola)
  */
 export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const navigate = useNavigate();
-  const { items, totalCount, totalAmount, updateQuantity, removeFromCart, clearCart } = useCart();
+  const location = useLocation();
+  /** Volta para a tela anterior; aberta por link direto, leva ao catálogo (Task #350). */
+  const handleGoBack = () => {
+    if (location.key !== "default") {
+      navigate(-1);
+      return;
+    }
+    navigate(ROUTES.store.catalog);
+  };
+  const { items, addToCart, setItemQuantity, changeItemVariant, removeFromCart, clearCart } =
+    useCart();
+  const { showToast } = useToast();
+  // Guarda os itens DESMARCADOS: peças novas entram marcadas por padrão (Task #321)
+  const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
+  const selectedItems = useMemo(
+    () => items.filter((item) => !excludedIds.has(item.id)),
+    [items, excludedIds]
+  );
+  const selectedCount = selectedItems.reduce((acc, item) => acc + item.quantity, 0);
+  const selectedAmount =
+    Math.round(selectedItems.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0) * 100) /
+    100;
+  const hasSelection = selectedItems.length > 0;
+  const allSelected = items.length > 0 && selectedItems.length === items.length;
 
+  // Catálogo público: estoque por variação e troca de cor/tamanho. Sem resposta da API,
+  // a sacola não limita a quantidade (o back-end valida) e esconde o botão "Alterar".
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>([]);
+  const { stockByVariant, productsById } = useMemo(() => {
+    const stock: Record<string, number> = {};
+    const byId: Record<string, CatalogProductItem> = {};
+    for (const product of catalogProducts) {
+      byId[product.id] = product;
+      for (const variant of product.variants) {
+        stock[variant.id] = variant.stock;
+      }
+    }
+    return { stockByVariant: stock, productsById: byId };
+  }, [catalogProducts]);
+  const [pendingRemoval, setPendingRemoval] = useState<CartItem | null>(null);
+  const [editingItem, setEditingItem] = useState<CartItem | null>(null);
+  const editingProduct = editingItem ? productsById[editingItem.productId] : undefined;
+  // Mantém a última peça editada para a janela animar a saída (Task #323); cada abertura recomeça
+  const [editSession, setEditSession] = useState<{
+    item: CartItem;
+    product: CatalogProductItem;
+    id: number;
+  } | null>(null);
+  const [prevEditingItem, setPrevEditingItem] = useState<CartItem | null>(null);
+  if (editingItem !== prevEditingItem) {
+    setPrevEditingItem(editingItem);
+    if (editingItem && editingProduct) {
+      setEditSession((current) => ({
+        item: editingItem,
+        product: editingProduct,
+        id: (current?.id ?? 0) + 1,
+      }));
+    }
+  }
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+
+  // Nome e telefone opcionais, pedidos na janela de envio (Task #321 / RNF06)
   const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [notes, setNotes] = useState("");
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
@@ -44,34 +137,187 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const [copiedMessage, setCopiedMessage] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [soldOut, setSoldOut] = useState<SoldOutState | null>(null);
   const isSubmittingRef = useRef(false);
 
+  const hasItems = items.length > 0;
+
+  useEffect(() => {
+    if (!hasItems) return;
+    let active = true;
+    fetchPublicProducts()
+      .then((products) => {
+        if (active) setCatalogProducts(products);
+      })
+      .catch(() => {
+        // Sem catálogo: a sacola continua funcionando sem limite de estoque
+      });
+    return () => {
+      active = false;
+    };
+  }, [hasItems]);
+
+  // Sobe os toasts para não ficarem atrás da barra fixa do celular
+  useEffect(() => {
+    if (!hasItems || typeof document === "undefined") return;
+    const root = document.documentElement;
+    root.style.setProperty("--toast-mobile-bottom", TOAST_OFFSET_WITH_BAG_BAR);
+    return () => {
+      root.style.removeProperty("--toast-mobile-bottom");
+    };
+  }, [hasItems]);
+
+  // A prévia não tem número: o oficial só existe depois que a API registra o pedido (Task #349)
   const messageInput = {
-    items,
-    totalCount,
-    totalAmount,
+    items: selectedItems,
+    totalCount: selectedCount,
+    totalAmount: selectedAmount,
     customerName,
     notes,
   };
   const whatsappMessageLines = buildWhatsAppOrderMessageLines(messageInput);
   const checkoutSignature = JSON.stringify({
-    items: items.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
+    items: selectedItems.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
     customerName: customerName.trim(),
+    customerPhone: customerPhone.trim(),
     notes: notes.trim(),
   });
 
+  const toggleItemSelected = (itemId: string) => {
+    setExcludedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemId)) {
+        next.delete(itemId);
+      } else {
+        next.add(itemId);
+      }
+      return next;
+    });
+  };
+
+  const handleToggleSelectAll = () => {
+    setExcludedIds(allSelected ? new Set(items.map((item) => item.id)) : new Set());
+  };
+
+  const restoreItems = (removed: CartItem[]) => {
+    for (const item of removed) {
+      const { quantity, ...input } = item;
+      addToCart(input, quantity);
+    }
+  };
+
+  const removeWithUndo = (removed: CartItem[]) => {
+    if (removed.length === 0) return;
+    for (const item of removed) removeFromCart(item.id);
+    showToast({
+      variant: "info",
+      title:
+        removed.length === 1
+          ? "1 peça removida da sacola"
+          : `${removed.length} peças removidas da sacola`,
+      description: removed.length === 1 ? removed[0].name : undefined,
+      action: { label: "Desfazer", onClick: () => restoreItems(removed) },
+    });
+  };
+
+  const handleQuantityChange = (item: CartItem, next: number) => {
+    if (next <= 0) {
+      setPendingRemoval(item);
+      return;
+    }
+    setItemQuantity(item.id, next);
+  };
+
+  const handleChangeVariant = (item: CartItem, selection: VariantPickerSelection) => {
+    setEditingItem(null);
+    const isSameVariant = selection.variantId === item.variantId;
+    if (isSameVariant && selection.quantity === item.quantity) return;
+
+    // Se a nova variação já estava na sacola, soma as quantidades (sem passar do estoque)
+    const twin = isSameVariant
+      ? undefined
+      : items.find((other) => other.id !== item.id && other.variantId === selection.variantId);
+    const quantity = Math.min(selection.quantity + (twin?.quantity ?? 0), selection.stock);
+
+    const nextId = changeItemVariant(
+      item.id,
+      {
+        productId: item.productId,
+        variantId: selection.variantId,
+        name: item.name,
+        category: item.category,
+        color: selection.color,
+        colorHex: selection.colorHex,
+        size: selection.size,
+        unitPrice: item.unitPrice,
+        imageUrl: selection.imageUrl ?? item.imageUrl,
+        imageAlt: selection.imageAlt || item.imageAlt,
+      },
+      quantity
+    );
+    if (!nextId) return;
+
+    // A peça alterada continua marcada (ou desmarcada) como estava
+    setExcludedIds((prev) => {
+      const next = new Set(prev);
+      const wasExcluded = next.has(item.id);
+      next.delete(item.id);
+      next.delete(nextId);
+      if (wasExcluded) next.add(nextId);
+      return next;
+    });
+
+    showToast({
+      variant: "success",
+      title: "Peça atualizada",
+      description: twin
+        ? `${item.name} • ${selection.color} • ${selection.size}: somada à peça igual que já estava na sacola (${quantity} un.)`
+        : `${quantity}x ${item.name} • ${selection.color} • ${selection.size}`,
+    });
+  };
+
+  const confirmPendingRemoval = () => {
+    if (pendingRemoval) removeFromCart(pendingRemoval.id);
+    setPendingRemoval(null);
+  };
+
+  const handleOpenCheckout = () => {
+    if (!hasSelection) return;
+    setSubmitError(null);
+    setSoldOut(null);
+    setPhoneError(null);
+    setIsCheckoutOpen(true);
+  };
+
+  const handleCloseCheckout = () => {
+    if (isSubmitting) return;
+    setIsCheckoutOpen(false);
+  };
+
   const handleSendToWhatsApp = async () => {
-    if (isSubmittingRef.current || items.length === 0) return;
+    if (isSubmittingRef.current || !hasSelection) return;
+    const phone = parseCustomerPhone(customerPhone);
+    if (!phone.ok) {
+      setPhoneError(CUSTOMER_PHONE_ERROR);
+      return;
+    }
     if (lastSentOrder && lastSentOrder.signature === checkoutSignature) {
       window.open(lastSentOrder.whatsappUrl, "_blank", "noopener,noreferrer");
+      setIsCheckoutOpen(false);
       return;
     }
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
+    setSoldOut(null);
 
     try {
-      const result = await resolveOrderNumberForCheckout(items, customerName);
+      const result = await resolveOrderNumberForCheckout(
+        selectedItems,
+        undefined,
+        customerName,
+        phone.digits
+      );
       const finalOrderTag = formatOrderNumberTag(result.orderNumber);
       const finalMessageInput = {
         ...messageInput,
@@ -82,6 +328,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
 
       window.open(finalWhatsappUrl, "_blank", "noopener,noreferrer");
 
+      setIsCheckoutOpen(false);
       setLastSentOrder({
         orderTag: finalOrderTag,
         whatsappUrl: finalWhatsappUrl,
@@ -96,9 +343,34 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
           ? err.message
           : "Não foi possível registrar seu pedido. Tente novamente."
       );
+      await checkSoldOutPieces();
     } finally {
       isSubmittingRef.current = false;
       setIsSubmitting(false);
+    }
+  };
+
+  /**
+   * Se o envio falhou porque alguma peça esgotou enquanto a cliente decidia, mostra quais
+   * e sugere produtos parecidos com estoque. Também atualiza os avisos de estoque da sacola.
+   */
+  const checkSoldOutPieces = async () => {
+    try {
+      const freshCatalog = await fetchPublicProducts();
+      setCatalogProducts(freshCatalog);
+      const soldOutItems = findSoldOutItems(selectedItems, freshCatalog);
+      if (soldOutItems.length === 0) return;
+      setSoldOut({
+        pieces: soldOutItems.map((soldOutItem) => {
+          const item = selectedItems.find(
+            (candidate) => candidate.variantId === soldOutItem.variantId
+          );
+          return item ? `${item.name} (${item.color}, Tam ${item.size})` : "Peça da sacola";
+        }),
+        suggestions: suggestAlternatives(soldOutItems, freshCatalog, 3),
+      });
+    } catch {
+      // Sem catálogo: fica só a mensagem de erro do envio
     }
   };
 
@@ -111,27 +383,59 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     }
   };
 
-  const countLabel = totalCount === 1 ? "1 item selecionado" : `${totalCount} itens selecionados`;
+  const countLabel =
+    selectedCount === 1 ? "1 item selecionado" : `${selectedCount} itens selecionados`;
+  const piecesLabel = `${selectedCount} ${selectedCount === 1 ? "peça" : "peças"}`;
 
   return (
-    <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-8">
+    <div
+      className={`max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 md:py-8 space-y-6 ${
+        hasItems ? "pb-24 md:pb-8" : ""
+      }`}
+    >
       {/* Cabeçalho da Sacola */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="text-xs text-brand-muted mb-1">
-            Início / <strong className="text-brand-primary">Minha Sacola</strong>
-          </div>
-          <div className="flex items-center gap-3">
-            <h1 className="font-editorial text-2xl sm:text-3xl md:text-4xl font-bold text-brand-plum">
-              {descriptor.title}
-            </h1>
-            <Badge variant="blush">{countLabel}</Badge>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            data-testid="bag-back-button"
+            onClick={handleGoBack}
+            className="touch-target shrink-0 inline-flex items-center gap-1 pl-2 pr-3.5 rounded-full border border-brand-primary/40 bg-brand-blush/60 text-sm font-bold text-brand-primary-hover shadow-xs hover:bg-brand-primary hover:border-brand-primary hover:text-white transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+            Voltar
+          </button>
+          <h1 className="font-editorial text-2xl sm:text-3xl md:text-4xl font-bold text-brand-plum">
+            {descriptor.title}
+          </h1>
+          <Badge variant="blush">{countLabel}</Badge>
         </div>
-        <Badge variant="neutral">Compra direta sem cadastro • Pedido 100% via WhatsApp</Badge>
+
+        {hasItems && (
+          <div className="flex flex-wrap items-center gap-1">
+            {hasSelection && !allSelected && (
+              <button
+                type="button"
+                onClick={() => removeWithUndo(selectedItems)}
+                className="touch-target inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-brand-muted hover:text-status-danger hover:bg-brand-soft transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Remover selecionados
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsClearModalOpen(true)}
+              className="touch-target inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-brand-muted hover:text-status-danger hover:bg-brand-soft transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Limpar sacola
+            </button>
+          </div>
+        )}
       </div>
 
-      {items.length === 0 ? (
+      {!hasItems ? (
         <EmptyState
           title="Sua sacola está vazia"
           description="Explore o catálogo da Menina Mulher para adicionar suas peças favoritas e enviar o pedido pronto pelo WhatsApp."
@@ -141,33 +445,39 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 items-start">
           {/* Coluna Esquerda: Lista de Itens na Sacola */}
-          <section className="md:col-span-7 space-y-4">
-            <Alert variant="info" role="status" title="Seus itens ficam salvos no seu navegador!">
-              Não precisa criar conta nem fazer login. Sua seleção continua esperando por você com
-              todo o carinho.
-            </Alert>
-
-            <div className="flex items-center justify-end">
-              <button
-                type="button"
-                onClick={() => setIsClearModalOpen(true)}
-                className="touch-target inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-brand-muted hover:text-status-danger hover:bg-brand-soft transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Limpar sacola
-              </button>
-            </div>
-
+          <section className="md:col-span-7 space-y-3">
+            <Checkbox
+              checked={allSelected}
+              indeterminate={hasSelection && !allSelected}
+              onChange={handleToggleSelectAll}
+              className="px-1 text-sm font-semibold text-brand-plum"
+              label="Selecionar todos"
+            />
             <div className="space-y-3">
               {items.map((item) => {
                 const imageKey = item.imageUrl ? `${item.id}:${item.imageUrl}` : "";
                 const showImage = Boolean(item.imageUrl) && !failedImages[imageKey];
+                const isSelected = !excludedIds.has(item.id);
+                const stock = stockByVariant[item.variantId];
+                const hasStockInfo = typeof stock === "number";
+                const isSoldOut = hasStockInfo && stock <= 0;
+                const isAboveStock = hasStockInfo && stock > 0 && item.quantity > stock;
+                const isAtStock = hasStockInfo && stock > 0 && item.quantity === stock;
                 return (
                   <article
                     key={item.id}
-                    className="bg-brand-surface border border-brand-border hover:border-brand-primary/30 transition-colors rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-xs"
+                    data-testid={`bag-item-${item.id}`}
+                    className={`bg-brand-surface border border-brand-border hover:border-brand-primary/30 transition-colors rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3 sm:gap-4 shadow-xs ${
+                      isSelected ? "" : "opacity-60"
+                    }`}
                   >
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3 sm:gap-4">
+                      <Checkbox
+                        checked={isSelected}
+                        onChange={() => toggleItemSelected(item.id)}
+                        aria-label={`Selecionar ${item.name} (${item.color}, Tam ${item.size})`}
+                        className="-ml-2 -mr-1 shrink-0"
+                      />
                       {showImage ? (
                         <img
                           src={item.imageUrl}
@@ -197,29 +507,54 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                           <span>
                             Tamanho: <strong className="text-text-primary">{item.size}</strong>
                           </span>
+                          {productsById[item.productId] && (
+                            <button
+                              type="button"
+                              aria-label={`Alterar cor ou tamanho de ${item.name} (${item.color}, Tam ${item.size})`}
+                              onClick={() => setEditingItem(item)}
+                              className="touch-target inline-flex items-center gap-1 -my-2 px-2 rounded-lg font-semibold text-brand-primary hover:bg-brand-soft cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              Alterar
+                            </button>
+                          )}
                         </div>
 
-                        <div className="inline-flex items-center gap-1 bg-brand-soft border border-brand-border rounded-xl p-1 mt-1">
-                          <button
-                            type="button"
-                            aria-label={`Diminuir quantidade de ${item.name}`}
-                            onClick={() => updateQuantity(item.id, -1)}
-                            className="touch-target min-w-11 min-h-11 rounded-lg bg-brand-surface text-brand-plum hover:text-brand-primary transition-colors inline-flex items-center justify-center cursor-pointer"
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
-                          <span className="min-w-[28px] text-center text-xs font-bold">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={`Aumentar quantidade de ${item.name}`}
-                            onClick={() => updateQuantity(item.id, 1)}
-                            className="touch-target min-w-11 min-h-11 rounded-lg bg-brand-surface text-brand-plum hover:text-brand-primary transition-colors inline-flex items-center justify-center cursor-pointer"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
+                        <div className="mt-1">
+                          <QuantityStepper
+                            value={item.quantity}
+                            max={hasStockInfo && stock > 0 ? stock : undefined}
+                            disabled={isSoldOut}
+                            itemLabel={item.name}
+                            onChange={(next) => handleQuantityChange(item, next)}
+                          />
                         </div>
+
+                        {isSoldOut && (
+                          <p
+                            data-testid={`bag-stock-hint-${item.id}`}
+                            className="text-[11px] font-semibold text-status-danger"
+                          >
+                            Esgotado no momento. Remova ou toque em Alterar para escolher outra cor
+                            ou tamanho.
+                          </p>
+                        )}
+                        {isAboveStock && (
+                          <p
+                            data-testid={`bag-stock-hint-${item.id}`}
+                            className="text-[11px] font-semibold text-status-warning"
+                          >
+                            Só restam {stock} em estoque. Diminua a quantidade.
+                          </p>
+                        )}
+                        {isAtStock && (
+                          <p
+                            data-testid={`bag-stock-hint-${item.id}`}
+                            className="text-[11px] text-brand-muted"
+                          >
+                            Máximo disponível em estoque: {stock}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -227,7 +562,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                       <button
                         type="button"
                         aria-label={`Remover ${item.name} da sacola`}
-                        onClick={() => removeFromCart(item.id)}
+                        onClick={() => removeWithUndo([item])}
                         className="touch-target inline-flex items-center justify-center text-brand-muted hover:text-status-danger rounded-xl cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -258,10 +593,10 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
 
             <div className="bg-brand-blush/20 rounded-xl p-4 space-y-3 border border-brand-border">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-brand-muted">
-                  Subtotal ({totalCount} {totalCount === 1 ? "peça" : "peças"})
-                </span>
-                <strong className="text-text-primary">{formatOrderCurrencyBRL(totalAmount)}</strong>
+                <span className="text-brand-muted">Subtotal ({piecesLabel})</span>
+                <strong className="text-text-primary">
+                  {formatOrderCurrencyBRL(selectedAmount)}
+                </strong>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-brand-muted">Envio & Entrega</span>
@@ -271,75 +606,65 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
               <div className="pt-3 border-t border-brand-border flex items-baseline justify-between">
                 <span className="text-sm font-bold text-brand-plum">Total estimado</span>
                 <span className="font-editorial text-2xl font-bold text-brand-primary">
-                  {formatOrderCurrencyBRL(totalAmount)}
+                  {formatOrderCurrencyBRL(selectedAmount)}
                 </span>
               </div>
             </div>
 
-            <div className="space-y-3">
-              <Input
-                label="Seu nome ou apelido (opcional)"
-                placeholder="Ex.: Amanda Ferreira"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                leftIcon={<User className="w-4 h-4" />}
-              />
-              <Input
-                label="Observações do pedido (opcional)"
-                placeholder="Ex.: Embalagem para presente, tirar etiqueta..."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            </div>
+            <Input
+              label="Observações do pedido (opcional)"
+              placeholder="Ex.: Embalagem para presente, tirar etiqueta..."
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
 
-            {/* Prévia da Mensagem do WhatsApp (PBI #24 / PBI #25 — RF08, RF09, US06, US08) */}
-            <div className="bg-status-success-bg/50 border border-status-success/25 rounded-xl p-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-status-success">
-                  💬 PRÉVIA DA MENSAGEM DO WHATSAPP
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <span
-                    data-testid="whatsapp-order-number"
-                    className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-brand-surface text-brand-plum border border-brand-border"
-                  >
-                    Número gerado ao enviar
-                  </span>
-                  <Badge variant="available">Automática</Badge>
-                </div>
+            {/* Prévia da Mensagem do WhatsApp (PBI #24 / #25 — RF08, RF09; recolhível na Task #321) */}
+            <div className="bg-status-success-bg/50 border border-status-success/25 rounded-xl p-2 space-y-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-expanded={isPreviewOpen}
+                  aria-controls={PREVIEW_PANEL_ID}
+                  onClick={() => setIsPreviewOpen((open) => !open)}
+                  className="touch-target inline-flex items-center gap-1.5 px-1.5 rounded-lg text-xs font-bold text-status-success hover:bg-status-success/10 cursor-pointer"
+                >
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform ${isPreviewOpen ? "rotate-180" : ""}`}
+                  />
+                  {isPreviewOpen ? "Ocultar prévia da mensagem" : "Ver prévia da mensagem"}
+                </button>
               </div>
-              <pre
-                data-testid="whatsapp-order-preview"
-                className="text-xs text-text-primary whitespace-pre-wrap font-sans leading-relaxed"
+              <div
+                id={PREVIEW_PANEL_ID}
+                hidden={!isPreviewOpen}
+                className={`px-1.5 pb-1.5 ${isPreviewOpen ? "m-reveal" : ""}`}
               >
-                {whatsappMessageLines.join("\n")}
-              </pre>
+                <pre
+                  data-testid="whatsapp-order-preview"
+                  className="text-xs text-text-primary whitespace-pre-wrap font-sans leading-relaxed"
+                >
+                  {whatsappMessageLines.join("\n")}
+                </pre>
+              </div>
             </div>
 
-            {submitError && (
-              <Alert
-                variant="error"
-                role="alert"
-                title="Não foi possível enviar o pedido"
-                onClose={() => setSubmitError(null)}
+            {!hasSelection && (
+              <p
+                data-testid="bag-no-selection-hint"
+                className="text-xs text-status-warning text-center"
               >
-                {submitError}
-              </Alert>
+                Marque ao menos uma peça para enviar o pedido.
+              </p>
             )}
 
             <Button
               variant="primary"
               fullWidth
-              disabled={isSubmitting}
-              aria-busy={isSubmitting || undefined}
-              onClick={() => void handleSendToWhatsApp()}
+              disabled={!hasSelection}
+              onClick={handleOpenCheckout}
             >
-              {isSubmitting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <MessageCircle className="w-4 h-4" />
-              )}
-              {isSubmitting ? "Registrando pedido..." : "Enviar Pedido pelo WhatsApp"}
+              <MessageCircle className="w-4 h-4" />
+              Enviar Pedido pelo WhatsApp
             </Button>
 
             {lastSentOrder && (
@@ -392,6 +717,179 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
           </section>
         </div>
       )}
+
+      {/* Barra fixa inferior (celular): total dos itens marcados + envio (Task #321) */}
+      {hasItems && (
+        <div
+          data-testid="bag-mobile-bar"
+          className="m-bar-in md:hidden fixed inset-x-0 bottom-14 z-30 bg-brand-surface border-t border-brand-border shadow-[0_-6px_16px_rgba(82,1,57,0.08)] px-4 py-2.5 flex items-center justify-between gap-3"
+        >
+          <div className="min-w-0">
+            <p className="text-[11px] text-brand-muted leading-tight">Total ({piecesLabel})</p>
+            <p className="font-editorial text-xl font-bold text-brand-primary leading-tight">
+              {formatOrderCurrencyBRL(selectedAmount)}
+            </p>
+          </div>
+          <Button variant="primary" size="sm" disabled={!hasSelection} onClick={handleOpenCheckout}>
+            <MessageCircle className="w-4 h-4" />
+            Enviar pelo WhatsApp
+          </Button>
+        </div>
+      )}
+
+      {/* Janela de revisão antes de abrir o WhatsApp: mensagem + nome e telefone opcionais (Task #321) */}
+      <Modal
+        isOpen={isCheckoutOpen}
+        onClose={handleCloseCheckout}
+        subtitle="REVISAR ENVIO"
+        title="Enviar pedido pelo WhatsApp"
+        description="Confira a mensagem. Nome e WhatsApp são opcionais e servem só para a loja identificar o seu pedido."
+        icon={<MessageCircle className="w-5 h-5" />}
+        footer={
+          <>
+            <Button variant="secondary" onClick={handleCloseCheckout} disabled={isSubmitting}>
+              Voltar
+            </Button>
+            <Button
+              variant="primary"
+              disabled={isSubmitting}
+              aria-busy={isSubmitting || undefined}
+              onClick={() => void handleSendToWhatsApp()}
+            >
+              <MessageCircle className="w-4 h-4" />
+              {isSubmitting ? "Registrando pedido..." : "Enviar pelo WhatsApp"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Input
+            label="Seu nome ou apelido (opcional)"
+            placeholder="Ex.: Amanda Ferreira"
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+            autoComplete="name"
+            maxLength={120}
+            leftIcon={<User className="w-4 h-4" />}
+          />
+          <Input
+            label="Seu WhatsApp (opcional)"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="Ex.: (81) 99999-8888"
+            value={customerPhone}
+            onChange={(e) => {
+              setCustomerPhone(e.target.value);
+              setPhoneError(null);
+            }}
+            maxLength={20}
+            error={phoneError ?? undefined}
+            helperText="Com DDD. A loja usa só para falar sobre este pedido."
+            leftIcon={<Phone className="w-4 h-4" />}
+          />
+          <div className="bg-status-success-bg/50 border border-status-success/25 rounded-xl p-3 space-y-1.5">
+            <p className="text-xs font-bold text-status-success">Mensagem que será enviada</p>
+            <pre
+              data-testid="whatsapp-checkout-preview"
+              className="max-h-48 overflow-y-auto text-xs text-text-primary whitespace-pre-wrap font-sans leading-relaxed"
+            >
+              {whatsappMessageLines.join("\n")}
+            </pre>
+          </div>
+          {soldOut ? (
+            <Alert
+              variant="warning"
+              title={
+                soldOut.pieces.length === 1
+                  ? "Esta peça acabou de esgotar"
+                  : "Algumas peças acabaram de esgotar"
+              }
+            >
+              <div data-testid="bag-sold-out-notice" className="space-y-2">
+                <p>
+                  {soldOut.pieces.join(", ")}{" "}
+                  {soldOut.pieces.length === 1
+                    ? "não está mais disponível."
+                    : "não estão mais disponíveis."}{" "}
+                  Remova da sacola ou troque por outra opção.
+                </p>
+                {soldOut.suggestions.length > 0 && (
+                  <>
+                    <p className="font-semibold">Veja opções parecidas:</p>
+                    <ul className="space-y-1.5">
+                      {soldOut.suggestions.map((product) => (
+                        <li key={product.id}>
+                          <Link
+                            to={ROUTES.store.productDetail.replace(":id", product.id)}
+                            onClick={() => setIsCheckoutOpen(false)}
+                            className="touch-target inline-flex items-center gap-2 font-semibold text-brand-primary underline underline-offset-2"
+                          >
+                            {product.name}
+                            <span className="text-brand-muted no-underline">
+                              {formatOrderCurrencyBRL(product.price)}
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+            </Alert>
+          ) : (
+            submitError && (
+              <Alert
+                variant="error"
+                role="alert"
+                title="Não foi possível enviar o pedido"
+                onClose={() => setSubmitError(null)}
+              >
+                {submitError}
+              </Alert>
+            )
+          )}
+        </div>
+      </Modal>
+
+      {editSession && (
+        <VariantPickerModal
+          key={editSession.id}
+          isOpen={Boolean(editingItem && editingProduct)}
+          product={editSession.product}
+          onClose={() => setEditingItem(null)}
+          subtitle="ALTERAR PEÇA"
+          confirmLabel="Salvar alteração"
+          confirmIcon={<Check className="w-4 h-4" />}
+          initialColor={editSession.item.color}
+          initialVariantId={editSession.item.variantId}
+          initialQuantity={editSession.item.quantity}
+          onConfirm={(selection) => handleChangeVariant(editSession.item, selection)}
+          secondaryAction={{ label: "Cancelar", onClick: () => setEditingItem(null) }}
+        />
+      )}
+
+      <Modal
+        isOpen={pendingRemoval !== null}
+        onClose={() => setPendingRemoval(null)}
+        subtitle="CONFIRMAÇÃO"
+        title="Remover peça da sacola?"
+        description={
+          pendingRemoval
+            ? `${pendingRemoval.name} (${pendingRemoval.color}, Tam ${pendingRemoval.size}) será removida da sua sacola.`
+            : undefined
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setPendingRemoval(null)}>
+              Manter na sacola
+            </Button>
+            <Button variant="primary" onClick={confirmPendingRemoval}>
+              Sim, remover
+            </Button>
+          </>
+        }
+      />
 
       <Modal
         isOpen={isClearModalOpen}

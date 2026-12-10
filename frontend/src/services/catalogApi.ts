@@ -2,6 +2,7 @@ import type { ProductStockStatus } from "../components/ui/ProductCard";
 import { OFFICIAL_STORE_CATEGORIES } from "../config/storeConfig";
 import type { FavoriteItem } from "../types/cart";
 import { resolveProductOverallAvailability, type StoreProductVariant } from "./availability";
+import { sortSizes } from "./sizeOrder";
 import { resolveColorHex } from "./stockApi";
 
 export interface ApiCategoryDto {
@@ -14,6 +15,7 @@ export interface ApiProductImageDto {
   id?: string;
   url: string;
   altText?: string | null;
+  color?: string | null;
   position?: number;
 }
 
@@ -41,6 +43,7 @@ export interface CatalogProductImage {
   id: string;
   url: string;
   altText: string;
+  color?: string | null;
   position: number;
 }
 
@@ -50,8 +53,8 @@ export interface CatalogProductItem {
   category: string;
   categorySlug: string | null;
   subtitle: string;
+  description?: string | null;
   price: number;
-  installmentText: string;
   imageUrl?: string;
   imageAlt: string;
   images: CatalogProductImage[];
@@ -229,6 +232,28 @@ export function matchesCatalogCategoryFilter(
   return false;
 }
 
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+export function matchesCatalogSearchQuery(
+  product: Pick<CatalogProductItem, "name" | "subtitle" | "category">,
+  query?: string | null
+): boolean {
+  const normalizedQuery = normalizeSearchText(query ?? "");
+  if (!normalizedQuery) return true;
+
+  return (
+    normalizeSearchText(product.name).includes(normalizedQuery) ||
+    normalizeSearchText(product.subtitle).includes(normalizedQuery) ||
+    normalizeSearchText(product.category).includes(normalizedQuery)
+  );
+}
+
 /**
  * Busca a lista de categorias públicas em `GET /api/categories` (`RF03`, `US02`).
  */
@@ -279,6 +304,7 @@ export function resolveProductGalleryImages(product: {
         id: img.id || `${product.id}-img-${idx}`,
         url: img.url.trim(),
         altText: img.altText?.trim() || product.name,
+        color: img.color?.trim() || null,
         position: typeof img.position === "number" ? img.position : idx,
       }));
   }
@@ -289,6 +315,7 @@ export function resolveProductGalleryImages(product: {
         id: `${product.id}-img-0`,
         url: product.imageUrl.trim(),
         altText: product.imageAlt?.trim() || product.name,
+        color: null,
         position: 0,
       },
     ];
@@ -323,25 +350,6 @@ export function resolveCatalogColorHex(colorName: string): string {
   return CATALOG_COLOR_HEX_MAP[normalized] ?? resolveColorHex(colorName);
 }
 
-export function formatInstallmentText(price: number): string {
-  const safePrice = Number.isFinite(price) && price > 0 ? price : 0;
-  if (safePrice >= 90) {
-    const installment = (safePrice / 3).toLocaleString("pt-BR", {
-      style: "currency",
-      currency: "BRL",
-    });
-    return `3x de ${installment} s/ juros`;
-  }
-  if (safePrice >= 50) {
-    const installment = (safePrice / 2).toLocaleString("pt-BR", {
-      style: "currency",
-      currency: "BRL",
-    });
-    return `2x de ${installment} s/ juros`;
-  }
-  return "À vista";
-}
-
 /**
  * Converte um produto bruto retornado pela API (`GET /api/products`) no formato de exibição
  * do catálogo público da Menina Mulher (PBI #20 — RF02, RNF02, RNF07, US01).
@@ -358,6 +366,7 @@ export function mapApiProductToCatalogItem(raw: ApiPublicProductDto): CatalogPro
           id: img.id ?? `${raw.id}-img-${index}`,
           url: img.url.trim(),
           altText: img.altText?.trim() || raw.name,
+          color: img.color?.trim() || null,
           position: typeof img.position === "number" ? img.position : index,
         }))
     : [];
@@ -401,12 +410,12 @@ export function mapApiProductToCatalogItem(raw: ApiPublicProductDto): CatalogPro
     category: raw.category?.name?.trim() || "Coleção Exclusiva",
     categorySlug: raw.category?.slug?.trim() || null,
     subtitle: raw.description?.trim() || "Conforto e sofisticação em cada detalhe.",
+    description: raw.description?.trim() || null,
     price,
-    installmentText: formatInstallmentText(price),
     imageUrl: primaryImage?.url,
     imageAlt: primaryImage?.altText || raw.name.trim(),
     images: sortedImages,
-    sizes: uniqueSizes,
+    sizes: sortSizes(uniqueSizes),
     colors: uniqueColorHexes,
     colorNames: uniqueColorNames,
     badgeText: featured ? "Destaque" : undefined,

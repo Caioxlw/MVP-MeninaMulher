@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OFFICIAL_STORE_CATEGORIES, STORE_INFO } from "../config/storeConfig";
@@ -9,9 +9,9 @@ import * as catalogApi from "../services/catalogApi";
 
 const homeDescriptor = STORE_ROUTE_DESCRIPTORS[0];
 
-function renderHomeScreen() {
+function renderHomeScreen(initialEntry = "/") {
   return render(
-    <MemoryRouter initialEntries={["/"]}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <StoreProvider>
         <Routes>
           <Route path="/" element={<StoreHomeScreen descriptor={homeDescriptor} />} />
@@ -64,40 +64,89 @@ describe("StoreHomeScreen — Identidade, Nossa Essência, Contato e Categorias 
     });
   });
 
-  it("exibe atendimento e contato com endereço, horário, pagamento real e WhatsApp oficial sem número fictício", async () => {
-    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+  it("não repete no início o contato que já está no rodapé, nem traz número fictício", async () => {
     renderHomeScreen();
 
-    expect(screen.getByText(STORE_INFO.address)).toBeDefined();
-    expect(screen.getByText(STORE_INFO.hours)).toBeDefined();
-    expect(screen.getByText(STORE_INFO.paymentMethods)).toBeDefined();
-    expect(screen.getByText(STORE_INFO.whatsappDisplay)).toBeDefined();
+    // Endereço, horário, pagamento e WhatsApp ficam só no rodapé da loja (enxugado no PBI #348)
+    expect(screen.queryByText(/VISITA & CONTATO/i)).toBeNull();
+    expect(screen.queryByText("Canais Diretos de Atendimento")).toBeNull();
+    expect(screen.queryByText(STORE_INFO.address)).toBeNull();
 
     expect(screen.queryByText(/\(11\) 98765-4321/)).toBeNull();
-    expect(screen.queryByText(/5511987654321/)).toBeNull();
+    expect(document.body.innerHTML).not.toContain("5511987654321");
     expect(screen.queryByText(/@gmail\.com|@hotmail\.com|chave pix:/i)).toBeNull();
-
-    const whatsappButton = screen.getByRole("button", { name: /Falar com a Dona da Loja/i });
-    fireEvent.click(whatsappButton);
-    expect(openSpy).toHaveBeenCalledWith(STORE_INFO.whatsappUrl, "_blank");
+    expect(screen.queryByRole("button", { name: /Falar com a Dona da Loja/i })).toBeNull();
 
     await waitFor(() => {
       expect(screen.queryByTestId("home-catalog-loading")).toBeNull();
     });
   });
 
-  it("renderiza Categorias em Destaque usando OFFICIAL_STORE_CATEGORIES e navega para /categoria/:slug", async () => {
-    renderHomeScreen();
+  it("Task #319 — exibe carrossel horizontal de categorias com foto aleatória de produto da categoria, fallback e busca via ?q=", async () => {
+    vi.spyOn(catalogApi, "fetchPublicProducts").mockResolvedValueOnce([
+      {
+        id: "prod-babydoll",
+        name: "Baby Doll Cetim Noite",
+        category: "Baby Doll",
+        categorySlug: "baby-doll",
+        subtitle: "Cetim macio",
+        price: 74.9,
+        imageUrl: "https://cdn.example.com/babydoll.jpg",
+        imageAlt: "Baby Doll Cetim",
+        images: [],
+        featured: false,
+        variants: [],
+        sizes: ["P"],
+        colors: ["#F5CCD0"],
+        colorNames: ["Rosa Chá"],
+        stockStatus: "available",
+      },
+      {
+        id: "prod-conjunto",
+        name: "Conjunto Renda Aurora",
+        category: "Conjunto lingerie com bojo",
+        categorySlug: "conjunto-lingerie-com-bojo",
+        subtitle: "Renda floral",
+        price: 89.9,
+        imageUrl: "",
+        imageAlt: "Conjunto",
+        images: [],
+        featured: false,
+        variants: [],
+        sizes: ["P"],
+        colors: ["#9E1B46"],
+        colorNames: ["Vermelho Rubi"],
+        stockStatus: "available",
+      },
+    ]);
 
+    renderHomeScreen("/?q=baby");
+
+    await waitFor(() => {
+      // Na grade (o nome também pode aparecer no destaque com foto do topo, Task #351)
+      expect(screen.getByRole("heading", { name: "Baby Doll Cetim Noite" })).toBeDefined();
+    });
+
+    expect(screen.queryByRole("heading", { name: "Conjunto Renda Aurora" })).toBeNull();
+    expect(screen.queryByLabelText("Categorias em destaque")).toBeNull();
+    expect(screen.queryByText(/SENSUALIDADE & CUIDADO/i)).toBeNull();
+    expect(screen.queryByText("Frete Facilitado")).toBeNull();
+
+    const carousel = screen.getByTestId("category-carousel");
     for (const category of OFFICIAL_STORE_CATEGORIES) {
-      expect(screen.getByText(category.name)).toBeDefined();
+      const link = carousel.querySelector(`a[href="/categoria/${category.slug}"]`);
+      expect(link).not.toBeNull();
+      expect(link?.getAttribute("aria-label")).toBe(category.name);
+      expect(link?.textContent?.trim().length).toBeGreaterThan(0);
     }
 
-    const firstCategoryButton = screen.getByRole("button", {
-      name: new RegExp(OFFICIAL_STORE_CATEGORIES[0].name, "i"),
-    });
-    fireEvent.click(firstCategoryButton);
-    expect(screen.getByTestId("category-route")).toBeDefined();
+    const babyDollLink = carousel.querySelector('a[href="/categoria/baby-doll"]') as HTMLElement;
+    const babyDollImg = within(babyDollLink).getByRole("img");
+    expect(babyDollImg.getAttribute("src")).toBe("https://cdn.example.com/babydoll.jpg");
+
+    const sexShopLink = carousel.querySelector('a[href="/categoria/sex-shop"]') as HTMLElement;
+    expect(within(sexShopLink).queryByRole("img")).toBeNull();
+    expect(within(sexShopLink).getByTestId("category-fallback-sex-shop")).toBeDefined();
   });
 
   it("mantém os estados de carregamento e erro da API do catálogo", async () => {

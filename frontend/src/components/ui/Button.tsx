@@ -62,7 +62,7 @@ export function Button({
       type={type}
       disabled={isDisabled}
       aria-busy={loading || undefined}
-      className={`touch-target inline-flex items-center justify-center gap-2 font-semibold border transition-all duration-200 active:scale-[0.99] cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed disabled:active:scale-100 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${
+      className={`m-btn touch-target inline-flex items-center justify-center gap-2 font-semibold border cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${
         fullWidth ? "w-full" : ""
       } ${className}`.trim()}
       {...rest}

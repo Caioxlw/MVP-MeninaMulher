@@ -33,8 +33,9 @@ export interface RouteDescriptor {
 export const STORE_ROUTE_DESCRIPTORS: RouteDescriptor[] = [
   {
     path: ROUTES.store.home,
-    title: "Início — Boutique Menina Mulher",
-    subtitle: "Feito para abraçar a sua essência com delicadeza e conforto.",
+    title: "Lingerie que abraça o seu corpo",
+    subtitle:
+      "Renda, microfibra e algodão do P ao plus size, com atendimento direto pelo WhatsApp.",
     section: "store",
   },
   {

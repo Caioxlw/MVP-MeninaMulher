@@ -18,7 +18,10 @@ export interface AdminOrder {
   id: string;
   orderNumber: number;
   status: OrderStatus;
-  customerName?: string | null;
+  /** Nome ou apelido opcional, só para identificar o pedido (RNF06). */
+  customerName: string | null;
+  /** Telefone opcional, só dígitos (RNF06 / Task #321). */
+  customerPhone: string | null;
   totalAmount: number;
   items: AdminOrderItem[];
   createdAt: string;
@@ -33,17 +36,14 @@ export interface CreateOrderItemPayload {
 export interface CreatePublicOrderPayload {
   items: CreateOrderItemPayload[];
   customerName?: string | null;
+  customerPhone?: string | null;
 }
 
-export interface CreatedPublicOrder {
-  id: string;
-  orderNumber: number;
-  status: OrderStatus;
+export type CreatedPublicOrder = AdminOrder;
+
+export interface UpdateAdminOrderCustomerInput {
   customerName: string | null;
-  totalAmount: number;
-  items: AdminOrderItem[];
-  createdAt: string;
-  updatedAt: string;
+  customerPhone: string | null;
 }
 
 export interface OrdersPaginationMeta {
@@ -89,7 +89,9 @@ export class OrdersApiError extends Error {
   }
 }
 
-type RawOrder = Omit<AdminOrder, "totalAmount" | "items"> & {
+type RawOrder = Omit<AdminOrder, "totalAmount" | "items" | "customerName" | "customerPhone"> & {
+  customerName?: string | null;
+  customerPhone?: string | null;
   totalAmount: string | number;
   items?: Array<Omit<AdminOrderItem, "unitPrice"> & { unitPrice: string | number }>;
 };
@@ -122,20 +124,17 @@ function parseTimestamp(isoDate: string): number {
   return Number.isNaN(time) ? 0 : time;
 }
 
-function normalizeCustomerName(value: unknown): string | null {
-  if (typeof value !== "string") {
-    return null;
-  }
-  const trimmed = value.trim();
-  return trimmed === "" ? null : trimmed;
+function optionalText(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-function normalizeOrder(raw: RawOrder): CreatedPublicOrder {
+function normalizeOrder(raw: RawOrder): AdminOrder {
   return {
     id: String(raw.id ?? ""),
     orderNumber: Math.max(0, Math.trunc(toNumber(raw.orderNumber))),
     status: raw.status,
-    customerName: normalizeCustomerName(raw.customerName),
+    customerName: optionalText(raw.customerName),
+    customerPhone: optionalText(raw.customerPhone),
     totalAmount: toNumber(raw.totalAmount),
     items: Array.isArray(raw.items)
       ? raw.items.map((item) => ({
@@ -285,6 +284,47 @@ export function getOrderStatusMeta(status: OrderStatus): { label: string; varian
   return ORDER_STATUS_META[status] ?? { label: String(status || "—"), variant: "neutral" };
 }
 
+/** Resumo do painel (`GET /api/admin/orders/summary`, Task #352). */
+export interface AdminOrdersSummary {
+  orders: Record<OrderStatusFilter, number>;
+  month: { start: string; end: string; confirmedCount: number; confirmedTotal: number };
+  lowStock: { variants: number; maxUnits: number };
+}
+
+export async function getAdminOrdersSummary(): Promise<AdminOrdersSummary> {
+  const body = (await fetchAdminOrdersApi(
+    "/api/admin/orders/summary",
+    {},
+    {
+      validationMessage: "Não foi possível carregar o resumo do painel.",
+      unknownMessage: "Não foi possível carregar o resumo do painel. Tente de novo.",
+    }
+  )) as Partial<AdminOrdersSummary> | null;
+
+  if (!body?.orders || !body.month || !body.lowStock) {
+    throw new OrdersApiError("UNKNOWN", "Resposta inesperada ao carregar o resumo do painel.", 200);
+  }
+
+  return {
+    orders: {
+      ALL: toNumber(body.orders.ALL),
+      PENDING: toNumber(body.orders.PENDING),
+      CONFIRMED: toNumber(body.orders.CONFIRMED),
+      CANCELLED: toNumber(body.orders.CANCELLED),
+    },
+    month: {
+      start: String(body.month.start ?? ""),
+      end: String(body.month.end ?? ""),
+      confirmedCount: toNumber(body.month.confirmedCount),
+      confirmedTotal: toNumber(body.month.confirmedTotal),
+    },
+    lowStock: {
+      variants: toNumber(body.lowStock.variants),
+      maxUnits: toNumber(body.lowStock.maxUnits),
+    },
+  };
+}
+
 export async function getAdminOrders(
   params: GetAdminOrdersParams = {}
 ): Promise<PaginatedOrdersResult> {
@@ -382,15 +422,17 @@ export async function cancelAdminOrder(orderId: string): Promise<AdminOrder> {
 }
 
 /**
- * Registra um pedido público (`POST /api/orders`) retornando o número sequencial oficial.
+ * Registra um pedido público (`POST /api/orders`) retornando o número sequencial oficial (`PBI #263`).
  */
 export async function createPublicOrder(
   payload: CreatePublicOrderPayload
 ): Promise<CreatedPublicOrder> {
-  const customerName = normalizeCustomerName(payload.customerName);
+  const customerName = optionalText(payload.customerName);
+  const customerPhone = optionalText(payload.customerPhone);
   const body = {
     items: payload.items,
     ...(customerName !== null ? { customerName } : {}),
+    ...(customerPhone !== null ? { customerPhone } : {}),
   };
 
   let response: Response;
@@ -420,6 +462,42 @@ export async function createPublicOrder(
     typeof (rawBody as { orderNumber?: unknown }).orderNumber !== "number"
   ) {
     throw new OrdersApiError("UNKNOWN", "Resposta inesperada ao registrar o pedido.", 200);
+  }
+
+  return normalizeOrder(rawBody as RawOrder);
+}
+
+/**
+ * Preenche ou corrige o nome e o telefone da cliente no pedido
+ * (`PATCH /api/admin/orders/:id/customer`, Task #321 / RNF06). `null` apaga o campo.
+ */
+export async function updateAdminOrderCustomer(
+  orderId: string,
+  input: UpdateAdminOrderCustomerInput
+): Promise<AdminOrder> {
+  const cleanId = orderId.trim();
+  if (!cleanId) {
+    throw new OrdersApiError("VALIDATION", "ID do pedido inválido.", 400);
+  }
+
+  const rawBody = await fetchAdminOrdersApi(
+    `/api/admin/orders/${encodeURIComponent(cleanId)}/customer`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        customerName: input.customerName,
+        customerPhone: input.customerPhone,
+      }),
+    },
+    {
+      validationMessage: "Confira o nome e o telefone informados.",
+      unknownMessage: "Não foi possível salvar o contato. Tente novamente.",
+    }
+  );
+
+  if (!rawBody || typeof rawBody !== "object" || !("id" in rawBody)) {
+    throw new OrdersApiError("UNKNOWN", "Resposta inesperada ao salvar o contato.", 200);
   }
 
   return normalizeOrder(rawBody as RawOrder);

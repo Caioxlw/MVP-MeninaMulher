@@ -12,6 +12,7 @@ import { type ChangeEvent, type FormEvent, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Alert, Badge, Button, Input } from "../../components/ui";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
+import { fetchColors, getCachedColors } from "../../services/colorsApi";
 import {
   type Category,
   DEMO_CATEGORIES,
@@ -77,6 +78,10 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
   const [images, setImages] = useState<FormImageItem[]>([]);
   const [imageUrlInput, setImageUrlInput] = useState("");
   const [imageAltInput, setImageAltInput] = useState("");
+  const [imageColorInput, setImageColorInput] = useState("");
+  const [availableColors, setAvailableColors] = useState<string[]>(() =>
+    getCachedColors().map((c) => c.name)
+  );
   const [imageFeedback, setImageFeedback] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
@@ -111,8 +116,16 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
           setImages(
             [...(p.images ?? [])]
               .sort((a, b) => a.position - b.position)
-              .map((img, idx) => ({ ...img, position: idx }))
+              .map((img, idx) => ({ ...img, color: img.color ?? null, position: idx }))
           );
+          const variantColors = (p.variants ?? []).map((v) => v.color.trim()).filter(Boolean);
+          if (variantColors.length > 0) {
+            setAvailableColors((prev) =>
+              Array.from(new Set([...prev, ...variantColors])).sort((a, b) =>
+                a.localeCompare(b, "pt-BR")
+              )
+            );
+          }
         } else if (catResult.data.length > 0) {
           setCategoryId((prev) => prev || catResult.data[0].id);
         }
@@ -135,6 +148,17 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
       .finally(() => {
         if (mounted) setIsLoadingData(false);
       });
+
+    if (import.meta.env.MODE !== "test") {
+      void fetchColors().then((list) => {
+        if (!mounted || list.length === 0) return;
+        setAvailableColors((prev) =>
+          Array.from(new Set([...prev, ...list.map((c) => c.name)])).sort((a, b) =>
+            a.localeCompare(b, "pt-BR")
+          )
+        );
+      });
+    }
 
     return () => {
       mounted = false;
@@ -159,6 +183,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
     }
 
     const resolvedAlt = imageAltInput.trim() || defaultAltText;
+    const resolvedColor = imageColorInput.trim() || null;
     const previewUrl = createLocalPreviewUrl(file);
 
     if (isEditMode && id) {
@@ -168,6 +193,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
         try {
           added = await uploadProductImageFile(id, file, {
             altText: resolvedAlt,
+            color: resolvedColor,
             isPrimary: images.length === 0,
           });
         } catch (apiErr: unknown) {
@@ -175,6 +201,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
             added = applyDemoAddProductImage(id, {
               url: previewUrl,
               altText: resolvedAlt,
+              color: resolvedColor,
               isPrimary: images.length === 0,
             });
             setIsDemoMode(true);
@@ -189,6 +216,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
             .map((img, idx) => ({ ...img, position: idx }))
         );
         setImageAltInput("");
+        setImageColorInput("");
         setImageFeedback(`Foto "${file.name}" adicionada à galeria com sucesso.`);
       } catch (err: unknown) {
         setImageError(err instanceof Error ? err.message : "Não foi possível enviar a foto.");
@@ -202,12 +230,14 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
       id: `staged-file-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       url: previewUrl,
       altText: resolvedAlt,
+      color: resolvedColor,
       position: images.length,
       pendingFile: file,
     };
 
     setImages((prev) => [...prev, stagedItem]);
     setImageAltInput("");
+    setImageColorInput("");
     setImageFeedback(`Foto "${file.name}" pronta para o cadastro da peça.`);
   };
 
@@ -222,6 +252,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
     }
 
     const resolvedAlt = imageAltInput.trim() || defaultAltText;
+    const resolvedColor = imageColorInput.trim() || null;
 
     if (isEditMode && id) {
       setIsUploadingImage(true);
@@ -231,6 +262,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
           added = await addProductImageByUrl(id, {
             url: trimmedUrl,
             altText: resolvedAlt,
+            color: resolvedColor,
             isPrimary: images.length === 0,
           });
         } catch (apiErr: unknown) {
@@ -238,6 +270,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
             added = applyDemoAddProductImage(id, {
               url: trimmedUrl,
               altText: resolvedAlt,
+              color: resolvedColor,
               isPrimary: images.length === 0,
             });
             setIsDemoMode(true);
@@ -253,6 +286,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
         );
         setImageUrlInput("");
         setImageAltInput("");
+        setImageColorInput("");
         setImageFeedback("Foto adicionada à galeria com sucesso.");
       } catch (err: unknown) {
         setImageError(err instanceof Error ? err.message : "Não foi possível adicionar a foto.");
@@ -266,12 +300,14 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
       id: `staged-url-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       url: trimmedUrl,
       altText: resolvedAlt,
+      color: resolvedColor,
       position: images.length,
     };
 
     setImages((prev) => [...prev, stagedItem]);
     setImageUrlInput("");
     setImageAltInput("");
+    setImageColorInput("");
     setImageFeedback("Foto adicionada à galeria da nova peça.");
   };
 
@@ -342,6 +378,44 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
     setImageFeedback("Foto removida da galeria.");
   };
 
+  const handleChangeImageColor = async (targetImage: FormImageItem, nextColorValue: string) => {
+    setImageError(null);
+    setImageFeedback(null);
+    const resolvedColor = nextColorValue.trim() || null;
+
+    if (isEditMode && id && !targetImage.id.startsWith("staged-")) {
+      setIsUploadingImage(true);
+      try {
+        try {
+          await updateProductImage(id, targetImage.id, { color: resolvedColor });
+        } catch (apiErr: unknown) {
+          if (apiErr instanceof ProductsApiError && apiErr.code === "DEMO_READ_ONLY") {
+            applyDemoUpdateProductImage(id, targetImage.id, { color: resolvedColor });
+            setIsDemoMode(true);
+          } else {
+            throw apiErr;
+          }
+        }
+      } catch (err: unknown) {
+        setImageError(
+          err instanceof Error ? err.message : "Não foi possível atualizar a cor da foto."
+        );
+        setIsUploadingImage(false);
+        return;
+      }
+      setIsUploadingImage(false);
+    }
+
+    setImages((prev) =>
+      prev.map((item) => (item.id === targetImage.id ? { ...item, color: resolvedColor } : item))
+    );
+    setImageFeedback(
+      resolvedColor
+        ? `Foto vinculada à cor "${resolvedColor}".`
+        : "Vínculo de cor removido da foto."
+    );
+  };
+
   const validateFields = (): {
     valid: boolean;
     trimmedName: string;
@@ -381,6 +455,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
         try {
           await uploadProductImageFile(productId, item.pendingFile, {
             altText,
+            color: item.color ?? null,
             isPrimary: index === 0,
           });
         } catch (apiErr: unknown) {
@@ -388,6 +463,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
             applyDemoAddProductImage(productId, {
               url: item.url,
               altText,
+              color: item.color ?? null,
               position: index,
             });
           } else {
@@ -399,6 +475,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
           await addProductImageByUrl(productId, {
             url: item.url,
             altText,
+            color: item.color ?? null,
             position: index,
           });
         } catch (apiErr: unknown) {
@@ -406,6 +483,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
             applyDemoAddProductImage(productId, {
               url: item.url,
               altText,
+              color: item.color ?? null,
               position: index,
             });
           } else {
@@ -653,7 +731,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end bg-brand-soft/40 border border-brand-border rounded-xl p-3.5">
-            <div className="sm:col-span-5">
+            <div className="sm:col-span-4">
               <Input
                 label="Link (URL) da Foto"
                 placeholder="https://exemplo.com/foto-peca.webp"
@@ -663,13 +741,36 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
               />
             </div>
 
-            <div className="sm:col-span-5">
+            <div className="sm:col-span-3">
               <Input
                 label="Texto Alternativo (Acessibilidade)"
                 placeholder={`Ex.: ${defaultAltText}`}
                 value={imageAltInput}
                 onChange={(e) => setImageAltInput(e.target.value)}
               />
+            </div>
+
+            <div className="sm:col-span-3 flex flex-col gap-1.5">
+              <label
+                htmlFor="product-image-color-select"
+                className="text-xs font-semibold tracking-wide text-text-primary"
+              >
+                Cor vinculada (opcional)
+              </label>
+              <select
+                id="product-image-color-select"
+                aria-label="Cor vinculada (opcional)"
+                value={imageColorInput}
+                onChange={(e) => setImageColorInput(e.target.value)}
+                className="w-full min-h-11 px-3 py-2.5 rounded-xl border border-brand-border bg-brand-surface text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              >
+                <option value="">Sem cor vinculada (geral)</option>
+                {availableColors.map((colorName) => (
+                  <option key={colorName} value={colorName}>
+                    {colorName}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="sm:col-span-2">
@@ -725,11 +826,28 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
                         ) : (
                           <Badge variant="neutral">Foto #{index + 1}</Badge>
                         )}
+                        {img.color && <Badge variant="brand">Cor: {img.color}</Badge>}
                       </div>
                       <p className="text-xs font-semibold text-brand-plum truncate">
                         {img.altText || defaultAltText}
                       </p>
                       <p className="text-[11px] text-brand-muted truncate">{img.url}</p>
+                      <select
+                        aria-label={`Vincular cor à foto ${index + 1}`}
+                        disabled={isUploadingImage}
+                        value={img.color ?? ""}
+                        onChange={(e) => void handleChangeImageColor(img, e.target.value)}
+                        className="mt-1 w-full max-w-[200px] min-h-8 px-2 py-1 rounded-lg border border-brand-border bg-brand-surface text-[11px] text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                      >
+                        <option value="">Sem cor vinculada</option>
+                        {Array.from(
+                          new Set([...availableColors, ...(img.color ? [img.color] : [])])
+                        ).map((colorName) => (
+                          <option key={colorName} value={colorName}>
+                            {colorName}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">

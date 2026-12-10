@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { signJwt } from "../lib/security";
 import { app, prisma } from "../server";
+import { resolveStoreMonthRange } from "../services/order.service";
 import { truncateAllTables } from "./helpers/test-db";
 
 describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [red])", () => {
@@ -189,7 +190,8 @@ describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [re
     });
     expect(typeof firstOrder.orderNumber).toBe("number");
     expect(firstOrder.customerName).toBeNull();
-    expect(firstOrder).not.toHaveProperty("customerPhone");
+    // RNF06 (Task #321): telefone opcional, null quando não informado; nada além de nome e telefone
+    expect(firstOrder.customerPhone).toBeNull();
     expect(firstOrder).not.toHaveProperty("customerEmail");
 
     expect(firstOrder.items).toEqual(
@@ -651,5 +653,126 @@ describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [re
       .set("Authorization", `Bearer ${adminToken}`);
     expect(missingRes.status).toBe(404);
     expect(missingRes.body).toEqual({ error: "Pedido não encontrado." });
+  });
+
+  it("Cenário 10 (Task #321 / RNF06): POST /api/orders grava o telefone opcional só com dígitos e o painel edita nome e telefone", async () => {
+    const createRes = await request(app)
+      .post("/api/orders")
+      .send({
+        customerName: "Ana",
+        customerPhone: "(81) 99999-8888",
+        items: [{ variantId: variantAuroraPId, quantity: 1 }],
+      });
+    expect(createRes.status).toBe(201);
+    expect(createRes.body).toMatchObject({ customerName: "Ana", customerPhone: "81999998888" });
+
+    const invalidCreate = await request(app)
+      .post("/api/orders")
+      .send({ customerPhone: "123", items: [{ variantId: variantAuroraPId, quantity: 1 }] });
+    expect(invalidCreate.status).toBe(400);
+
+    const orderId = createRes.body.id as string;
+
+    // Edição exige token ADMIN
+    const unauthorized = await request(app)
+      .patch(`/api/admin/orders/${orderId}/customer`)
+      .send({ customerName: "Ana Paula" });
+    expect(unauthorized.status).toBe(401);
+
+    const updateRes = await request(app)
+      .patch(`/api/admin/orders/${orderId}/customer`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ customerName: " Ana Paula ", customerPhone: "81 98888-7777" });
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body).toMatchObject({
+      id: orderId,
+      status: "PENDING",
+      customerName: "Ana Paula",
+      customerPhone: "81988887777",
+    });
+
+    // Só o telefone; string vazia limpa
+    const clearPhone = await request(app)
+      .patch(`/api/admin/orders/${orderId}/customer`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ customerPhone: "" });
+    expect(clearPhone.status).toBe(200);
+    expect(clearPhone.body).toMatchObject({ customerName: "Ana Paula", customerPhone: null });
+
+    // Pedido já finalizado também pode ter o contato corrigido
+    const confirmedUpdate = await request(app)
+      .patch(`/api/admin/orders/${confirmedOrderId}/customer`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ customerName: "Cliente do balcão" });
+    expect(confirmedUpdate.status).toBe(200);
+    expect(confirmedUpdate.body.status).toBe("CONFIRMED");
+
+    const invalidUpdate = await request(app)
+      .patch(`/api/admin/orders/${orderId}/customer`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ customerPhone: "99" });
+    expect(invalidUpdate.status).toBe(400);
+
+    const emptyUpdate = await request(app)
+      .patch(`/api/admin/orders/${orderId}/customer`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({});
+    expect(emptyUpdate.status).toBe(400);
+
+    const missingUpdate = await request(app)
+      .patch("/api/admin/orders/00000000-0000-4000-9000-999999999999/customer")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ customerName: "Ana" });
+    expect(missingUpdate.status).toBe(404);
+
+    const stored = await prisma.order.findUnique({ where: { id: orderId } });
+    expect(stored).toMatchObject({ customerName: "Ana Paula", customerPhone: null });
+  });
+
+  it("Cenário 11 (Task #352): GET /api/admin/orders/summary bate com os pedidos e o estoque do banco", async () => {
+    const noToken = await request(app).get("/api/admin/orders/summary");
+    expect(noToken.status).toBe(401);
+
+    const { start } = resolveStoreMonthRange(new Date());
+    const inThisMonth = new Date(start.getTime() + 60 * 60 * 1000);
+    const lastMonth = new Date(start.getTime() - 60 * 60 * 1000);
+    const createOrder = (status: OrderStatus, totalAmount: string, createdAt: Date) =>
+      prisma.order.create({
+        data: {
+          status,
+          totalAmount,
+          createdAt,
+          items: { create: [{ variantId: variantAuroraPId, quantity: 1, unitPrice: totalAmount }] },
+        },
+      });
+    // Contam no mês: só confirmados criados neste mês; pendente e cancelado do mês não somam
+    await createOrder(OrderStatus.CONFIRMED, "89.90", inThisMonth);
+    await createOrder(OrderStatus.CONFIRMED, "59.90", inThisMonth);
+    await createOrder(OrderStatus.CONFIRMED, "120.00", lastMonth);
+    await createOrder(OrderStatus.PENDING, "30.00", inThisMonth);
+    await createOrder(OrderStatus.CANCELLED, "45.00", inThisMonth);
+
+    const product = await prisma.product.findFirstOrThrow({
+      where: { name: "Sutiã Renda Pérola" },
+    });
+    await prisma.productVariant.createMany({
+      data: [
+        { productId: product.id, size: "P", color: "Nude", stock: 2 },
+        { productId: product.id, size: "G", color: "Nude", stock: 1 },
+        { productId: product.id, size: "GG", color: "Nude", stock: 0 },
+        { productId: product.id, size: "M", color: "Nude", stock: 3 },
+      ],
+    });
+
+    const res = await request(app)
+      .get("/api/admin/orders/summary")
+      .set("Authorization", `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(200);
+    // beforeEach já cria 1 pendente, 1 confirmado e 1 cancelado em 14/11/2026
+    expect(res.body.orders).toEqual({ PENDING: 2, CONFIRMED: 4, CANCELLED: 2, ALL: 8 });
+    expect(res.body.month).toMatchObject({ confirmedCount: 2, confirmedTotal: 149.8 });
+    expect(res.body.month.start).toBe(start.toISOString());
+    expect(res.body.lowStock).toEqual({ variants: 2, maxUnits: 2 });
   });
 });

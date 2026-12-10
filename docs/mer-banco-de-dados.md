@@ -62,6 +62,8 @@ erDiagram
         String id PK "UUID v4"
         Int orderNumber UK "Sequencial único (@default(autoincrement()))"
         OrderStatus status "PENDING | CONFIRMED | CANCELLED"
+        String customerName "Opcional (RNF06): nome ou apelido, até 120 caracteres"
+        String customerPhone "Opcional (RNF06): só dígitos, 10 a 13"
         Decimal totalAmount "Decimal(10,2) CHECK >= 0"
         DateTime createdAt
         DateTime updatedAt
@@ -86,15 +88,15 @@ erDiagram
 
 ## 2. Rastreabilidade com Requisitos e Histórias de Usuário
 
-| Entidade             | Requisitos Funcionais                                                                           | Requisitos Não Funcionais                             | User Stories                   |
-| :------------------- | :---------------------------------------------------------------------------------------------- | :---------------------------------------------------- | :----------------------------- |
-| **`User`**           | `RF11` (Autenticação do painel)                                                                 | `RNF05` (Hash de senha e segurança)                   | `US09`                         |
-| **`Category`**       | `RF03` (Navegação por categorias)                                                               | —                                                     | `US02`                         |
-| **`Product`**        | `RF01` (Destaques), `RF02` (Catálogo), `RF12` (Cadastrar, editar e ocultar)                     | —                                                     | `US01`, `US07`, `US09`, `US11` |
-| **`ProductImage`**   | `RF04` (Galeria de fotos), `RF12`                                                               | `RNF02` (Imagens otimizadas), `RNF07` (`altText`)     | `US01`, `US09`                 |
-| **`ProductVariant`** | `RF04` (Tamanhos e cores), `RF05` (Disponibilidade), `RF13` (Gestão de estoque)                 | `RNF09` (Integridade de estoque sem saldo negativo)   | `US03`, `US10`, `US12`         |
-| **`Order`**          | `RF08` (Mensagem com número do pedido), `RF14` (Registro pendente), `RF15` (Confirmar/Cancelar) | `RNF06` (Privacidade: sem dados pessoais de clientes) | `US06`, `US08`, `US12`         |
-| **`OrderItem`**      | `RF07` (Cálculo de total), `RF08`, `RF14`, `RF15`                                               | `RNF09` (Baixa consistente por variação)              | `US05`, `US06`, `US12`         |
+| Entidade             | Requisitos Funcionais                                                                           | Requisitos Não Funcionais                           | User Stories                   |
+| :------------------- | :---------------------------------------------------------------------------------------------- | :-------------------------------------------------- | :----------------------------- |
+| **`User`**           | `RF11` (Autenticação do painel)                                                                 | `RNF05` (Hash de senha e segurança)                 | `US09`                         |
+| **`Category`**       | `RF03` (Navegação por categorias)                                                               | —                                                   | `US02`                         |
+| **`Product`**        | `RF01` (Destaques), `RF02` (Catálogo), `RF12` (Cadastrar, editar e ocultar)                     | —                                                   | `US01`, `US07`, `US09`, `US11` |
+| **`ProductImage`**   | `RF04` (Galeria de fotos), `RF12`                                                               | `RNF02` (Imagens otimizadas), `RNF07` (`altText`)   | `US01`, `US09`                 |
+| **`ProductVariant`** | `RF04` (Tamanhos e cores), `RF05` (Disponibilidade), `RF13` (Gestão de estoque)                 | `RNF09` (Integridade de estoque sem saldo negativo) | `US03`, `US10`, `US12`         |
+| **`Order`**          | `RF08` (Mensagem com número do pedido), `RF14` (Registro pendente), `RF15` (Confirmar/Cancelar) | `RNF06` (Privacidade: só nome e telefone opcionais) | `US06`, `US08`, `US12`         |
+| **`OrderItem`**      | `RF07` (Cálculo de total), `RF08`, `RF14`, `RF15`                                               | `RNF09` (Baixa consistente por variação)            | `US05`, `US06`, `US12`         |
 
 ---
 

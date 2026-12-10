@@ -8,6 +8,8 @@ import {
   DEFAULT_STORE_WHATSAPP_NUMBER,
   formatOrderCurrencyBRL,
   formatOrderNumberTag,
+  INITIAL_ORDER_NUMBER,
+  ORDER_NUMBER_PENDING_LABEL,
   ORDER_NUMBER_STORAGE_KEY,
   peekNextLocalOrderNumber,
   resolveOrderNumberForCheckout,
@@ -61,16 +63,7 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
     expect(formatOrderNumberTag(1042)).toBe("#1042");
     expect(formatOrderNumberTag("#1055")).toBe("#1055");
     expect(formatOrderNumberTag("  2001  ")).toBe("#2001");
-    expect(formatOrderNumberTag(undefined)).toBe("");
-    expect(formatOrderNumberTag(null)).toBe("");
-    expect(formatOrderNumberTag("   ")).toBe("");
-    expect(formatOrderNumberTag("###")).toBe("");
-  });
-
-  it("omite a linha Pedido quando orderNumber ainda não foi gerado", () => {
-    const preview = buildWhatsAppOrderMessage({ items: [MOCK_ITEMS[1]] });
-    expect(preview).not.toContain("Pedido:");
-    expect(preview).toContain("Olá, Menina Mulher Lingerie! Gostaria de fazer o pedido:");
+    expect(formatOrderNumberTag(undefined)).toBe(`#${INITIAL_ORDER_NUMBER}`);
   });
 
   it("gera mensagem padronizada com número do pedido, lista de itens, quantidade total (plural e singular) e valor total", () => {
@@ -101,7 +94,17 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
     expect(singleItemMessage).not.toContain("Obs:");
   });
 
-  it("inclui Cliente e Obs apenas quando preenchidos e omite quando vazios ou apenas espaços", () => {
+  it("sem número (prévia antes do envio), não inventa um número de pedido (Task #349)", () => {
+    const lines = buildWhatsAppOrderMessageLines({ items: MOCK_ITEMS });
+    expect(lines[1]).toBe(`Pedido: ${ORDER_NUMBER_PENDING_LABEL}`);
+    expect(lines.join("\n")).not.toMatch(/#\d+/);
+
+    expect(buildWhatsAppOrderMessageLines({ orderNumber: "  ", items: MOCK_ITEMS })[1]).toBe(
+      `Pedido: ${ORDER_NUMBER_PENDING_LABEL}`
+    );
+  });
+
+  it("com nome, a saudação apresenta a cliente; Obs só aparece quando preenchida (Task #321)", () => {
     const withFields = buildWhatsAppOrderMessage({
       orderNumber: 1010,
       items: [MOCK_ITEMS[1]],
@@ -109,7 +112,10 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
       notes: "  Entregar à tarde  ",
     });
 
-    expect(withFields).toContain("Cliente: Camila Ferreira");
+    expect(withFields.split("\n")[0]).toBe(
+      "Olá, Menina Mulher Lingerie! Aqui é Camila Ferreira e gostaria de fazer o pedido:"
+    );
+    expect(withFields).not.toContain("Cliente:");
     expect(withFields).toContain("Obs: Entregar à tarde");
 
     const blankFields = buildWhatsAppOrderMessage({
@@ -119,7 +125,9 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
       notes: "",
     });
 
-    expect(blankFields).not.toContain("Cliente:");
+    expect(blankFields.split("\n")[0]).toBe(
+      "Olá, Menina Mulher Lingerie! Gostaria de fazer o pedido:"
+    );
     expect(blankFields).not.toContain("Obs:");
   });
 
@@ -262,7 +270,7 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
     expect(decodedText).toContain("Pedido: #1042");
     expect(decodedText).toContain("- 2x Conjunto Renda Aurora (Vermelho Rubi, Tam M)");
     expect(decodedText).toContain("Quantidade total: 3 peças");
-    expect(decodedText).toContain("Cliente: Camila");
+    expect(decodedText).toContain("Aqui é Camila e gostaria de fazer o pedido:");
     expect(decodedText).toContain("Obs: Sem etiqueta");
     expect(decodedText).toContain("239,70");
   });

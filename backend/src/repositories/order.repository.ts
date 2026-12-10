@@ -24,6 +24,7 @@ export interface RawOrderRecord {
   orderNumber: number;
   status: OrderStatus;
   customerName: string | null;
+  customerPhone?: string | null;
   totalAmount: unknown;
   items: RawOrderItemRecord[];
   createdAt: Date;
@@ -46,12 +47,19 @@ export interface RawOrderVariantRecord {
 
 export interface CreateOrderRepositoryInput {
   customerName: string | null;
+  customerPhone?: string | null;
   totalAmount: number | string;
   items: Array<{
     variantId: string;
     quantity: number;
     unitPrice: number | string;
   }>;
+}
+
+/** Dados de contato que a empresária pode corrigir no painel (Task #321 — RNF06). */
+export interface UpdateOrderCustomerInput {
+  customerName?: string | null;
+  customerPhone?: string | null;
 }
 
 export interface FindAllOrdersParams {
@@ -74,6 +82,20 @@ const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 
 export function buildStatusChangedMessage(status: OrderStatus): string {
   return `Não é possível alterar um pedido que já está com status ${ORDER_STATUS_LABELS[status] ?? status}.`;
+}
+
+export interface OrdersSummaryParams {
+  monthStart: Date;
+  monthEnd: Date;
+  /** Variações com saldo de 1 até este valor contam como "acabando". */
+  lowStockMax: number;
+}
+
+export interface RawOrdersSummary {
+  countsByStatus: Record<OrderStatus, number>;
+  monthConfirmedCount: number;
+  monthConfirmedTotal: number;
+  lowStockVariants: number;
 }
 
 export class OrderConflictError extends Error {
@@ -117,18 +139,27 @@ export interface OrderDbClient {
       include: typeof ORDER_ITEMS_INCLUDE;
     }) => Promise<RawOrderRecord[]>;
     count: (args: { where?: { status?: OrderStatus } }) => Promise<number>;
+    aggregate?: (args: {
+      where: { status: OrderStatus; createdAt: { gte: Date; lt: Date } };
+      _sum: { totalAmount: true };
+      _count: { _all: true };
+    }) => Promise<{
+      _sum: { totalAmount: { toString(): string } | number | string | null };
+      _count: { _all: number };
+    }>;
     findUnique: (args: {
       where: { id: string };
       include: typeof ORDER_ITEMS_INCLUDE;
     }) => Promise<RawOrderRecord | null>;
     update: (args: {
       where: { id: string };
-      data: { status: OrderStatus };
+      data: { status: OrderStatus } | UpdateOrderCustomerInput;
       include: typeof ORDER_ITEMS_INCLUDE;
     }) => Promise<RawOrderRecord>;
     create: (args: {
       data: {
         customerName: string | null;
+        customerPhone: string | null;
         status: OrderStatus;
         totalAmount: number | string;
         items: {
@@ -147,6 +178,7 @@ export interface OrderDbClient {
       where: { id: { in: string[] } };
       include: typeof VARIANT_WITH_PRODUCT_INCLUDE;
     }) => Promise<RawOrderVariantRecord[]>;
+    count?: (args: { where: { stock: { gte: number; lte: number } } }) => Promise<number>;
   };
   $transaction?: <T>(fn: (tx: OrderTransactionClient) => Promise<T>) => Promise<T>;
 }
@@ -206,6 +238,43 @@ export class OrderRepository {
   }
 
   /**
+   * Números do resumo do painel (Task #352): pedidos por status, pedidos confirmados criados no
+   * mês informado (quantidade e soma) e variações com estoque entre 1 e `lowStockMax`.
+   */
+  async getSummary(params: OrdersSummaryParams): Promise<RawOrdersSummary> {
+    const { aggregate } = this.db.order;
+    const countVariants = this.db.productVariant.count;
+    if (!aggregate || !countVariants) {
+      throw new Error("Cliente de banco sem suporte ao resumo de pedidos.");
+    }
+
+    const [pending, confirmed, cancelled, month, lowStockVariants] = await Promise.all([
+      this.db.order.count({ where: { status: "PENDING" } }),
+      this.db.order.count({ where: { status: "CONFIRMED" } }),
+      this.db.order.count({ where: { status: "CANCELLED" } }),
+      aggregate.call(this.db.order, {
+        where: {
+          status: "CONFIRMED",
+          createdAt: { gte: params.monthStart, lt: params.monthEnd },
+        },
+        _sum: { totalAmount: true },
+        _count: { _all: true },
+      }),
+      countVariants.call(this.db.productVariant, {
+        where: { stock: { gte: 1, lte: params.lowStockMax } },
+      }),
+    ]);
+
+    const rawTotal = month._sum.totalAmount;
+    return {
+      countsByStatus: { PENDING: pending, CONFIRMED: confirmed, CANCELLED: cancelled },
+      monthConfirmedCount: month._count._all,
+      monthConfirmedTotal: rawTotal === null ? 0 : Number(rawTotal.toString()),
+      lowStockVariants,
+    };
+  }
+
+  /**
    * Busca um pedido pelo ID incluindo itens, variação (`size`, `color`) e produto (`name`).
    */
   async findById(id: string): Promise<RawOrderRecord | null> {
@@ -222,6 +291,17 @@ export class OrderRepository {
     return this.db.order.update({
       where: { id },
       data: { status },
+      include: ORDER_ITEMS_INCLUDE,
+    });
+  }
+
+  /**
+   * Atualiza nome e/ou telefone da cliente (só os campos informados) e retorna o pedido com itens.
+   */
+  async updateCustomer(id: string, data: UpdateOrderCustomerInput): Promise<RawOrderRecord> {
+    return this.db.order.update({
+      where: { id },
+      data,
       include: ORDER_ITEMS_INCLUDE,
     });
   }
@@ -249,6 +329,7 @@ export class OrderRepository {
     return this.db.order.create({
       data: {
         customerName: input.customerName,
+        customerPhone: input.customerPhone ?? null,
         status: "PENDING",
         totalAmount: input.totalAmount,
         items: {

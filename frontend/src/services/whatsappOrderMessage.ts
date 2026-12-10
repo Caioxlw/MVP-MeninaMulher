@@ -4,6 +4,8 @@ import { createPublicOrder } from "./ordersApi";
 export const ORDER_NUMBER_STORAGE_KEY = "menina-mulher:last-order-number";
 export const INITIAL_ORDER_NUMBER = 1001;
 export const DEFAULT_STORE_WHATSAPP_NUMBER = "5581999295127";
+/** Texto da prévia no lugar do número, que só existe depois que o pedido é registrado. */
+export const ORDER_NUMBER_PENDING_LABEL = "número gerado ao enviar";
 
 export interface WhatsAppOrderMessageInput {
   orderNumber?: number | string | null;
@@ -77,11 +79,11 @@ export function formatOrderNumberTag(orderNumber?: number | string | null): stri
   if (typeof orderNumber === "number" && Number.isInteger(orderNumber) && orderNumber > 0) {
     return `#${orderNumber}`;
   }
-  if (typeof orderNumber === "string") {
+  if (typeof orderNumber === "string" && orderNumber.trim().length > 0) {
     const cleaned = orderNumber.trim().replace(/^#+/, "");
-    return cleaned.length > 0 ? `#${cleaned}` : "";
+    return cleaned.length > 0 ? `#${cleaned}` : `#${INITIAL_ORDER_NUMBER}`;
   }
-  return "";
+  return `#${INITIAL_ORDER_NUMBER}`;
 }
 
 /**
@@ -126,14 +128,20 @@ export function consumeNextLocalOrderNumber(
  */
 export async function resolveOrderNumberForCheckout(
   items: CartItem[],
-  customerName?: string
+  customerNameOrStorage?: string | Storage,
+  customerName?: string,
+  customerPhone?: string | null
 ): Promise<CheckoutOrderNumberResult> {
+  const resolvedCustomerName =
+    typeof customerNameOrStorage === "string" ? customerNameOrStorage : customerName;
+
   const createdOrder = await createPublicOrder({
     items: items.map((item) => ({
       variantId: item.variantId,
       quantity: item.quantity,
     })),
-    customerName,
+    customerName: resolvedCustomerName,
+    customerPhone,
   });
 
   return {
@@ -156,15 +164,25 @@ export function buildWhatsAppOrderMessageLines(input: WhatsAppOrderMessageInput)
       ? input.totalAmount
       : items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
 
-  const orderTag = formatOrderNumberTag(input.orderNumber);
+  // Sem número (prévia antes do envio), não inventa um: o oficial vem da API (Task #349)
+  const hasOrderNumber =
+    input.orderNumber !== undefined && String(input.orderNumber).trim().length > 0;
+  const orderLine = hasOrderNumber
+    ? `Pedido: ${formatOrderNumberTag(input.orderNumber)}`
+    : `Pedido: ${ORDER_NUMBER_PENDING_LABEL}`;
   const totalPiecesLabel = calculatedTotalCount === 1 ? "1 peça" : `${calculatedTotalCount} peças`;
   const shippingText = input.shippingLabel?.trim() || "A definir no WhatsApp";
   const trimmedCustomer = input.customerName?.trim() || "";
   const trimmedNotes = input.notes?.trim() || "";
 
+  // Com nome, a saudação já apresenta a cliente (Task #321)
+  const greeting = trimmedCustomer
+    ? `Olá, Menina Mulher Lingerie! Aqui é ${trimmedCustomer} e gostaria de fazer o pedido:`
+    : "Olá, Menina Mulher Lingerie! Gostaria de fazer o pedido:";
+
   const lines: Array<string | null> = [
-    "Olá, Menina Mulher Lingerie! Gostaria de fazer o pedido:",
-    orderTag ? `Pedido: ${orderTag}` : null,
+    greeting,
+    orderLine,
     ...items.map(
       (item) =>
         `- ${item.quantity}x ${item.name} (${item.color}, Tam ${item.size}) - ${formatOrderCurrencyBRL(
@@ -173,7 +191,6 @@ export function buildWhatsAppOrderMessageLines(input: WhatsAppOrderMessageInput)
     ),
     `Quantidade total: ${totalPiecesLabel}`,
     `Forma de envio: ${shippingText}`,
-    trimmedCustomer ? `Cliente: ${trimmedCustomer}` : null,
     trimmedNotes ? `Obs: ${trimmedNotes}` : null,
     `Total: ${formatOrderCurrencyBRL(calculatedTotalAmount)}`,
   ];
