@@ -34,6 +34,18 @@ describe("Unidade — Dashboard administrativo (Task #291)", () => {
       expect(earlyDec.monthStart.toISOString()).toBe("2026-12-01T03:00:00.000Z");
       expect(earlyDec.monthEnd.toISOString()).toBe("2027-01-01T03:00:00.000Z");
     });
+
+    it("respeita a virada de ano em America/Sao_Paulo", () => {
+      // 2027-01-01T02:30:00Z = 31/12/2026 23:30 em São Paulo
+      const late2026 = resolveSaoPauloDateRanges(new Date("2027-01-01T02:30:00.000Z"));
+      expect(late2026.monthStart.toISOString()).toBe("2026-12-01T03:00:00.000Z");
+      expect(late2026.monthEnd.toISOString()).toBe("2027-01-01T03:00:00.000Z");
+
+      // 2027-01-01T03:00:00Z = 01/01/2027 00:00 em São Paulo
+      const early2027 = resolveSaoPauloDateRanges(new Date("2027-01-01T03:00:00.000Z"));
+      expect(early2027.monthStart.toISOString()).toBe("2027-01-01T03:00:00.000Z");
+      expect(early2027.monthEnd.toISOString()).toBe("2027-02-01T03:00:00.000Z");
+    });
   });
 
   describe("buildOrderPreviewText", () => {
@@ -184,6 +196,43 @@ describe("Unidade — Dashboard administrativo (Task #291)", () => {
           },
         ],
       });
+    });
+
+    it("retorna KPIs zerados e listas vazias quando não há pedidos nem alertas", async () => {
+      const now = new Date("2026-12-10T15:00:00.000Z");
+      const service = new DashboardService({
+        getDashboardData: vi.fn().mockResolvedValue({
+          pendingOrdersCount: 0,
+          pendingOrdersTotal: 0,
+          confirmedTodayCount: 0,
+          confirmedTodayTotal: 0,
+          confirmedMonthCount: 0,
+          confirmedMonthTotal: 0,
+          outOfStockVariantsCount: 0,
+          lowStockVariantsCount: 0,
+          activeProductsCount: 0,
+          totalProductsCount: 0,
+          recentPendingOrders: [],
+          criticalStockVariants: [],
+        }),
+      });
+
+      const summary = await service.getSummary(now);
+      expect(summary.kpis).toEqual({
+        pendingOrdersCount: 0,
+        pendingOrdersTotal: 0,
+        confirmedTodayCount: 0,
+        confirmedTodayTotal: 0,
+        confirmedMonthCount: 0,
+        confirmedMonthTotal: 0,
+        outOfStockVariantsCount: 0,
+        lowStockVariantsCount: 0,
+        criticalStockAlertsCount: 0,
+        activeProductsCount: 0,
+        totalProductsCount: 0,
+      });
+      expect(summary.recentPendingOrders).toEqual([]);
+      expect(summary.criticalStockVariants).toEqual([]);
     });
   });
 
