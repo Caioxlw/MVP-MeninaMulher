@@ -8,6 +8,7 @@ import {
   formatOrderCurrencyBRL,
   formatOrderNumberTag,
   INITIAL_ORDER_NUMBER,
+  ORDER_NUMBER_PENDING_LABEL,
   ORDER_NUMBER_STORAGE_KEY,
   peekNextLocalOrderNumber,
   resolveOrderNumberForCheckout,
@@ -90,6 +91,16 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
     expect(singleItemMessage).toContain("Quantidade total: 1 peça");
     expect(singleItemMessage).not.toContain("Cliente:");
     expect(singleItemMessage).not.toContain("Obs:");
+  });
+
+  it("sem número (prévia antes do envio), não inventa um número de pedido (Task #349)", () => {
+    const lines = buildWhatsAppOrderMessageLines({ items: MOCK_ITEMS });
+    expect(lines[1]).toBe(`Pedido: ${ORDER_NUMBER_PENDING_LABEL}`);
+    expect(lines.join("\n")).not.toMatch(/#\d+/);
+
+    expect(buildWhatsAppOrderMessageLines({ orderNumber: "  ", items: MOCK_ITEMS })[1]).toBe(
+      `Pedido: ${ORDER_NUMBER_PENDING_LABEL}`
+    );
   });
 
   it("com nome, a saudação apresenta a cliente; Obs só aparece quando preenchida (Task #321)", () => {

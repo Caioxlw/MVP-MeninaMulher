@@ -1,5 +1,6 @@
 import type { BadgeVariant } from "../components/ui/Badge";
 import type { ProductStockStatus } from "../components/ui/ProductCard";
+import { compareSizes } from "./sizeOrder";
 import { resolveColorHex } from "./stockApi";
 
 export type AvailabilityLabel = "Disponível" | "Últimas unidades" | "Esgotado";
@@ -123,7 +124,8 @@ export function getSizesAvailabilityForColor(
       color: v.color,
       stock: Math.max(0, v.stock),
       availability: resolveVariationAvailability(v.stock),
-    }));
+    }))
+    .sort((a, b) => compareSizes(a.size, b.size));
 }
 
 export const STORE_PRODUCT_VARIANTS_MAP: Record<string, StoreProductVariant[]> = {

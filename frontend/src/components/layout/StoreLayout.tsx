@@ -483,14 +483,6 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                     Sacola e Pedido pelo WhatsApp
                   </Link>
                 </li>
-                <li>
-                  <Link
-                    to={ROUTES.admin.orders}
-                    className="m-link touch-target inline-flex items-center text-brand-muted hover:text-brand-primary transition-colors no-underline"
-                  >
-                    Painel da Empresária
-                  </Link>
-                </li>
               </ul>
               <p className="mt-3 text-xs text-brand-muted leading-relaxed">
                 <strong className="text-text-primary">Formas de pagamento:</strong>{" "}

@@ -1,6 +1,6 @@
 import { Ban, ChevronLeft, ChevronRight, Heart, Ruler, ShoppingBag } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
 import {
   Alert,
@@ -63,6 +63,7 @@ function formatBRL(value: number): string {
 export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const params = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { addToCart } = useCart();
   const { isFavorite } = useFavorites();
   // Favoritar com toast de feedback (Task #322)
@@ -272,6 +273,15 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
     );
   }
 
+  // Volta para a tela anterior da loja (mantendo a rolagem); aberto por link direto, vai ao catálogo
+  const handleGoBack = () => {
+    if (location.key !== "default") {
+      navigate(-1);
+      return;
+    }
+    navigate(ROUTES.store.catalog);
+  };
+
   const handleSelectImage = (index: number) => {
     setActiveImageState({ productId: product.id, index });
   };
@@ -356,33 +366,44 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
 
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-10">
-      {/* Trilha de Navegação */}
-      <nav
-        aria-label="Navegação estrutural"
-        className="text-xs text-brand-muted flex flex-wrap items-center gap-1.5"
-      >
+      {/* Voltar + Trilha de Navegação */}
+      <div className="flex items-center gap-3">
         <button
           type="button"
-          onClick={() => navigate(ROUTES.store.home)}
-          className="hover:text-brand-primary transition-colors cursor-pointer"
+          data-testid="product-back-button"
+          onClick={handleGoBack}
+          className="touch-target shrink-0 inline-flex items-center gap-1 pl-2 pr-3.5 rounded-full border border-brand-primary/40 bg-brand-blush/60 text-sm font-bold text-brand-primary-hover shadow-xs hover:bg-brand-primary hover:border-brand-primary hover:text-white transition-colors cursor-pointer"
         >
-          Home
+          <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+          Voltar
         </button>
-        <span aria-hidden="true">›</span>
-        <button
-          type="button"
-          onClick={() =>
-            navigate(
-              product.categorySlug ? `/categoria/${product.categorySlug}` : ROUTES.store.catalog
-            )
-          }
-          className="hover:text-brand-primary transition-colors cursor-pointer"
+        <nav
+          aria-label="Navegação estrutural"
+          className="min-w-0 text-xs text-brand-muted flex flex-wrap items-center gap-1.5"
         >
-          {product.category}
-        </button>
-        <span aria-hidden="true">›</span>
-        <span className="font-medium text-brand-plum">{product.name}</span>
-      </nav>
+          <button
+            type="button"
+            onClick={() => navigate(ROUTES.store.home)}
+            className="hover:text-brand-primary transition-colors cursor-pointer"
+          >
+            Home
+          </button>
+          <span aria-hidden="true">›</span>
+          <button
+            type="button"
+            onClick={() =>
+              navigate(
+                product.categorySlug ? `/categoria/${product.categorySlug}` : ROUTES.store.catalog
+              )
+            }
+            className="hover:text-brand-primary transition-colors cursor-pointer"
+          >
+            {product.category}
+          </button>
+          <span aria-hidden="true">›</span>
+          <span className="font-medium text-brand-plum">{product.name}</span>
+        </nav>
+      </div>
 
       {/* Grid Principal do Produto: Galeria à Esquerda + Seleção à Direita */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">

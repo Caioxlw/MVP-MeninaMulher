@@ -2,6 +2,7 @@ import type { ProductStockStatus } from "../components/ui/ProductCard";
 import { OFFICIAL_STORE_CATEGORIES } from "../config/storeConfig";
 import type { FavoriteItem } from "../types/cart";
 import { resolveProductOverallAvailability, type StoreProductVariant } from "./availability";
+import { sortSizes } from "./sizeOrder";
 import { resolveColorHex } from "./stockApi";
 
 export interface ApiCategoryDto {
@@ -414,7 +415,7 @@ export function mapApiProductToCatalogItem(raw: ApiPublicProductDto): CatalogPro
     imageUrl: primaryImage?.url,
     imageAlt: primaryImage?.altText || raw.name.trim(),
     images: sortedImages,
-    sizes: uniqueSizes,
+    sizes: sortSizes(uniqueSizes),
     colors: uniqueColorHexes,
     colorNames: uniqueColorNames,
     badgeText: featured ? "Destaque" : undefined,
