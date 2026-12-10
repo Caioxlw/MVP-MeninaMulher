@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { STORE_INFO } from "../config/storeConfig";
 import { AppRoutes } from "../routes/AppRoutes";
 import type { ApiPublicProductDto } from "../services/catalogApi";
 
@@ -140,6 +141,24 @@ describe("Catálogo: filtrar e ordenar (Task #351)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remover Maior preço" }));
     expect(screen.queryByTestId("catalog-chip-sort")).toBeNull();
     expect((await gridNames())[0]).toBe("Conjunto Novo Lírio");
+  });
+});
+
+describe("Catálogo: WhatsApp da dúvida de tamanho", () => {
+  beforeEach(() => mockCatalogApi());
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("o botão Chamar no WhatsApp abre o número oficial da loja, não um número fictício", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    renderAt("/catalogo");
+    await gridNames();
+
+    fireEvent.click(screen.getByRole("button", { name: /Chamar no WhatsApp/ }));
+    expect(openSpy).toHaveBeenCalledWith(STORE_INFO.whatsappUrl, "_blank", "noopener,noreferrer");
   });
 });
 
