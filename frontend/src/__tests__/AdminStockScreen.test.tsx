@@ -269,7 +269,13 @@ describe("Gestão de Variações e Ajuste de Estoque (PBI #96 / Issue #181)", ()
       .fn()
       .mockResolvedValueOnce(jsonResponse(API_PRODUCTS))
       .mockResolvedValueOnce(
-        jsonResponse({ id: "var-4", productId: "prod-1", size: "M", color: "Nude Areia", stock: 9 })
+        jsonResponse({
+          id: "var-4",
+          productId: "prod-1",
+          size: "GG",
+          color: "Nude Areia",
+          stock: 9,
+        })
       )
       .mockResolvedValueOnce(
         jsonResponse({ error: "Não é possível excluir variação vinculada a pedidos." }, 409)
@@ -280,15 +286,17 @@ describe("Gestão de Variações e Ajuste de Estoque (PBI #96 / Issue #181)", ()
     renderStockPage();
     await screen.findByText("Sutiã Renda Noir");
 
-    // Edita variação M · Nude Areia
+    // Edita variação M · Nude Areia (altera tamanho para GG e saldo para 9)
     fireEvent.click(screen.getByRole("button", { name: "Editar variação M · Nude Areia" }));
     const editDialog = screen.getByRole("dialog");
 
+    fireEvent.click(within(editDialog).getByRole("button", { name: "GG" }));
     const stockInput = within(editDialog).getByLabelText(/Saldo em Estoque \(unidades\)/i);
     fireEvent.change(stockInput, { target: { value: "9" } });
     fireEvent.click(within(editDialog).getByRole("button", { name: /Salvar Alterações/i }));
 
     await waitFor(() => {
+      expect(screen.getByText("GG · Nude Areia")).toBeDefined();
       expect(screen.getByTestId("qty-SRN-NU-M").textContent).toBe("9");
     });
 

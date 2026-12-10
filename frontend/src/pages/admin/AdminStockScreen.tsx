@@ -110,7 +110,7 @@ function VariantSizeSelector({
           aria-label="Adicionar novo tamanho"
           title="Adicionar novo tamanho"
           onClick={() => {
-            onChange("");
+            if (!showCustomInput) onChange("");
             onToggleCustom(true);
           }}
           className={`inline-flex items-center justify-center w-7 h-7 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
