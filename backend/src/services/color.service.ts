@@ -1,4 +1,5 @@
 import { ColorOption, ColorVisualType, Prisma } from "@prisma/client";
+import { emitCatalogUpdated } from "../lib/realtime";
 import { ColorRepository } from "../repositories/color.repository";
 
 const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
@@ -109,7 +110,7 @@ export class ColorService {
     }
 
     try {
-      return await this.colorRepo.create({
+      const created = await this.colorRepo.create({
         name: rawName,
         slug,
         visualType,
@@ -117,6 +118,12 @@ export class ColorService {
         hexSecondary,
         patternImageUrl,
       });
+      emitCatalogUpdated({
+        action: "created",
+        entity: "color",
+        colorId: created.id,
+      });
+      return created;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         throw new ColorError(`A cor "${rawName}" já está cadastrada na paleta.`, 409);

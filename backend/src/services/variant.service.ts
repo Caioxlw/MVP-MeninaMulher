@@ -1,5 +1,6 @@
 import type { ProductVariant } from "@prisma/client";
 import { type VariantWithAvailability, withVariantAvailability } from "../lib/availability";
+import { emitStockUpdated } from "../lib/realtime";
 import { ProductRepository } from "../repositories/product.repository";
 import {
   type CreateVariantData,
@@ -299,6 +300,11 @@ export class VariantService implements VariantServicePort {
       }
 
       const created = await this.variantRepository.createManyAtomic(normalizedItems);
+      emitStockUpdated({
+        action: "created",
+        productId,
+        variantIds: created.map((variant) => variant.id),
+      });
       return created.map((variant) => withVariantAvailability(variant));
     }
 
@@ -314,6 +320,12 @@ export class VariantService implements VariantServicePort {
       size,
       color,
       stock,
+    });
+    emitStockUpdated({
+      action: "created",
+      productId,
+      variantId: created.id,
+      stock: created.stock,
     });
     return withVariantAvailability(created);
   }
@@ -352,6 +364,14 @@ export class VariantService implements VariantServicePort {
         actorId,
       });
     }
+
+    emitStockUpdated({
+      action: "updated",
+      productId,
+      variantId: updated.id,
+      previousStock: existing.stock,
+      stock: updated.stock,
+    });
 
     return withVariantAvailability(updated);
   }
@@ -407,5 +427,10 @@ export class VariantService implements VariantServicePort {
     }
 
     await this.variantRepository.delete(variantId);
+    emitStockUpdated({
+      action: "deleted",
+      productId,
+      variantId,
+    });
   }
 }
