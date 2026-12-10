@@ -6,6 +6,7 @@ import { AppRoutes } from "../routes/AppRoutes";
 import { ADMIN_ROUTE_DESCRIPTORS, ROUTES } from "../routes/routes.config";
 import { clearAdminSession, isAdminAuthenticated, seedDemoAdminSession } from "../services/authApi";
 import { formatOrderDateTime } from "../services/ordersApi";
+import { stubAdminOrdersFetch } from "./helpers/stubAdminOrdersFetch";
 
 const ORDER_OLDER_PENDING = {
   id: "ord-1",
@@ -117,7 +118,7 @@ describe("AdminOrdersScreen — Listagem e Filtragem de Pedidos no Painel (Issue
   it("redireciona para /painel/login quando não há sessão administrativa válida (RNF05)", () => {
     clearAdminSession();
     const fetchSpy = vi.fn();
-    vi.stubGlobal("fetch", fetchSpy);
+    stubAdminOrdersFetch(fetchSpy);
 
     renderAdminOrdersRoute();
 
@@ -131,7 +132,7 @@ describe("AdminOrdersScreen — Listagem e Filtragem de Pedidos no Painel (Issue
       resolveFetch = resolve;
     });
 
-    vi.stubGlobal("fetch", vi.fn().mockReturnValue(pendingPromise));
+    stubAdminOrdersFetch(vi.fn().mockReturnValue(pendingPromise));
 
     renderAdminOrdersRoute();
 
@@ -145,13 +146,13 @@ describe("AdminOrdersScreen — Listagem e Filtragem de Pedidos no Painel (Issue
     });
   });
 
-  it("consome GET /api/admin/orders autenticado, ordena do mais recente para o mais antigo e exibe detalhes sem dados pessoais (RF14, RNF06)", async () => {
+  it("consome GET /api/admin/orders autenticado (abrindo em Pendentes), ordena do mais recente para o mais antigo e exibe detalhes sem dados pessoais (RF14, RNF06)", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
         jsonResponse(paginatedBody([ORDER_OLDER_PENDING, ORDER_NEWER_CONFIRMED]))
       );
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
 
     renderAdminOrdersRoute();
 
@@ -161,7 +162,8 @@ describe("AdminOrdersScreen — Listagem e Filtragem de Pedidos no Painel (Issue
     });
 
     const [requestUrl, requestInit] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(requestUrl).toBe("/api/admin/orders");
+    // O painel abre no que precisa de ação: os pendentes (Task #352)
+    expect(requestUrl).toBe("/api/admin/orders?status=PENDING");
     expect((requestInit.headers as Record<string, string>).Authorization).toMatch(/^Bearer .+/);
 
     // Ordenação: mais recente (#0042) antes do mais antigo (#0001)
@@ -192,21 +194,21 @@ describe("AdminOrdersScreen — Listagem e Filtragem de Pedidos no Painel (Issue
   it("filtra pedidos dinamicamente por status (Todos, Pendentes, Confirmados, Cancelados) com áreas de toque >= 44px (RNF07)", async () => {
     const fetchMock = vi
       .fn()
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
       .mockResolvedValueOnce(
         jsonResponse(paginatedBody([ORDER_NEWER_CONFIRMED, ORDER_CANCELLED, ORDER_OLDER_PENDING]))
       )
-      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
       .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_NEWER_CONFIRMED])))
       .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_CANCELLED])))
       .mockResolvedValueOnce(
         jsonResponse(paginatedBody([ORDER_NEWER_CONFIRMED, ORDER_CANCELLED, ORDER_OLDER_PENDING]))
       );
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
 
     renderAdminOrdersRoute();
 
     await waitFor(() => {
-      expect(screen.getByText("#0042")).toBeDefined();
+      expect(screen.getByText("#0001")).toBeDefined();
     });
 
     const allTab = screen.getByRole("button", { name: "Todos" });
@@ -218,16 +220,19 @@ describe("AdminOrdersScreen — Listagem e Filtragem de Pedidos no Painel (Issue
       expect(tab.className).toContain("min-h-11");
     }
 
-    expect(allTab.getAttribute("aria-pressed")).toBe("true");
-
-    // Pendentes
-    fireEvent.click(pendingTab);
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith("/api/admin/orders?status=PENDING", expect.anything());
-      expect(screen.getByText("#0001")).toBeDefined();
-      expect(screen.queryByText("#0042")).toBeNull();
-    });
+    // Abre em Pendentes (Task #352)
     expect(pendingTab.getAttribute("aria-pressed")).toBe("true");
+    expect(fetchMock).toHaveBeenCalledWith("/api/admin/orders?status=PENDING", expect.anything());
+    expect(screen.queryByText("#0042")).toBeNull();
+
+    // Todos
+    fireEvent.click(allTab);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/admin/orders", expect.anything());
+      expect(screen.getByText("#0042")).toBeDefined();
+      expect(screen.getByText("#0019")).toBeDefined();
+    });
+    expect(allTab.getAttribute("aria-pressed")).toBe("true");
 
     // Confirmados
     fireEvent.click(confirmedTab);
@@ -265,7 +270,7 @@ describe("AdminOrdersScreen — Listagem e Filtragem de Pedidos no Painel (Issue
       .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_NEWER_CONFIRMED])))
       .mockResolvedValueOnce(jsonResponse(paginatedBody([])))
       .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_NEWER_CONFIRMED])));
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
 
     renderAdminOrdersRoute();
 
@@ -294,7 +299,7 @@ describe("AdminOrdersScreen — Listagem e Filtragem de Pedidos no Painel (Issue
       .fn()
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])));
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
 
     renderAdminOrdersRoute();
 
@@ -313,8 +318,7 @@ describe("AdminOrdersScreen — Listagem e Filtragem de Pedidos no Painel (Issue
   });
 
   it("redireciona para /painel/login quando a API retorna 401/403 (sessão expirada)", async () => {
-    vi.stubGlobal(
-      "fetch",
+    stubAdminOrdersFetch(
       vi.fn().mockResolvedValueOnce(jsonResponse({ error: "Token inválido" }, 401))
     );
 
@@ -329,8 +333,7 @@ describe("AdminOrdersScreen — Listagem e Filtragem de Pedidos no Painel (Issue
   });
 
   it("renderiza o container de ações em cada pedido e permite substituir as ações padrão via renderOrderActions (PBI #98)", async () => {
-    vi.stubGlobal(
-      "fetch",
+    stubAdminOrdersFetch(
       vi.fn().mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
     );
 
@@ -410,8 +413,7 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
   });
 
   it("exibe Confirmar Pedido e Cancelar Pedido apenas nos pedidos PENDING, com área de toque >= 44px (RNF07)", async () => {
-    vi.stubGlobal(
-      "fetch",
+    stubAdminOrdersFetch(
       vi
         .fn()
         .mockResolvedValueOnce(
@@ -443,10 +445,16 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
       .mockResolvedValueOnce(jsonResponse(withStatus(ORDER_OLDER_PENDING, "CONFIRMED")));
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
 
     renderAdminOrdersRoute();
+    await findOrderCard("ord-1");
+    fireEvent.click(screen.getByRole("button", { name: "Todos" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/admin/orders", expect.anything());
+    });
 
     const card = await findOrderCard("ord-1");
 
@@ -459,17 +467,18 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     expect(within(dialog).getByText("Sutiã Renda Noir (M · Preto)")).toBeDefined();
     expect(within(dialog).getByText("Calcinha Algodão Doce (P · Nude)")).toBeDefined();
     expect(within(dialog).getAllByText("-1 un. do estoque")).toHaveLength(2);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
 
     // 2º clique: confirma
     fireEvent.click(within(dialog).getByRole("button", { name: "Sim, Confirmar Pedido" }));
 
     const feedback = await screen.findByTestId("order-action-feedback");
     expect(fetchCalls(fetchMock)).toEqual([
+      ["/api/admin/orders?status=PENDING", "GET"],
       ["/api/admin/orders", "GET"],
       ["/api/admin/orders/ord-1/confirm", "PATCH"],
     ]);
-    const [, patchInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    const [, patchInit] = fetchMock.mock.calls[2] as [string, RequestInit];
     expect((patchInit.headers as Record<string, string>).Authorization).toMatch(/^Bearer .+/);
 
     // Modal fechado, card atualizado e sem botões de ação
@@ -495,10 +504,16 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
       .mockResolvedValueOnce(jsonResponse(withStatus(ORDER_OLDER_PENDING, "CANCELLED")));
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
 
     renderAdminOrdersRoute();
+    await findOrderCard("ord-1");
+    fireEvent.click(screen.getByRole("button", { name: "Todos" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/admin/orders", expect.anything());
+    });
 
     const card = await findOrderCard("ord-1");
     fireEvent.click(within(card).getByRole("button", { name: "Cancelar pedido #0001" }));
@@ -509,12 +524,12 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     expect(within(dialog).getByText(/nenhuma peça será debitada do estoque/)).toBeDefined();
     expect(within(dialog).getAllByText("1 un.")).toHaveLength(2);
     expect(within(dialog).queryByText(/do estoque$/)).toBeNull();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Sim, Cancelar Pedido" }));
 
     const feedback = await screen.findByTestId("order-action-feedback");
-    expect(fetchCalls(fetchMock)[1]).toEqual(["/api/admin/orders/ord-1/cancel", "PATCH"]);
+    expect(fetchCalls(fetchMock)[2]).toEqual(["/api/admin/orders/ord-1/cancel", "PATCH"]);
     expect(screen.queryByRole("dialog")).toBeNull();
 
     const updatedCard = screen.getByTestId("order-card-ord-1");
@@ -533,16 +548,10 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
       .mockResolvedValueOnce(
         jsonResponse(paginatedBody([ORDER_OLDER_PENDING, ORDER_SECOND_PENDING]))
       )
-      .mockResolvedValueOnce(
-        jsonResponse(paginatedBody([ORDER_OLDER_PENDING, ORDER_SECOND_PENDING]))
-      )
       .mockResolvedValueOnce(jsonResponse(withStatus(ORDER_OLDER_PENDING, "CONFIRMED")));
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
 
     renderAdminOrdersRoute();
-    await findOrderCard("ord-1");
-
-    fireEvent.click(screen.getByRole("button", { name: "Pendentes" }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith("/api/admin/orders?status=PENDING", expect.anything());
     });
@@ -558,21 +567,17 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     expect(screen.queryByTestId("order-card-ord-1")).toBeNull();
     expect(screen.getByTestId("order-card-ord-2")).toBeDefined();
     expect(screen.getByText("1 pedido")).toBeDefined();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("na aba Pendentes mostra o estado vazio quando o último pedido pendente é cancelado", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
-      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
       .mockResolvedValueOnce(jsonResponse(withStatus(ORDER_OLDER_PENDING, "CANCELLED")));
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
 
     renderAdminOrdersRoute();
-    await findOrderCard("ord-1");
-
-    fireEvent.click(screen.getByRole("button", { name: "Pendentes" }));
     const card = await findOrderCard("ord-1");
 
     fireEvent.click(within(card).getByRole("button", { name: "Cancelar pedido #0001" }));
@@ -583,22 +588,18 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     await screen.findByText("Pedido #0001 cancelado");
     expect(screen.getByRole("heading", { name: "Nenhum pedido pendente" })).toBeDefined();
     expect(screen.getByText("0 pedidos")).toBeDefined();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("na aba Pendentes recarrega em segundo plano quando a página esvazia mas ainda há pendentes, mantendo o alerta de sucesso", async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
       .mockResolvedValueOnce(jsonResponse(paginatedBodyWithTotal([ORDER_OLDER_PENDING], 2)))
       .mockResolvedValueOnce(jsonResponse(withStatus(ORDER_OLDER_PENDING, "CONFIRMED")))
       .mockResolvedValueOnce(jsonResponse(paginatedBodyWithTotal([ORDER_SECOND_PENDING], 1)));
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
 
     renderAdminOrdersRoute();
-    await findOrderCard("ord-1");
-
-    fireEvent.click(screen.getByRole("button", { name: "Pendentes" }));
     const card = await findOrderCard("ord-1");
 
     fireEvent.click(within(card).getByRole("button", { name: "Confirmar pedido #0001" }));
@@ -608,7 +609,6 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
 
     await findOrderCard("ord-2");
     expect(fetchCalls(fetchMock)).toEqual([
-      ["/api/admin/orders", "GET"],
       ["/api/admin/orders?status=PENDING", "GET"],
       ["/api/admin/orders/ord-1/confirm", "PATCH"],
       ["/api/admin/orders?status=PENDING", "GET"],
@@ -622,7 +622,7 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])));
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
 
     renderAdminOrdersRoute();
     const card = await findOrderCard("ord-1");
@@ -651,7 +651,7 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
           resolvePatch = resolve;
         })
       );
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
 
     renderAdminOrdersRoute();
     const card = await findOrderCard("ord-1");
@@ -705,7 +705,7 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
       )
       // Requisições da tela de estoque após a navegação
       .mockResolvedValue(jsonResponse(paginatedBody([])));
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
 
     renderAdminOrdersRoute();
     const card = await findOrderCard("ord-1");
@@ -769,7 +769,7 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
         .mockResolvedValueOnce(
           jsonResponse(paginatedBody([withStatus(ORDER_OLDER_PENDING, "CANCELLED")]))
         );
-      vi.stubGlobal("fetch", fetchMock);
+      stubAdminOrdersFetch(fetchMock);
 
       renderAdminOrdersRoute();
       const card = await findOrderCard("ord-1");
@@ -785,9 +785,9 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
         );
       });
       expect(fetchCalls(fetchMock)).toEqual([
-        ["/api/admin/orders", "GET"],
+        ["/api/admin/orders?status=PENDING", "GET"],
         ["/api/admin/orders/ord-1/confirm", "PATCH"],
-        ["/api/admin/orders", "GET"],
+        ["/api/admin/orders?status=PENDING", "GET"],
       ]);
 
       const errorAlert = within(screen.getByTestId("order-action-feedback")).getByRole("alert");
@@ -802,7 +802,7 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
       .fn()
       .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
       .mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
 
     renderAdminOrdersRoute();
     const card = await findOrderCard("ord-1");
@@ -823,8 +823,7 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
   });
 
   it("permite fechar o alerta de resultado da ação", async () => {
-    vi.stubGlobal(
-      "fetch",
+    stubAdminOrdersFetch(
       vi
         .fn()
         .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
@@ -848,8 +847,7 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
   it.each([401, 403])(
     "redireciona para /painel/login e encerra a sessão quando a confirmação retorna %i",
     async (status) => {
-      vi.stubGlobal(
-        "fetch",
+      stubAdminOrdersFetch(
         vi
           .fn()
           .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))

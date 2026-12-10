@@ -88,7 +88,11 @@ export function panelOrderTag(orderNumber: number): string {
 /** Empresária: abre a lista de pedidos pendentes e devolve o card do pedido. */
 export async function openPendingOrderCard(page: Page, orderNumber: number) {
   await page.goto("/painel/pedidos");
-  await page.getByRole("button", { name: "Pendentes", exact: true }).click();
+  // A aba mostra o contador ao lado do nome ("Pendentes 3") quando o resumo carrega.
+  await page
+    .getByRole("group", { name: "Filtrar pedidos por status" })
+    .getByRole("button", { name: /^Pendentes/ })
+    .click();
   const card = page.getByRole("article").filter({ hasText: panelOrderTag(orderNumber) });
   await expect(card).toBeVisible();
   return card;

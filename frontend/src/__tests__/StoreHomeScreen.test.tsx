@@ -64,21 +64,18 @@ describe("StoreHomeScreen — Identidade, Nossa Essência, Contato e Categorias 
     });
   });
 
-  it("exibe atendimento e contato com endereço, horário, pagamento real e WhatsApp oficial sem número fictício", async () => {
+  it("não repete no início o contato que já está no rodapé, nem traz número fictício", async () => {
     renderHomeScreen();
 
-    expect(screen.getByText(STORE_INFO.address)).toBeDefined();
-    expect(screen.getByText(STORE_INFO.hours)).toBeDefined();
-    expect(screen.getByText(STORE_INFO.paymentMethods)).toBeDefined();
-    expect(screen.getByText(STORE_INFO.whatsappDisplay)).toBeDefined();
+    // Endereço, horário, pagamento e WhatsApp ficam só no rodapé da loja (enxugado no PBI #348)
+    expect(screen.queryByText(/VISITA & CONTATO/i)).toBeNull();
+    expect(screen.queryByText("Canais Diretos de Atendimento")).toBeNull();
+    expect(screen.queryByText(STORE_INFO.address)).toBeNull();
 
     expect(screen.queryByText(/\(11\) 98765-4321/)).toBeNull();
-    expect(screen.queryByText(/5511987654321/)).toBeNull();
+    expect(document.body.innerHTML).not.toContain("5511987654321");
     expect(screen.queryByText(/@gmail\.com|@hotmail\.com|chave pix:/i)).toBeNull();
     expect(screen.queryByRole("button", { name: /Falar com a Dona da Loja/i })).toBeNull();
-
-    const whatsappLink = screen.getByRole("link", { name: /WHATSAPP OFICIAL/i });
-    expect(whatsappLink.getAttribute("href")).toBe(STORE_INFO.whatsappUrl);
 
     await waitFor(() => {
       expect(screen.queryByTestId("home-catalog-loading")).toBeNull();
@@ -126,10 +123,11 @@ describe("StoreHomeScreen — Identidade, Nossa Essência, Contato e Categorias 
     renderHomeScreen("/?q=baby");
 
     await waitFor(() => {
-      expect(screen.getByText("Baby Doll Cetim Noite")).toBeDefined();
+      // Na grade (o nome também pode aparecer no destaque com foto do topo, Task #351)
+      expect(screen.getByRole("heading", { name: "Baby Doll Cetim Noite" })).toBeDefined();
     });
 
-    expect(screen.queryByText("Conjunto Renda Aurora")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Conjunto Renda Aurora" })).toBeNull();
     expect(screen.queryByLabelText("Categorias em destaque")).toBeNull();
     expect(screen.queryByText(/SENSUALIDADE & CUIDADO/i)).toBeNull();
     expect(screen.queryByText("Frete Facilitado")).toBeNull();

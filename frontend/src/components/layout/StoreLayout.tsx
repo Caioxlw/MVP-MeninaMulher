@@ -56,6 +56,44 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
   const favoritesBadgeRef = useRef<HTMLSpanElement>(null);
   usePulseOnIncrease(bagBadgeRef, resolvedBagCount);
   usePulseOnIncrease(favoritesBadgeRef, resolvedFavoritesCount);
+  const hideMobileNav = location.pathname.startsWith("/produto/");
+  const isCatalogRoute =
+    location.pathname.startsWith(ROUTES.store.catalog) ||
+    location.pathname.startsWith("/categoria");
+  const mobileNavItems = [
+    {
+      key: "home",
+      label: "Início",
+      path: ROUTES.store.home,
+      icon: Home,
+      active: location.pathname === ROUTES.store.home,
+      count: 0,
+    },
+    {
+      key: "catalog",
+      label: "Catálogo",
+      path: ROUTES.store.catalog,
+      icon: Grid,
+      active: isCatalogRoute,
+      count: 0,
+    },
+    {
+      key: "favorites",
+      label: "Favoritos",
+      path: ROUTES.store.favorites,
+      icon: Heart,
+      active: location.pathname === ROUTES.store.favorites,
+      count: resolvedFavoritesCount,
+    },
+    {
+      key: "bag",
+      label: "Sacola",
+      path: ROUTES.store.bag,
+      icon: ShoppingBag,
+      active: location.pathname === ROUTES.store.bag,
+      count: resolvedBagCount,
+    },
+  ];
   const isSearchableListingRoute =
     location.pathname === ROUTES.store.home ||
     location.pathname === ROUTES.store.catalog ||
@@ -401,43 +439,24 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           aria-label="Rodapé da loja"
           className="bg-brand-soft border-t border-brand-border text-text-secondary pb-20 md:pb-0"
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-            {/* Coluna 1: Identidade */}
+          {/* Rodapé enxuto: as categorias já estão no menu do topo, na gaveta e no carrossel, e
+              o contato aparece só aqui (sem repetir a seção do início) */}
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 md:py-8 grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-8">
+            {/* Identidade */}
             <div>
-              <p className="font-editorial text-xl font-bold text-brand-plum mb-2">
+              <p className="font-editorial text-lg font-bold text-brand-plum mb-1">
                 MM <span className="text-brand-primary">{STORE_INFO.name}</span>
               </p>
-              <p className="text-xs leading-relaxed text-brand-muted mb-3">{STORE_INFO.slogan}</p>
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-primary">
-                • Boutique Exclusiva
-              </span>
+              <p className="text-xs leading-relaxed text-brand-muted">{STORE_INFO.slogan}</p>
+              <p className="mt-1 text-xs text-brand-muted">Instagram: {STORE_INFO.instagram}</p>
             </div>
 
-            {/* Coluna 2: Categorias Oficiais */}
+            {/* Atendimento */}
             <div>
-              <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
-                Categorias
+              <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-2">
+                Atendimento
               </h2>
-              <ul className="space-y-1 text-xs list-none p-0 m-0">
-                {OFFICIAL_STORE_CATEGORIES.map((category) => (
-                  <li key={category.slug}>
-                    <Link
-                      to={`/categoria/${category.slug}`}
-                      className="m-link inline-flex items-center py-1 text-brand-muted hover:text-brand-primary transition-colors no-underline"
-                    >
-                      {category.name}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Coluna 3: Atendimento & Contato */}
-            <div>
-              <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
-                Atendimento & Contato
-              </h2>
-              <ul className="space-y-2 text-xs text-brand-muted list-none p-0 m-0">
+              <ul className="space-y-1 text-xs text-brand-muted list-none p-0 m-0">
                 <li>
                   <strong className="text-text-primary">WhatsApp:</strong>{" "}
                   <a
@@ -447,59 +466,32 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                     className="m-link text-brand-primary font-semibold"
                   >
                     {STORE_INFO.whatsappDisplay}
-                  </a>
+                  </a>{" "}
+                  · {STORE_INFO.hours}
                 </li>
-                <li>
-                  <strong className="text-text-primary">Instagram:</strong> {STORE_INFO.instagram}
-                </li>
-                <li>
-                  <strong className="text-text-primary">Endereço:</strong> {STORE_INFO.address}
-                </li>
-                <li>
-                  <strong className="text-text-primary">Horário:</strong> {STORE_INFO.hours}
-                </li>
+                <li>{STORE_INFO.address}</li>
               </ul>
             </div>
 
-            {/* Coluna 4: Ajuda & Pagamento */}
+            {/* Compra */}
             <div>
-              <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-3">
-                Ajuda & Pagamento
+              <h2 className="font-editorial text-sm font-bold text-brand-plum uppercase tracking-wider mb-2">
+                Compra
               </h2>
-              <ul className="space-y-1 text-xs list-none p-0 m-0">
-                <li>
-                  <Link
-                    to={ROUTES.store.sizeGuide}
-                    className="m-link touch-target inline-flex items-center text-brand-muted hover:text-brand-primary transition-colors no-underline"
-                  >
-                    Guia de Medidas & Tamanhos
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    to={ROUTES.store.bag}
-                    className="m-link touch-target inline-flex items-center text-brand-muted hover:text-brand-primary transition-colors no-underline"
-                  >
-                    Sacola e Pedido pelo WhatsApp
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    to={ROUTES.admin.orders}
-                    className="m-link touch-target inline-flex items-center text-brand-muted hover:text-brand-primary transition-colors no-underline"
-                  >
-                    Painel da Empresária
-                  </Link>
-                </li>
-              </ul>
-              <p className="mt-3 text-xs text-brand-muted leading-relaxed">
-                <strong className="text-text-primary">Formas de pagamento:</strong>{" "}
+              <p className="text-xs text-brand-muted leading-relaxed">
+                <strong className="text-text-primary">Pagamento:</strong>{" "}
                 {STORE_INFO.paymentMethods}
               </p>
+              <Link
+                to={ROUTES.store.sizeGuide}
+                className="m-link mt-1 inline-flex items-center min-h-[32px] text-xs text-brand-muted hover:text-brand-primary transition-colors no-underline"
+              >
+                Guia de Medidas & Tamanhos
+              </Link>
             </div>
           </div>
 
-          <div className="border-t border-[#F5CCD0] py-4 px-4 sm:px-6 lg:px-8">
+          <div className="border-t border-[#F5CCD0] py-3 px-4 sm:px-6 lg:px-8">
             <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-brand-muted">
               <p>© 2026 {STORE_INFO.name}. Feito com delicadeza e amor próprio.</p>
               <span className="inline-flex items-center gap-1.5 font-medium text-[#520139]">
@@ -510,40 +502,42 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           </div>
         </footer>
 
-        {/* Navegação Inferior Mobile da Loja (< 768px) */}
-        <nav
-          aria-label="Navegação inferior mobile da loja"
-          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-brand-surface border-t border-brand-border px-4 py-1 flex items-center justify-around"
-        >
-          <Link
-            to={ROUTES.store.home}
-            aria-current={location.pathname === ROUTES.store.home ? "page" : undefined}
-            className={`touch-target flex flex-col items-center justify-center px-3 py-1 text-xs font-semibold no-underline ${
-              location.pathname === ROUTES.store.home ? "text-brand-primary" : "text-brand-muted"
-            }`}
+        {/* Navegação Inferior Mobile da Loja (< 768px): sacola e favoritos ao alcance do polegar.
+            No produto, a faixa de compra ocupa o rodapé no lugar dela; na sacola, a faixa de envio
+            fica logo acima (Task #350) */}
+        {!hideMobileNav && (
+          <nav
+            aria-label="Navegação inferior mobile da loja"
+            className="md:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-brand-surface border-t border-brand-border grid grid-cols-4"
           >
-            <Home className="w-5 h-5" />
-            <span>Início</span>
-          </Link>
-          <Link
-            to={ROUTES.store.catalog}
-            aria-current={
-              location.pathname.startsWith(ROUTES.store.catalog) ||
-              location.pathname.startsWith("/categoria")
-                ? "page"
-                : undefined
-            }
-            className={`touch-target flex flex-col items-center justify-center px-3 py-1 text-xs font-semibold no-underline ${
-              location.pathname.startsWith(ROUTES.store.catalog) ||
-              location.pathname.startsWith("/categoria")
-                ? "text-brand-primary"
-                : "text-brand-muted"
-            }`}
-          >
-            <Grid className="w-5 h-5" />
-            <span>Coleções</span>
-          </Link>
-        </nav>
+            {mobileNavItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  aria-current={item.active ? "page" : undefined}
+                  aria-label={item.count > 0 ? `${item.label} (${item.count})` : undefined}
+                  data-testid={`store-bottom-link-${item.key}`}
+                  className={`touch-target relative flex flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold no-underline ${
+                    item.active ? "text-brand-primary" : "text-brand-muted"
+                  }`}
+                >
+                  <Icon className="w-5 h-5" aria-hidden="true" />
+                  <span>{item.label}</span>
+                  {item.count > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1 left-1/2 ml-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-primary text-white text-[10px] font-bold leading-[18px] text-center"
+                    >
+                      {item.count > 99 ? "99+" : item.count}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
       </div>
 
       {/* Menu Gaveta Mobile (C02 Menu Gaveta Mobile) */}

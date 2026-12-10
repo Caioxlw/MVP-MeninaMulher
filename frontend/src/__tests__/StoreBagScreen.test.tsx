@@ -238,7 +238,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     expect(screen.getByTestId("empty-state")).toBeDefined();
   });
 
-  it("revisa a mensagem na janela de envio, abre o WhatsApp preenchido, avança o número do pedido e exibe confirmação pós-envio com cópia (PBI #25 — RF09, RNF03; Task #321)", async () => {
+  it("revisa a mensagem na janela de envio, abre o WhatsApp preenchido com o número registrado e exibe confirmação pós-envio com cópia (PBI #25 — RF09, RNF03; Tasks #321 e #349)", async () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
     renderBagScreen(SAMPLE_ITEMS);
 
@@ -246,9 +246,11 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     expect(screen.queryByText(/Retirada na loja/)).toBeNull();
     expect(screen.queryByText(/Entrega \/ Motoboy/)).toBeNull();
 
-    expect(screen.getByTestId("whatsapp-order-number").textContent).toContain("Pedido #1001");
+    // Antes do envio não há número: a prévia não inventa um que difira do oficial (Task #349)
+    expect(screen.queryByTestId("whatsapp-order-number")).toBeNull();
     const previewBox = screen.getByTestId("whatsapp-order-preview");
-    expect(previewBox.textContent).toContain("Pedido: #1001");
+    expect(previewBox.textContent).toContain("Pedido: número gerado ao enviar");
+    expect(previewBox.textContent).not.toContain("#1001");
     expect(previewBox.textContent).toContain("Quantidade total: 3 peças");
 
     // O nome saiu do resumo: agora fica na janela de envio
@@ -265,7 +267,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
     expect(openSpy).not.toHaveBeenCalled();
     const dialog = within(screen.getByRole("dialog", { name: CHECKOUT_DIALOG }));
-    expect(dialog.getByText("REVISAR ENVIO • PEDIDO #1001")).toBeDefined();
+    expect(dialog.getByText("REVISAR ENVIO")).toBeDefined();
     fireEvent.change(dialog.getByLabelText("Seu nome ou apelido (opcional)"), {
       target: { value: "Amanda" },
     });
@@ -297,8 +299,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     expect(decoded).toContain("199,70");
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    // Confirma que avançou o número da prévia para #1002 e exibiu o alerta pós-envio do pedido #1001
-    expect(screen.getByTestId("whatsapp-order-number").textContent).toContain("Pedido #1002");
+    // O número só aparece depois do envio, já o registrado
     const confirmationBox = screen.getByTestId("whatsapp-sent-confirmation");
     expect(confirmationBox.textContent).toContain("Pedido #1001 pronto para envio no WhatsApp!");
 
@@ -647,7 +648,7 @@ describe("Task #321 — quantidade digitada, confirmação ao zerar, barra fixa 
   it("sobe os toasts acima da barra fixa enquanto há peças e desfaz ao sair da sacola", () => {
     mockFetchRoutes();
     const { unmount } = renderBagScreen(SAMPLE_ITEMS);
-    expect(document.documentElement.style.getPropertyValue("--toast-mobile-bottom")).toBe("8rem");
+    expect(document.documentElement.style.getPropertyValue("--toast-mobile-bottom")).toBe("8.5rem");
 
     unmount();
     expect(document.documentElement.style.getPropertyValue("--toast-mobile-bottom")).toBe("");
@@ -666,8 +667,8 @@ describe("Task #321 — quantidade digitada, confirmação ao zerar, barra fixa 
     const panel = document.getElementById(toggle.getAttribute("aria-controls")!)!;
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(panel.hidden).toBe(true);
-    // Número do pedido continua visível com a prévia fechada
-    expect(screen.getByTestId("whatsapp-order-number").textContent).toContain("Pedido #");
+    // Sem número de pedido provisório na prévia (Task #349)
+    expect(screen.queryByTestId("whatsapp-order-number")).toBeNull();
 
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");

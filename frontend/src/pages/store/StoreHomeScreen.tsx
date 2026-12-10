@@ -1,14 +1,6 @@
-import {
-  ChevronRight,
-  Clock,
-  CreditCard,
-  MapPin,
-  MessageCircle,
-  Ruler,
-  ShieldCheck,
-} from "lucide-react";
+import { Ruler } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, ProductCard } from "../../components/ui";
 import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
 import { StoreCategoryCarousel } from "../../components/store/StoreCategoryCarousel";
@@ -73,6 +65,9 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
   };
 
   const filteredProducts = catalogProducts.filter((p) => matchesCatalogSearchQuery(p, searchQuery));
+  // Foto do destaque (Task #351): a peça marcada como destaque que tiver foto; senão, a mais nova com foto
+  const productsWithPhoto = catalogProducts.filter((p) => Boolean(p.imageUrl?.trim()));
+  const heroProduct = productsWithPhoto.find((p) => p.featured) ?? productsWithPhoto[0] ?? null;
 
   const clearSearchQuery = () => {
     const nextParams = new URLSearchParams(searchParams);
@@ -88,44 +83,75 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
         data-enter={animateHero ? "" : undefined}
         className="bg-brand-surface border border-brand-border rounded-2xl p-3.5 sm:p-5 md:p-6 shadow-xs"
       >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-5">
-          <div className="space-y-1 max-w-2xl">
-            <h1
-              className={`font-editorial text-lg sm:text-2xl md:text-3xl font-bold text-brand-plum leading-tight ${
-                animateHero ? "m-hero-rise" : ""
+        <div className="flex items-stretch gap-3 sm:gap-5 md:gap-8">
+          <div className="flex-1 min-w-0 flex flex-col justify-center gap-3 md:gap-5">
+            <div className="space-y-1 max-w-2xl">
+              <h1
+                className={`font-editorial text-lg sm:text-2xl md:text-3xl font-bold text-brand-plum leading-tight ${
+                  animateHero ? "m-hero-rise" : ""
+                }`}
+              >
+                {descriptor.title}
+              </h1>
+              <p
+                className={`font-editorial text-sm sm:text-base font-semibold text-brand-primary ${
+                  animateHero ? "m-hero-rise m-delay-1" : ""
+                }`}
+              >
+                {STORE_INFO.slogan}
+              </p>
+              <p
+                className={`text-xs sm:text-sm text-text-secondary leading-snug ${
+                  animateHero ? "m-hero-follow m-delay-2" : ""
+                }`}
+              >
+                {descriptor.subtitle}
+              </p>
+            </div>
+
+            <div
+              className={`flex flex-wrap items-center gap-2.5 shrink-0 ${
+                animateHero ? "m-hero-follow m-delay-3" : ""
               }`}
             >
-              {descriptor.title}
-            </h1>
-            <p
-              className={`font-editorial text-sm sm:text-base font-semibold text-brand-primary ${
-                animateHero ? "m-hero-rise m-delay-1" : ""
-              }`}
-            >
-              {STORE_INFO.slogan}
-            </p>
-            <p
-              className={`text-xs sm:text-sm text-text-secondary leading-snug ${
+              <Button size="sm" variant="primary" onClick={() => navigate(ROUTES.store.catalog)}>
+                Explorar Coleção
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => navigate(ROUTES.store.sizeGuide)}
+              >
+                <Ruler className="w-3.5 h-3.5" />
+                Guia de Medidas
+              </Button>
+            </div>
+          </div>
+
+          {heroProduct && (
+            <Link
+              to={`/produto/${heroProduct.id}`}
+              data-testid="home-hero-product"
+              aria-label={`Ver a peça em destaque: ${heroProduct.name}`}
+              className={`group relative shrink-0 self-center w-28 sm:w-36 md:w-44 aspect-[3/4] rounded-xl overflow-hidden bg-brand-soft border border-brand-border no-underline ${
                 animateHero ? "m-hero-follow m-delay-2" : ""
               }`}
             >
-              {descriptor.subtitle}
-            </p>
-          </div>
-
-          <div
-            className={`flex flex-wrap items-center gap-2.5 shrink-0 ${
-              animateHero ? "m-hero-follow m-delay-3" : ""
-            }`}
-          >
-            <Button size="sm" variant="primary" onClick={() => navigate(ROUTES.store.catalog)}>
-              Explorar Coleção
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => navigate(ROUTES.store.sizeGuide)}>
-              <Ruler className="w-3.5 h-3.5" />
-              Guia de Medidas
-            </Button>
-          </div>
+              <img
+                src={heroProduct.imageUrl}
+                alt={heroProduct.imageAlt || heroProduct.name}
+                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+              />
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 to-transparent px-2 pb-2 pt-6 md:px-3 md:pb-3 text-white">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-brand-blush">
+                  Destaque
+                </span>
+                <span className="hidden sm:block text-xs md:text-sm font-semibold leading-tight line-clamp-2">
+                  {heroProduct.name}
+                </span>
+              </span>
+            </Link>
+          )}
         </div>
       </section>
 
@@ -246,78 +272,6 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
                 <p className="text-[11px] text-brand-muted">Grade completa do 38 ao 52</p>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Seção "Visita & Contato" */}
-      <section className="space-y-4">
-        <div className="text-center max-w-xl mx-auto">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-brand-primary block">
-            VISITA & CONTATO
-          </span>
-          <h2 className="font-editorial text-2xl md:text-3xl font-bold text-brand-plum">
-            Atendimento Próximo e Acolhedor
-          </h2>
-          <p className="text-xs sm:text-sm text-brand-muted">
-            Tire todas as suas dúvidas diretamente com nossa fundadora pelo WhatsApp.
-          </p>
-        </div>
-
-        <div className="max-w-2xl mx-auto bg-brand-surface border border-brand-border rounded-2xl p-6 space-y-4 shadow-xs">
-          <h3 className="font-editorial text-lg font-bold text-brand-plum">
-            Canais Diretos de Atendimento
-          </h3>
-          <a
-            href={STORE_INFO.whatsappUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="group bg-brand-soft border border-brand-border rounded-xl p-3.5 flex items-center gap-3 hover:border-brand-primary/50 hover:-translate-y-0.5 transition-all duration-200 no-underline"
-          >
-            <span className="w-10 h-10 rounded-xl bg-brand-primary text-white inline-flex items-center justify-center shrink-0">
-              <MessageCircle className="w-5 h-5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-brand-primary">
-                WHATSAPP OFICIAL
-              </p>
-              <p className="text-sm font-bold text-brand-plum">{STORE_INFO.whatsappDisplay}</p>
-              <p className="text-[11px] text-brand-muted">Clique para iniciar conversa imediata</p>
-            </div>
-            <ChevronRight
-              className="w-5 h-5 text-brand-primary shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
-              aria-hidden="true"
-            />
-          </a>
-          <div className="space-y-2.5 text-xs text-brand-muted">
-            <p className="flex items-start gap-2">
-              <MapPin className="w-4 h-4 text-brand-primary shrink-0 mt-0.5" />
-              <span>
-                <strong className="text-text-primary block">Endereço da Loja</strong>
-                {STORE_INFO.address}
-              </span>
-            </p>
-            <p className="flex items-start gap-2">
-              <Clock className="w-4 h-4 text-brand-primary shrink-0 mt-0.5" />
-              <span>
-                <strong className="text-text-primary block">Horário de Atendimento</strong>
-                {STORE_INFO.hours}
-              </span>
-            </p>
-            <p className="flex items-start gap-2">
-              <CreditCard className="w-4 h-4 text-brand-primary shrink-0 mt-0.5" />
-              <span>
-                <strong className="text-text-primary block">Formas de Pagamento</strong>
-                {STORE_INFO.paymentMethods}
-              </span>
-            </p>
-            <p className="flex items-start gap-2">
-              <ShieldCheck className="w-4 h-4 text-brand-primary shrink-0 mt-0.5" />
-              <span>
-                <strong className="text-text-primary block">Compra Segura e Humanizada</strong>
-                Seu pedido é separado e embalado diretamente com a proprietária.
-              </span>
-            </p>
           </div>
         </div>
       </section>
