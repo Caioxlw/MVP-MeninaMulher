@@ -7,6 +7,7 @@ import { StoreCategoryCarousel } from "../../components/store/StoreCategoryCarou
 import { useFavorites } from "../../contexts/StoreContext";
 import { useFavoriteToggle } from "../../hooks/useFavoriteToggle";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
+import { sortSizes } from "../../services/sizeOrder";
 import {
   fetchPublicProducts,
   mapCatalogProductToFavorite,
@@ -74,7 +75,7 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
 
   const availableSizes =
     catalogProducts.length > 0
-      ? ["Todos", ...Array.from(new Set(catalogProducts.flatMap((p) => p.sizes)))]
+      ? ["Todos", ...sortSizes(Array.from(new Set(catalogProducts.flatMap((p) => p.sizes))))]
       : ["Todos", "P", "M", "G", "GG"];
 
   const filteredProducts = catalogProducts.filter((p) => {

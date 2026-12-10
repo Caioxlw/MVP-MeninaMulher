@@ -2,6 +2,7 @@ import { Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OFFICIAL_STORE_CATEGORIES } from "../../config/storeConfig";
+import { ROUTES } from "../../routes/routes.config";
 import { matchesCatalogCategoryFilter, type CatalogProductItem } from "../../services/catalogApi";
 
 interface StoreCategoryCarouselProps {
@@ -69,11 +70,12 @@ export function StoreCategoryCarousel({
           const showImage = Boolean(item.imageUrl) && !failedSlugs[item.slug];
 
           return (
+            // Tocar de novo na categoria marcada desmarca e volta a mostrar todas as peças (Task #349)
             <Link
               key={item.slug}
-              to={`/categoria/${item.slug}`}
-              aria-label={item.name}
-              title={item.name}
+              to={isActive ? ROUTES.store.catalog : `/categoria/${item.slug}`}
+              aria-label={isActive ? `${item.name}: toque para ver todas as peças` : item.name}
+              title={isActive ? "Ver todas as peças" : item.name}
               aria-current={isActive ? "page" : undefined}
               className="m-lift group snap-start shrink-0 w-[72px] sm:w-[84px] min-h-[44px] py-0.5 flex flex-col items-center text-center gap-1.5 no-underline"
             >
