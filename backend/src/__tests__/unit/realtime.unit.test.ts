@@ -369,33 +369,27 @@ describe("Emissão de Eventos nos Serviços de Domínio (Task #339)", () => {
 
     const imageRepo = {
       findByProductId: vi.fn().mockResolvedValue([]),
-      create: vi
-        .fn()
-        .mockResolvedValue({
-          id: "img-1",
-          productId: "p1",
-          url: "/uploads/a.jpg",
-          altText: "Vestido",
-          position: 0,
-        }),
-      findById: vi
-        .fn()
-        .mockResolvedValue({
-          id: "img-1",
-          productId: "p1",
-          url: "/uploads/a.jpg",
-          altText: "Vestido",
-          position: 0,
-        }),
-      update: vi
-        .fn()
-        .mockResolvedValue({
-          id: "img-1",
-          productId: "p1",
-          url: "/uploads/a.jpg",
-          altText: "Novo",
-          position: 0,
-        }),
+      create: vi.fn().mockResolvedValue({
+        id: "img-1",
+        productId: "p1",
+        url: "/uploads/a.jpg",
+        altText: "Vestido",
+        position: 0,
+      }),
+      findById: vi.fn().mockResolvedValue({
+        id: "img-1",
+        productId: "p1",
+        url: "/uploads/a.jpg",
+        altText: "Vestido",
+        position: 0,
+      }),
+      update: vi.fn().mockResolvedValue({
+        id: "img-1",
+        productId: "p1",
+        url: "/uploads/a.jpg",
+        altText: "Novo",
+        position: 0,
+      }),
       delete: vi.fn().mockResolvedValue(undefined),
       reorderPositions: vi.fn().mockResolvedValue(undefined),
     };
