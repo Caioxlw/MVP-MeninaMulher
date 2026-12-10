@@ -13,7 +13,7 @@ Os tokens visuais da marca estão centralizados em [`src/styles/theme.ts`](./src
 - **Rosa Claro / Blush**: `#F5CCD0` (`bg-brand-blush`)
 - **Superfície Clara**: `#FFFFFF` (`bg-brand-surface`)
 - **Texto Secundário / Malva**: `#6F4F64` (`text-brand-muted`)
-- **Tipografia**: _Playfair Display_ (`font-editorial`) para títulos e _Plus Jakarta Sans_ para corpo e controles.
+- **Tipografia**: _Fraunces_ (`font-editorial`) para títulos e _Outfit_ para corpo e controles.
 - **Acessibilidade**: Área clicável mínima de `44px` (`min-h-[44px]` / `.touch-target`), contraste `>= 4,5:1` e suporte a telas a partir de `360px` sem rolagem horizontal.
 
 ---
