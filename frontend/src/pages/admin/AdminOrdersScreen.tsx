@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { SoldOutNoticeModal } from "../../components/admin/SoldOutNoticeModal";
 import { Alert, Badge, Button, EmptyState, Input, Modal } from "../../components/ui";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
@@ -56,6 +57,8 @@ type ActionFeedbackState = {
   title: string;
   message: string;
   isInsufficientStock?: boolean;
+  /** Pedido barrado por falta de estoque, para avisar a cliente (Task #34). */
+  order?: AdminOrder;
 };
 
 const ORDER_STATUS_FILTERS: Array<{ id: OrderStatusFilter; label: string }> = [
@@ -144,6 +147,16 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   const [isSavingContact, setIsSavingContact] = useState(false);
   const [contactPhoneError, setContactPhoneError] = useState<string | null>(null);
   const [contactError, setContactError] = useState<string | null>(null);
+  // Aviso de peça esgotada para a cliente: cada abertura recomeça (key) e a janela anima a saída
+  const [soldOutNotice, setSoldOutNotice] = useState<{ order: AdminOrder; id: number } | null>(
+    null
+  );
+  const [isSoldOutNoticeOpen, setIsSoldOutNoticeOpen] = useState(false);
+
+  const openSoldOutNotice = (order: AdminOrder) => {
+    setSoldOutNotice((current) => ({ order, id: (current?.id ?? 0) + 1 }));
+    setIsSoldOutNoticeOpen(true);
+  };
 
   // No celular o alerta pode ficar fora da tela depois que o modal fecha: rola até ele e foca
   useEffect(() => {
@@ -286,6 +299,7 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
             : "Erro ao processar ação do pedido",
         message: isOutdatedOrder ? `${message} A lista foi atualizada.` : message,
         isInsufficientStock,
+        order: isInsufficientStock ? order : undefined,
       });
 
       // O pedido mudou em outra sessão (ou sumiu): busca o status real em vez de manter o card antigo
@@ -474,9 +488,27 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
             onClose={() => setActionFeedback(null)}
             action={
               actionFeedback.isInsufficientStock ? (
-                <Button variant="secondary" size="sm" onClick={() => navigate(ROUTES.admin.stock)}>
-                  Ajustar Estoque
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  {actionFeedback.order && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      leftIcon={<MessageCircle className="w-4 h-4" />}
+                      onClick={() => {
+                        if (actionFeedback.order) openSoldOutNotice(actionFeedback.order);
+                      }}
+                    >
+                      Avisar cliente
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => navigate(ROUTES.admin.stock)}
+                  >
+                    Ajustar Estoque
+                  </Button>
+                </div>
               ) : undefined
             }
           >
@@ -736,6 +768,15 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
           </div>
         )}
       </Modal>
+
+      {soldOutNotice && (
+        <SoldOutNoticeModal
+          key={soldOutNotice.id}
+          isOpen={isSoldOutNoticeOpen}
+          order={soldOutNotice.order}
+          onClose={() => setIsSoldOutNoticeOpen(false)}
+        />
+      )}
 
       {/* Edição manual do contato da cliente (Task #321 / RNF06) */}
       <Modal

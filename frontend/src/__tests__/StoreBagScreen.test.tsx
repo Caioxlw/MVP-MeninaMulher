@@ -917,3 +917,64 @@ describe("Task #321 — janela de envio pelo WhatsApp com nome e telefone opcion
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
+
+describe("Task #34 — peça que esgota antes do envio", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("mostra que a peça esgotou, sugere produtos parecidos com link e atualiza o aviso da sacola", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    let catalogCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).startsWith("/api/products")) {
+          catalogCalls += 1;
+          // 1ª consulta: tinha estoque; depois da recusa da API, o sutiã já esgotou
+          const catalog = buildCatalog({ "var-1": catalogCalls === 1 ? 5 : 0 });
+          return Promise.resolve(
+            new Response(JSON.stringify(catalog), { status: 200, headers: JSON_HEADERS })
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              error: 'Estoque insuficiente para a variação selecionada de "Sutiã Renda Floral".',
+            }),
+            { status: 422, headers: JSON_HEADERS }
+          )
+        );
+      })
+    );
+    renderBagScreen(SAMPLE_ITEMS);
+
+    fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    sendThroughCheckoutModal();
+
+    const dialog = within(screen.getByRole("dialog", { name: CHECKOUT_DIALOG }));
+    const notice = await dialog.findByTestId("bag-sold-out-notice");
+    expect(dialog.getByText("Esta peça acabou de esgotar")).toBeDefined();
+    expect(notice.textContent).toContain(
+      "Sutiã Renda Floral (Preto, Tam P) não está mais disponível."
+    );
+    const suggestion = within(notice).getByRole("link", { name: /Calcinha Algodão Doce/ });
+    expect(suggestion.getAttribute("href")).toBe("/produto/calcinha-algodao-doce");
+    expect(openSpy).not.toHaveBeenCalled();
+
+    // A sacola também passa a avisar que a peça esgotou
+    expect(screen.getByTestId("bag-stock-hint-sutia-renda-noir-var-1").textContent).toContain(
+      "Esgotado no momento"
+    );
+
+    // Tocar na sugestão fecha a janela
+    fireEvent.click(suggestion);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

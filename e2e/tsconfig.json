@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      // Tipos do Prisma Client do backend: no CI ficam em backend/node_modules,
+      // localmente (workspaces) ficam no node_modules da raiz
+      "@prisma/client": ["../backend/node_modules/@prisma/client", "../node_modules/@prisma/client"]
+    }
+  },
+  "include": ["playwright.config.ts", "support/**/*.ts", "tests/**/*.ts"]
+}

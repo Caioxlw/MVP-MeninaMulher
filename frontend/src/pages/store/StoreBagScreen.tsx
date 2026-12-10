@@ -10,7 +10,7 @@ import {
   User,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Alert,
   Badge,
@@ -31,6 +31,7 @@ import { useCart } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import { fetchPublicProducts, type CatalogProductItem } from "../../services/catalogApi";
 import { CUSTOMER_PHONE_ERROR, parseCustomerPhone } from "../../services/customerContact";
+import { findSoldOutItems, suggestAlternatives } from "../../services/relatedProducts";
 import {
   buildWhatsAppCheckoutUrl,
   buildWhatsAppOrderMessageLines,
@@ -40,6 +41,12 @@ import {
   resolveOrderNumberForCheckout,
 } from "../../services/whatsappOrderMessage";
 import type { CartItem } from "../../types/cart";
+
+/** Peças que esgotaram enquanto a cliente decidia, com opções parecidas (Task #34). */
+interface SoldOutState {
+  pieces: string[];
+  suggestions: CatalogProductItem[];
+}
 
 interface LastSentOrderState {
   orderTag: string;
@@ -123,6 +130,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const [copiedMessage, setCopiedMessage] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [soldOut, setSoldOut] = useState<SoldOutState | null>(null);
 
   const hasItems = items.length > 0;
 
@@ -263,6 +271,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const handleOpenCheckout = () => {
     if (!hasSelection) return;
     setSubmitError(null);
+    setSoldOut(null);
     setPhoneError(null);
     setIsCheckoutOpen(true);
   };
@@ -281,6 +290,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     }
     setIsSubmitting(true);
     setSubmitError(null);
+    setSoldOut(null);
 
     try {
       const result = await resolveOrderNumberForCheckout(
@@ -313,8 +323,33 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
           ? err.message
           : "Não foi possível registrar seu pedido. Tente novamente."
       );
+      await checkSoldOutPieces();
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  /**
+   * Se o envio falhou porque alguma peça esgotou enquanto a cliente decidia, mostra quais
+   * e sugere produtos parecidos com estoque. Também atualiza os avisos de estoque da sacola.
+   */
+  const checkSoldOutPieces = async () => {
+    try {
+      const freshCatalog = await fetchPublicProducts();
+      setCatalogProducts(freshCatalog);
+      const soldOutItems = findSoldOutItems(selectedItems, freshCatalog);
+      if (soldOutItems.length === 0) return;
+      setSoldOut({
+        pieces: soldOutItems.map((soldOutItem) => {
+          const item = selectedItems.find(
+            (candidate) => candidate.variantId === soldOutItem.variantId
+          );
+          return item ? `${item.name} (${item.color}, Tam ${item.size})` : "Peça da sacola";
+        }),
+        suggestions: suggestAlternatives(soldOutItems, freshCatalog, 3),
+      });
+    } catch {
+      // Sem catálogo: fica só a mensagem de erro do envio
     }
   };
 
@@ -737,10 +772,52 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
               {whatsappMessageLines.join("\n")}
             </pre>
           </div>
-          {submitError && (
-            <Alert variant="error" title="Não foi possível enviar o pedido">
-              {submitError}
+          {soldOut ? (
+            <Alert
+              variant="warning"
+              title={
+                soldOut.pieces.length === 1
+                  ? "Esta peça acabou de esgotar"
+                  : "Algumas peças acabaram de esgotar"
+              }
+            >
+              <div data-testid="bag-sold-out-notice" className="space-y-2">
+                <p>
+                  {soldOut.pieces.join(", ")}{" "}
+                  {soldOut.pieces.length === 1
+                    ? "não está mais disponível."
+                    : "não estão mais disponíveis."}{" "}
+                  Remova da sacola ou troque por outra opção.
+                </p>
+                {soldOut.suggestions.length > 0 && (
+                  <>
+                    <p className="font-semibold">Veja opções parecidas:</p>
+                    <ul className="space-y-1.5">
+                      {soldOut.suggestions.map((product) => (
+                        <li key={product.id}>
+                          <Link
+                            to={ROUTES.store.productDetail.replace(":id", product.id)}
+                            onClick={() => setIsCheckoutOpen(false)}
+                            className="touch-target inline-flex items-center gap-2 font-semibold text-brand-primary underline underline-offset-2"
+                          >
+                            {product.name}
+                            <span className="text-brand-muted no-underline">
+                              {formatOrderCurrencyBRL(product.price)}
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
             </Alert>
+          ) : (
+            submitError && (
+              <Alert variant="error" title="Não foi possível enviar o pedido">
+                {submitError}
+              </Alert>
+            )
           )}
         </div>
       </Modal>
