@@ -40,6 +40,7 @@ import {
   updateAdminOrderCustomer,
 } from "../../services/ordersApi";
 import { formatPriceBRL } from "../../services/productsApi";
+import { useRealtimeSubscription } from "../../services/realtimeEvents";
 
 export interface AdminOrdersScreenProps {
   descriptor: RouteDescriptor;
@@ -280,9 +281,13 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   };
 
   /** Recarrega a lista sem o esqueleto de carregamento e sem apagar o alerta da última ação. */
-  const reloadOrdersSilently = () => {
+  const reloadOrdersSilently = useCallback(() => {
     setReloadTick((tick) => tick + 1);
-  };
+  }, []);
+
+  useRealtimeSubscription("admin", ["order.created", "order.updated"], reloadOrdersSilently, {
+    debounceMs: 300,
+  });
 
   const handleCloseActionModal = () => {
     if (isSubmittingAction) return;

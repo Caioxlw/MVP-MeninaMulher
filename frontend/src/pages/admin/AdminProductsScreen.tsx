@@ -1,5 +1,5 @@
 import { AlertTriangle, Edit3, Eye, EyeOff, Plus, Search, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, Input, Modal } from "../../components/ui";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
@@ -18,6 +18,7 @@ import {
   getTotalStock,
   toggleProductActive,
 } from "../../services/productsApi";
+import { useRealtimeSubscription } from "../../services/realtimeEvents";
 
 export interface AdminProductsLocationState {
   flashMessage?: string;
@@ -48,6 +49,15 @@ export function AdminProductsScreen({ descriptor }: { descriptor: RouteDescripto
   const [conflictProduct, setConflictProduct] = useState<Product | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [isMutatingId, setIsMutatingId] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const reloadProductsSilently = useCallback(() => {
+    setReloadTick((tick) => tick + 1);
+  }, []);
+
+  useRealtimeSubscription("admin", ["catalog.updated", "stock.updated"], reloadProductsSilently, {
+    debounceMs: 300,
+  });
 
   useEffect(() => {
     let active = true;
@@ -79,7 +89,7 @@ export function AdminProductsScreen({ descriptor }: { descriptor: RouteDescripto
     return () => {
       active = false;
     };
-  }, [location.pathname, navigate]);
+  }, [location.pathname, navigate, reloadTick]);
 
   const counts = useMemo(() => countProductsByStatus(products), [products]);
 

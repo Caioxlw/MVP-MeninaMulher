@@ -33,12 +33,16 @@ vi.mock("../services/realtimeEvents", async () => {
       onEvent: (event: { type: RealtimeEventName; payload: unknown; receivedAt: number }) => void
     ) => {
       const cbRef = React.useRef(onEvent);
-      cbRef.current = onEvent;
+      const typesRef = React.useRef(eventTypes);
+      React.useEffect(() => {
+        cbRef.current = onEvent;
+        typesRef.current = eventTypes;
+      }, [onEvent, eventTypes]);
       const key = `${channel}:${[...eventTypes].sort().join(",")}`;
 
       React.useEffect(() => {
         const handler = (event: { type: RealtimeEventName; payload: unknown; receivedAt: number }) => {
-          if (eventTypes.includes(event.type)) {
+          if (typesRef.current.includes(event.type)) {
             cbRef.current(event);
           }
         };
@@ -82,33 +86,39 @@ describe("Painel Admin em Tempo Real (Task #340)", () => {
   });
 
   it("AdminOrdersScreen atualiza silenciosamente ao receber order.created preservando filtro ativo", async () => {
-    let ordersCall = 0;
+    let confirmedCalls = 0;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/api/admin/orders/summary")) {
         return jsonResponse({
-          counts: { ALL: ordersCall >= 2 ? 2 : 1, PENDING: 0, CONFIRMED: ordersCall >= 2 ? 2 : 1, CANCELLED: 0 },
+          counts: { ALL: confirmedCalls >= 2 ? 2 : 1, PENDING: 0, CONFIRMED: confirmedCalls >= 2 ? 2 : 1, CANCELLED: 0 },
           monthConfirmed: { count: 1, revenue: 120 },
         });
       }
       if (url.includes("/api/admin/orders")) {
-        ordersCall += 1;
+        if (!url.includes("status=CONFIRMED")) {
+          return jsonResponse({
+            data: [],
+            meta: { page: 1, limit: 20, total: 0, totalPages: 0 },
+          });
+        }
+        confirmedCalls += 1;
         const confirmedOrder = {
-          id: `ord-${ordersCall}`,
-          orderNumber: ordersCall,
+          id: `ord-${confirmedCalls}`,
+          orderNumber: confirmedCalls,
           status: "CONFIRMED",
           totalAmount: 120,
           createdAt: "2026-11-20T14:30:00.000Z",
           updatedAt: "2026-11-20T14:30:00.000Z",
           items: [
             {
-              id: `item-${ordersCall}`,
+              id: `item-${confirmedCalls}`,
               variantId: "var-1",
               quantity: 1,
               unitPrice: 120,
               size: "M",
               color: "Preto",
-              productName: ordersCall === 1 ? "Peça Inicial" : "Peça Atualizada",
+              productName: confirmedCalls === 1 ? "Peça Inicial" : "Peça Atualizada",
             },
           ],
         };
@@ -129,14 +139,15 @@ describe("Painel Admin em Tempo Real (Task #340)", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Confirmados/ }));
     expect(await screen.findByText("Peça Inicial")).toBeDefined();
 
-    const callsBeforeEvent = ordersCall;
+    const callsBeforeEvent = confirmedCalls;
     act(() => {
       emitMockRealtime("order.created", { orderId: "ord-new", orderNumber: 99, status: "PENDING" });
     });
 
     await waitFor(() => {
-      expect(ordersCall).toBeGreaterThan(callsBeforeEvent);
+      expect(confirmedCalls).toBeGreaterThan(callsBeforeEvent);
     });
+    expect(await screen.findByText("Peça Atualizada")).toBeDefined();
     expect(screen.queryByRole("status", { name: "Carregando pedidos" })).toBeNull();
     expect(screen.getByRole("button", { name: /^Confirmados/ }).getAttribute("aria-pressed")).toBe("true");
   });
@@ -147,22 +158,20 @@ describe("Painel Admin em Tempo Real (Task #340)", () => {
       const url = String(input);
       if (url.includes("/api/admin/products")) {
         fetchCount += 1;
-        return jsonResponse({
-          data: [
-            {
-              id: "prod-1",
-              name: fetchCount === 1 ? "Conjunto Renda" : "Conjunto Renda Atualizado",
-              description: "Lingerie",
-              price: 99.9,
-              active: true,
-              featured: false,
-              categoryId: "cat-1",
-              category: { id: "cat-1", name: "Conjuntos", slug: "conjuntos" },
-              variants: [{ id: "v1", size: "M", color: "Preto", stock: 4 }],
-              images: [],
-            },
-          ],
-        });
+        return jsonResponse([
+          {
+            id: "prod-1",
+            name: fetchCount === 1 ? "Conjunto Renda" : "Conjunto Renda Atualizado",
+            description: "Lingerie",
+            price: 99.9,
+            active: true,
+            featured: false,
+            categoryId: "cat-1",
+            category: { id: "cat-1", name: "Conjuntos", slug: "conjuntos" },
+            variants: [{ id: "v1", size: "M", color: "Preto", stock: 4 }],
+            images: [],
+          },
+        ]);
       }
       return jsonResponse({}, 404);
     });
@@ -194,24 +203,22 @@ describe("Painel Admin em Tempo Real (Task #340)", () => {
       const url = String(input);
       if (url.includes("/api/admin/products")) {
         stockCalls += 1;
-        return jsonResponse({
-          data: [
-            {
-              id: "prod-1",
-              name: "Body Cetim",
-              description: "Body",
-              price: 110,
-              active: true,
-              featured: false,
-              categoryId: "cat-1",
-              category: { id: "cat-1", name: "Bodies", slug: "bodies" },
-              variants: [
-                { id: "v1", size: "P", color: "Preto", stock: stockCalls === 1 ? 5 : 2 },
-              ],
-              images: [],
-            },
-          ],
-        });
+        return jsonResponse([
+          {
+            id: "prod-1",
+            name: "Body Cetim",
+            description: "Body",
+            price: 110,
+            active: true,
+            featured: false,
+            categoryId: "cat-1",
+            category: { id: "cat-1", name: "Bodies", slug: "bodies" },
+            variants: [
+              { id: "v1", size: "P", color: "Preto", stock: stockCalls === 1 ? 5 : 2 },
+            ],
+            images: [],
+          },
+        ]);
       }
       return jsonResponse({}, 404);
     });
@@ -262,7 +269,7 @@ describe("Painel Admin em Tempo Real (Task #340)", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/api/categories")) {
-        return jsonResponse({ data: [{ id: "cat-1", name: "Conjuntos", slug: "conjuntos" }] });
+        return jsonResponse([{ id: "cat-1", name: "Conjuntos", slug: "conjuntos" }]);
       }
       if (url.includes("/api/admin/products/prod-1")) {
         return jsonResponse({

@@ -1,8 +1,16 @@
 import { Archive, LogOut, Package, ShoppingBag } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ROUTES } from "../../routes/routes.config";
 import { clearAdminSession, getAdminSession } from "../../services/authApi";
+import { formatOrderNumber } from "../../services/ordersApi";
+import {
+  type OrderCreatedPayload,
+  type RealtimeEvent,
+  disconnectAdminRealtime,
+  useRealtimeSubscription,
+} from "../../services/realtimeEvents";
+import { RealtimeToast } from "../ui";
 
 export interface AdminLayoutProps {
   children?: ReactNode;
@@ -22,8 +30,27 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
   const location = useLocation();
   const navigate = useNavigate();
   const session = getAdminSession();
+  const [toastState, setToastState] = useState<{ title: string; message: string } | null>(null);
+
+  const handleOrderCreated = useCallback((event: RealtimeEvent) => {
+    const payload = event.payload as Partial<OrderCreatedPayload> | undefined;
+    const orderTag =
+      typeof payload?.orderNumber === "number" ? formatOrderNumber(payload.orderNumber) : null;
+    const customer = payload?.customerName?.trim();
+
+    const message = orderTag
+      ? customer
+        ? `O pedido ${orderTag} de ${customer} acabou de chegar na loja.`
+        : `O pedido ${orderTag} acabou de chegar na loja.`
+      : "Um novo pedido acabou de chegar na loja.";
+
+    setToastState({ title: "Novo pedido recebido", message });
+  }, []);
+
+  useRealtimeSubscription("admin", ["order.created"], handleOrderCreated, { debounceMs: 150 });
 
   const handleLogout = () => {
+    disconnectAdminRealtime();
     clearAdminSession();
     navigate(ROUTES.admin.login, { replace: true });
   };
@@ -180,6 +207,20 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
 
         {/* Conteúdo Principal do Painel */}
         <main className="flex-1 w-full pb-24 md:pb-8">{children ?? <Outlet />}</main>
+
+        <RealtimeToast
+          visible={toastState !== null}
+          title={toastState?.title ?? ""}
+          message={toastState?.message}
+          actionLabel={
+            location.pathname.startsWith(ROUTES.admin.orders) ? undefined : "Ver pedidos"
+          }
+          onAction={() => {
+            setToastState(null);
+            navigate(ROUTES.admin.orders);
+          }}
+          onClose={() => setToastState(null)}
+        />
 
         {/* Navegação Inferior no Celular (< 768px) */}
         <nav
