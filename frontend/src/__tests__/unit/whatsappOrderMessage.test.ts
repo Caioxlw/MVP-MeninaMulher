@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OrdersApiError } from "../../services/ordersApi";
 import {
   buildWhatsAppCheckoutUrl,
   buildWhatsAppOrderMessage,
@@ -130,43 +131,121 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
     expect(blankFields).not.toContain("Obs:");
   });
 
-  it("controla a sequência local de números de pedido no localStorage e integra com POST /api/orders quando disponível", async () => {
+  it("gerencia contador local de prévia sem interferir no checkout da API", () => {
     expect(peekNextLocalOrderNumber()).toBe(1001);
     expect(consumeNextLocalOrderNumber()).toBe(1001);
     expect(localStorage.getItem(ORDER_NUMBER_STORAGE_KEY)).toBe("1001");
     expect(peekNextLocalOrderNumber()).toBe(1002);
+  });
 
-    // 1. Quando a API POST /api/orders responde com sucesso, usa o orderNumber oficial do banco
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValueOnce({
-        ok: true,
-        status: 201,
-        json: async () => ({ id: "ord-1", orderNumber: 1088, status: "PENDING" }),
-      })
-    );
+  describe("resolveOrderNumberForCheckout (PBI #263 — POST /api/orders)", () => {
+    it("registra pedido com customerName normalizado e retorna orderNumber da API sem gravar fallback local", async () => {
+      const fetchSuccess = vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "ord-1", orderNumber: 1088, status: "PENDING" }), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+      vi.stubGlobal("fetch", fetchSuccess);
 
-    const apiResult = await resolveOrderNumberForCheckout(MOCK_ITEMS, undefined, "  Camila  ");
-    expect(apiResult).toEqual({ orderNumber: 1088, source: "api" });
-    expect(peekNextLocalOrderNumber()).toBe(1089);
+      const apiResult = await resolveOrderNumberForCheckout(MOCK_ITEMS, "  Camila  ");
+      expect(apiResult).toEqual({ orderNumber: 1088, source: "api" });
+      expect(fetchSuccess).toHaveBeenCalledWith("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: [
+            { variantId: "var-1", quantity: 2 },
+            { variantId: "var-2", quantity: 1 },
+          ],
+          customerName: "Camila",
+        }),
+      });
+      expect(localStorage.getItem(ORDER_NUMBER_STORAGE_KEY)).toBeNull();
+    });
 
-    // 2. Quando a API retorna erro de validação/estoque (422), propaga a mensagem
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValueOnce({
-        ok: false,
+    it("omite customerName quando vazio ou composto apenas por espaços", async () => {
+      const fetchSuccess = vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "ord-2", orderNumber: 1089, status: "PENDING" }), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+      vi.stubGlobal("fetch", fetchSuccess);
+
+      const apiResult = await resolveOrderNumberForCheckout(MOCK_ITEMS, "   ");
+      expect(apiResult).toEqual({ orderNumber: 1089, source: "api" });
+      expect(fetchSuccess).toHaveBeenCalledWith("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: [
+            { variantId: "var-1", quantity: 2 },
+            { variantId: "var-2", quantity: 1 },
+          ],
+        }),
+      });
+    });
+
+    it("propaga OrdersApiError em erro HTTP 422 (estoque insuficiente) sem fallback local", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ error: "Estoque insuficiente para a variação selecionada." }),
+            {
+              status: 422,
+              headers: { "Content-Type": "application/json" },
+            }
+          )
+        )
+      );
+
+      await expect(resolveOrderNumberForCheckout(MOCK_ITEMS)).rejects.toMatchObject({
+        name: "OrdersApiError",
+        code: "VALIDATION",
         status: 422,
-        json: async () => ({ error: "Estoque insuficiente para a variação selecionada." }),
-      })
-    );
-    await expect(resolveOrderNumberForCheckout(MOCK_ITEMS)).rejects.toThrow(
-      "Estoque insuficiente para a variação selecionada."
-    );
+        message: "Estoque insuficiente para a variação selecionada.",
+      });
+      expect(localStorage.getItem(ORDER_NUMBER_STORAGE_KEY)).toBeNull();
+    });
 
-    // 3. Quando a API falha ou está offline, faz fallback para o próximo número sequencial local
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error("Offline")));
-    const localResult = await resolveOrderNumberForCheckout(MOCK_ITEMS);
-    expect(localResult).toEqual({ orderNumber: 1089, source: "local" });
+    it("propaga OrdersApiError em erro HTTP 500 sem fallback local", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValueOnce(
+          new Response(JSON.stringify({ error: "Erro interno" }), {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          })
+        )
+      );
+
+      await expect(resolveOrderNumberForCheckout(MOCK_ITEMS)).rejects.toMatchObject({
+        name: "OrdersApiError",
+        code: "OFFLINE",
+        status: 500,
+      });
+      expect(localStorage.getItem(ORDER_NUMBER_STORAGE_KEY)).toBeNull();
+    });
+
+    it("propaga OrdersApiError em falha de rede/offline sem fallback local", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")));
+
+      let capturedError: unknown;
+      try {
+        await resolveOrderNumberForCheckout(MOCK_ITEMS);
+      } catch (err) {
+        capturedError = err;
+      }
+
+      expect(capturedError).toBeInstanceOf(OrdersApiError);
+      expect(capturedError).toMatchObject({
+        code: "OFFLINE",
+        status: null,
+      });
+      expect(localStorage.getItem(ORDER_NUMBER_STORAGE_KEY)).toBeNull();
+    });
   });
 
   it("sanitiza telefones de WhatsApp (com ou sem DDI 55) e gera a URL wa.me com a mensagem codificada (PBI #25 — RF09)", () => {

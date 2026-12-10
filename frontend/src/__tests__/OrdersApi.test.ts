@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearAdminSession, getAdminSession, seedDemoAdminSession } from "../services/authApi";
 import {
   type AdminOrder,
+  type CreatePublicOrderPayload,
+  type CreatedPublicOrder,
   OrdersApiError,
   cancelAdminOrder,
   confirmAdminOrder,
+  createPublicOrder,
   formatOrderDateTime,
   formatOrderNumber,
   getAdminOrders,
@@ -163,26 +166,33 @@ describe("Serviço de pedidos administrativos — ordersApi (Task #221 / PBI #30
           data: [
             {
               ...API_ORDER_OLDER,
-              customerName: "  Mariana Silva ",
+              customerName: "  Mariana Silva  ",
               customerPhone: "11999999999",
               phone: "11999999999",
               address: "Rua Exemplo, 123",
               email: "mariana@example.com",
             },
+            {
+              ...API_ORDER_NEWER,
+              customerName: "   ",
+            },
           ],
-          meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+          meta: { page: 1, limit: 20, total: 2, totalPages: 1 },
         })
       );
 
       const result = await getAdminOrders();
-      const order = result.data[0] as unknown as Record<string, unknown>;
+      const firstOrder = result.data[0] as unknown as Record<string, unknown>;
+      const secondOrder = result.data[1] as unknown as Record<string, unknown>;
 
-      expect(order.customerName).toBe("Mariana Silva");
-      expect(order.customerPhone).toBe("11999999999");
-      expect(order).not.toHaveProperty("phone");
-      expect(order).not.toHaveProperty("address");
-      expect(order).not.toHaveProperty("email");
-      expect(Object.keys(order).sort()).toEqual([
+      expect(secondOrder.customerName).toBe("Mariana Silva");
+      expect(secondOrder.customerPhone).toBe("11999999999");
+      expect(firstOrder.customerName).toBeNull();
+      expect(firstOrder.customerPhone).toBeNull();
+      expect(secondOrder).not.toHaveProperty("phone");
+      expect(secondOrder).not.toHaveProperty("address");
+      expect(secondOrder).not.toHaveProperty("email");
+      expect(Object.keys(secondOrder).sort()).toEqual([
         "createdAt",
         "customerName",
         "customerPhone",
@@ -192,6 +202,31 @@ describe("Serviço de pedidos administrativos — ordersApi (Task #221 / PBI #30
         "status",
         "totalAmount",
         "updatedAt",
+      ]);
+    });
+
+    it("normaliza customerName ausente, nulo ou não-string para null em getAdminOrders", async () => {
+      mockFetch(
+        jsonResponse({
+          data: [
+            { ...API_ORDER_NEWER, id: "ord-null", customerName: null },
+            {
+              ...API_ORDER_NEWER,
+              id: "ord-num",
+              createdAt: "2026-11-19T14:30:00.000Z",
+              customerName: 12345,
+            },
+            { ...API_ORDER_OLDER, id: "ord-omitted" },
+          ],
+          meta: { page: 1, limit: 20, total: 3, totalPages: 1 },
+        })
+      );
+
+      const result = await getAdminOrders();
+      expect(result.data.map((order) => [order.id, order.customerName])).toEqual([
+        ["ord-null", null],
+        ["ord-num", null],
+        ["ord-omitted", null],
       ]);
     });
   });
@@ -499,6 +534,191 @@ describe("Confirmação e cancelamento de pedidos — ordersApi (Task #307 / PBI
 
       expect(error.code).toBe("UNKNOWN");
     });
+  });
+});
+
+describe("Criação pública de pedidos — createPublicOrder (Task #271 / PBI #263)", () => {
+  const VALID_PAYLOAD: CreatePublicOrderPayload = {
+    customerName: "  Mariana Silva  ",
+    items: [
+      { variantId: "var-1", quantity: 1 },
+      { variantId: "var-2", quantity: 2 },
+    ],
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    clearAdminSession();
+  });
+
+  it("envia POST /api/orders com Content-Type application/json sem Authorization e normaliza o pedido (201)", async () => {
+    const fetchMock = mockFetch(
+      jsonResponse(
+        {
+          ...API_ORDER_OLDER,
+          orderNumber: 77,
+          customerName: "Mariana Silva",
+        },
+        201
+      )
+    );
+
+    const created: CreatedPublicOrder = await createPublicOrder(VALID_PAYLOAD);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/orders");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({ "Content-Type": "application/json" });
+    expect(JSON.parse(String(init.body))).toEqual({
+      items: VALID_PAYLOAD.items,
+      customerName: "Mariana Silva",
+    });
+    expect(created).toEqual({
+      id: "ord-1",
+      orderNumber: 77,
+      status: "PENDING",
+      customerName: "Mariana Silva",
+      customerPhone: null,
+      totalAmount: 159.8,
+      createdAt: "2026-11-18T10:15:00.000Z",
+      updatedAt: "2026-11-18T10:15:00.000Z",
+      items: [
+        {
+          id: "item-1",
+          variantId: "var-1",
+          quantity: 1,
+          unitPrice: 119.9,
+          size: "M",
+          color: "Preto",
+          productName: "Sutiã Renda Noir",
+        },
+        {
+          id: "item-2",
+          variantId: "var-2",
+          quantity: 1,
+          unitPrice: 39.9,
+          size: "P",
+          color: "Nude",
+          productName: "Calcinha Algodão Doce",
+        },
+      ],
+    });
+  });
+
+  it.each([undefined, null, "   "])(
+    "normaliza customerName opcional (%p) para null e omite no corpo enviado",
+    async (customerName) => {
+      const fetchMock = mockFetch(jsonResponse({ ...API_ORDER_OLDER, customerName: null }, 201));
+
+      const created = await createPublicOrder({
+        items: [{ variantId: "var-1", quantity: 1 }],
+        customerName,
+      });
+
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(JSON.parse(String(init.body))).toEqual({
+        items: [{ variantId: "var-1", quantity: 1 }],
+      });
+      expect(created.customerName).toBeNull();
+    }
+  );
+
+  it.each([
+    { status: 400, message: "O pedido deve conter ao menos um item." },
+    {
+      status: 422,
+      message: 'Estoque insuficiente para a variação selecionada de "Sutiã Renda Noir".',
+    },
+  ])(
+    "preserva a mensagem da API e lança OrdersApiError VALIDATION em resposta $status",
+    async ({ status, message }) => {
+      mockFetch(jsonResponse({ error: message }, status));
+
+      const error = await captureError(createPublicOrder(VALID_PAYLOAD));
+
+      expect(error).toBeInstanceOf(OrdersApiError);
+      expect(error.code).toBe("VALIDATION");
+      expect(error.status).toBe(status);
+      expect(error.message).toBe(message);
+    }
+  );
+
+  it("preserva a mensagem da API e lança OrdersApiError NOT_FOUND em resposta 404", async () => {
+    mockFetch(jsonResponse({ error: "Variação de produto não encontrada." }, 404));
+
+    const error = await captureError(createPublicOrder(VALID_PAYLOAD));
+
+    expect(error).toBeInstanceOf(OrdersApiError);
+    expect(error.code).toBe("NOT_FOUND");
+    expect(error.status).toBe(404);
+    expect(error.message).toBe("Variação de produto não encontrada.");
+  });
+
+  it("lança OrdersApiError OFFLINE em resposta 500 e em falha de rede sem limpar a sessão admin", async () => {
+    seedDemoAdminSession();
+    mockFetch(jsonResponse({ error: "Erro interno" }, 500), new TypeError("Failed to fetch"));
+
+    const err500 = await captureError(createPublicOrder(VALID_PAYLOAD));
+    const errNet = await captureError(createPublicOrder(VALID_PAYLOAD));
+
+    expect(err500.code).toBe("OFFLINE");
+    expect(err500.status).toBe(500);
+    expect(errNet.code).toBe("OFFLINE");
+    expect(errNet.status).toBeNull();
+    expect(getAdminSession()).not.toBeNull();
+  });
+
+  it("lança OrdersApiError UNKNOWN quando a resposta 201 é inesperada ou em 429", async () => {
+    mockFetch(
+      jsonResponse({ ok: true }, 201),
+      jsonResponse({ error: "Muitas tentativas. Tente novamente em instantes." }, 429)
+    );
+
+    const errUnexpected = await captureError(createPublicOrder(VALID_PAYLOAD));
+    const errRateLimit = await captureError(createPublicOrder(VALID_PAYLOAD));
+
+    expect(errUnexpected.code).toBe("UNKNOWN");
+    expect(errRateLimit.code).toBe("UNKNOWN");
+    expect(errRateLimit.status).toBe(429);
+    expect(errRateLimit.message).toBe("Muitas tentativas. Tente novamente em instantes.");
+  });
+
+  it("não envia Authorization mesmo com sessão admin ativa e normaliza customerName da resposta 201", async () => {
+    seedDemoAdminSession();
+    const fetchMock = mockFetch(
+      jsonResponse({ ...API_ORDER_OLDER, orderNumber: 88, customerName: "  Ana Paula  " }, 201)
+    );
+
+    const created = await createPublicOrder({
+      items: [{ variantId: "var-1", quantity: 1 }],
+      customerName: "Ana Paula",
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.headers).toEqual({ "Content-Type": "application/json" });
+    expect(created.customerName).toBe("Ana Paula");
+  });
+
+  it("aplica mensagens padrão em 400/422/404 sem error e rejeita 201 com orderNumber inválido", async () => {
+    mockFetch(
+      jsonResponse({}, 400),
+      jsonResponse({ message: "Quantidade excede o estoque." }, 422),
+      jsonResponse(null, 404),
+      jsonResponse({ ...API_ORDER_OLDER, orderNumber: "77" }, 201)
+    );
+
+    const err400 = await captureError(createPublicOrder(VALID_PAYLOAD));
+    const err422 = await captureError(createPublicOrder(VALID_PAYLOAD));
+    const err404 = await captureError(createPublicOrder(VALID_PAYLOAD));
+    const errInvalid = await captureError(createPublicOrder(VALID_PAYLOAD));
+
+    expect(err400.code).toBe("VALIDATION");
+    expect(err400.message).toBe("Não foi possível validar os itens do pedido.");
+    expect(err422.code).toBe("VALIDATION");
+    expect(err422.message).toBe("Quantidade excede o estoque.");
+    expect(err404.code).toBe("NOT_FOUND");
+    expect(err404.message).toBe("Variação de produto não encontrada.");
+    expect(errInvalid.code).toBe("UNKNOWN");
   });
 });
 

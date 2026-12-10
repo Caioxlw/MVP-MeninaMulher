@@ -240,6 +240,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
 
   it("revisa a mensagem na janela de envio, abre o WhatsApp preenchido com o número registrado e exibe confirmação pós-envio com cópia (PBI #25 — RF09, RNF03; Tasks #321 e #349)", async () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    mockFetchRoutes({ order: { id: "ord-1001", orderNumber: 1001, status: "PENDING" } });
     renderBagScreen(SAMPLE_ITEMS);
 
     expect(screen.getByText("A definir no WhatsApp")).toBeDefined();
@@ -344,6 +345,224 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     expect(decoded).toContain("Pedido: #42");
     expect(screen.getByTestId("whatsapp-sent-confirmation").textContent).toContain(
       "Pedido #42 pronto para envio no WhatsApp!"
+    );
+  });
+
+  it("exibe estado de carregamento e bloqueia envios duplicados durante a requisição (idempotência)", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    let resolveFetch!: (value: Response) => void;
+    const fetchMock = vi.fn((url: string) => {
+      if (String(url).startsWith("/api/products")) {
+        return Promise.resolve(
+          new Response(JSON.stringify(buildCatalog({})), { status: 200, headers: JSON_HEADERS })
+        );
+      }
+      return new Promise<Response>((resolve) => {
+        resolveFetch = resolve;
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderBagScreen(SAMPLE_ITEMS);
+
+    fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    const dialog = within(screen.getByRole("dialog", { name: CHECKOUT_DIALOG }));
+    const submitButton = dialog.getByRole("button", { name: /Enviar pelo WhatsApp/ });
+    fireEvent.click(submitButton);
+    fireEvent.click(submitButton);
+
+    const orderCalls = () => fetchMock.mock.calls.filter(([url]) => url === "/api/orders");
+    expect(orderCalls()).toHaveLength(1);
+    const loadingButton = dialog.getByRole("button", { name: /Registrando pedido/i });
+    expect((loadingButton as HTMLButtonElement).disabled).toBe(true);
+    expect(loadingButton.getAttribute("aria-busy")).toBe("true");
+    expect(openSpy).not.toHaveBeenCalled();
+
+    resolveFetch(
+      new Response(JSON.stringify({ id: "ord-77", orderNumber: 77, status: "PENDING" }), {
+        status: 201,
+        headers: JSON_HEADERS,
+      })
+    );
+
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledTimes(1);
+    });
+    const sentUrl = String(openSpy.mock.calls[0][0]);
+    expect(sentUrl).toMatch(/^https:\/\/wa\.me\/5581999295127\?text=/);
+    expect(decodeURIComponent(sentUrl.split("?text=")[1])).toContain("Pedido: #77");
+    expect(screen.getByTestId("whatsapp-sent-confirmation").textContent).toContain(
+      "Pedido #77 pronto para envio no WhatsApp!"
+    );
+    expect(
+      screen.getByRole("link", { name: /Abrir WhatsApp novamente/i }).getAttribute("href")
+    ).toBe(sentUrl);
+
+    // Novo envio sem alterar a seleção ou dados reabre o mesmo WhatsApp sem criar pedido duplicado
+    fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    sendThroughCheckoutModal();
+    expect(orderCalls()).toHaveLength(1);
+    expect(openSpy).toHaveBeenCalledTimes(2);
+    expect(openSpy.mock.calls[1][0]).toBe(sentUrl);
+
+    // Alterar dados do checkout dispara novo registro com o novo orderNumber
+    fetchMock.mockImplementationOnce((url: string) => {
+      if (String(url).startsWith("/api/products")) {
+        return Promise.resolve(
+          new Response(JSON.stringify(buildCatalog({})), { status: 200, headers: JSON_HEADERS })
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ id: "ord-78", orderNumber: 78, status: "PENDING" }), {
+          status: 201,
+          headers: JSON_HEADERS,
+        })
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    sendThroughCheckoutModal({ name: "Amanda" });
+
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledTimes(3);
+    });
+    expect(orderCalls()).toHaveLength(2);
+    expect(decodeURIComponent(String(openSpy.mock.calls[2][0]).split("?text=")[1])).toContain(
+      "Pedido: #78"
+    );
+    expect(screen.getByTestId("whatsapp-sent-confirmation").textContent).toContain(
+      "Pedido #78 pronto para envio no WhatsApp!"
+    );
+  });
+
+  it("exibe alerta acessível e bloqueia abertura do WhatsApp quando a API retorna conflito 409", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).startsWith("/api/products")) {
+          return Promise.resolve(
+            new Response(JSON.stringify(buildCatalog({})), { status: 200, headers: JSON_HEADERS })
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              error: "Estoque insuficiente para Sutiã Renda Floral (Preto, Tam P).",
+              code: "INSUFFICIENT_STOCK",
+            }),
+            { status: 409, headers: JSON_HEADERS }
+          )
+        );
+      })
+    );
+
+    renderBagScreen(SAMPLE_ITEMS);
+
+    fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    sendThroughCheckoutModal();
+
+    const dialog = within(screen.getByRole("dialog", { name: CHECKOUT_DIALOG }));
+    const alert = await dialog.findByRole("alert");
+    expect(alert.textContent).toContain("Não foi possível enviar o pedido");
+    expect(alert.textContent).toContain(
+      "Estoque insuficiente para Sutiã Renda Floral (Preto, Tam P)."
+    );
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("whatsapp-sent-confirmation")).toBeNull();
+  });
+
+  it("exibe alerta acessível e bloqueia abertura do WhatsApp em erro 422 de estoque insuficiente", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).startsWith("/api/products")) {
+          return Promise.resolve(
+            new Response(JSON.stringify(buildCatalog({})), { status: 200, headers: JSON_HEADERS })
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              error: 'Estoque insuficiente para a variação selecionada de "Sutiã Renda Floral".',
+            }),
+            { status: 422, headers: JSON_HEADERS }
+          )
+        );
+      })
+    );
+
+    renderBagScreen(SAMPLE_ITEMS);
+
+    fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    sendThroughCheckoutModal();
+
+    const dialog = within(screen.getByRole("dialog", { name: CHECKOUT_DIALOG }));
+    const alert = await dialog.findByRole("alert");
+    expect(alert.textContent).toContain("Não foi possível enviar o pedido");
+    expect(alert.textContent).toContain(
+      'Estoque insuficiente para a variação selecionada de "Sutiã Renda Floral".'
+    );
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("whatsapp-sent-confirmation")).toBeNull();
+
+    const retryButton = dialog.getByRole("button", { name: /Enviar pelo WhatsApp/ });
+    expect((retryButton as HTMLButtonElement).disabled).toBe(false);
+    expect(retryButton.getAttribute("aria-busy")).toBeNull();
+
+    fireEvent.click(dialog.getByRole("button", { name: "Fechar aviso" }));
+    expect(dialog.queryByRole("alert")).toBeNull();
+  });
+
+  it("exibe alerta acessível, bloqueia WhatsApp em erro de rede e permite tentar novamente", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    let orderAttempts = 0;
+    const fetchMock = vi.fn((url: string) => {
+      if (String(url).startsWith("/api/products")) {
+        return Promise.resolve(
+          new Response(JSON.stringify(buildCatalog({})), { status: 200, headers: JSON_HEADERS })
+        );
+      }
+      orderAttempts += 1;
+      if (orderAttempts === 1) {
+        return Promise.reject(new TypeError("Failed to fetch"));
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ id: "ord-91", orderNumber: 91, status: "PENDING" }), {
+          status: 201,
+          headers: JSON_HEADERS,
+        })
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderBagScreen(SAMPLE_ITEMS);
+
+    fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    sendThroughCheckoutModal();
+
+    const dialog = within(screen.getByRole("dialog", { name: CHECKOUT_DIALOG }));
+    const alert = await dialog.findByRole("alert");
+    expect(alert.textContent).toContain("Não foi possível enviar o pedido");
+    expect(alert.textContent).toContain(
+      "Não foi possível conectar ao servidor. Verifique sua internet e tente de novo."
+    );
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("whatsapp-sent-confirmation")).toBeNull();
+
+    const retryButton = dialog.getByRole("button", { name: /Enviar pelo WhatsApp/ });
+    expect((retryButton as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(retryButton);
+
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(decodeURIComponent(String(openSpy.mock.calls[0][0]).split("?text=")[1])).toContain(
+      "Pedido: #91"
+    );
+    expect(screen.getByTestId("whatsapp-sent-confirmation").textContent).toContain(
+      "Pedido #91 pronto para envio no WhatsApp!"
     );
   });
 });

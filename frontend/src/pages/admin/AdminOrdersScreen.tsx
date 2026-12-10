@@ -5,11 +5,13 @@ import {
   Pencil,
   Phone,
   RefreshCw,
+  Search,
   ShoppingBag,
   User,
+  X,
   XCircle,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AdminOrdersSummary } from "../../components/admin/AdminOrdersSummary";
 import { SoldOutNoticeModal } from "../../components/admin/SoldOutNoticeModal";
@@ -98,6 +100,36 @@ const EMPTY_COPY_BY_FILTER: Record<
   },
 };
 
+function normalizeSearchText(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function matchesOrderSearch(order: AdminOrder, rawQuery: string): boolean {
+  const query = normalizeSearchText(rawQuery);
+  if (!query) return true;
+
+  const formattedNumber = formatOrderNumber(order.orderNumber).toLowerCase();
+  const rawNumber = String(order.orderNumber);
+  const queryWithoutHash = query.replace(/^#+/, "");
+
+  if (
+    formattedNumber.includes(query) ||
+    (queryWithoutHash !== "" &&
+      (formattedNumber.includes(queryWithoutHash) || rawNumber.includes(queryWithoutHash)))
+  ) {
+    return true;
+  }
+
+  const customerName = order.customerName?.trim();
+  if (!customerName) return false;
+
+  return normalizeSearchText(customerName).includes(query);
+}
+
 function OrdersLoadingSkeleton() {
   return (
     <div role="status" aria-label="Carregando pedidos" className="space-y-4">
@@ -131,6 +163,7 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
 
   // O painel abre no que precisa de ação: os pedidos pendentes (Task #352)
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>("PENDING");
+  const [searchQuery, setSearchQuery] = useState("");
   const [summary, setSummary] = useState<AdminOrdersSummaryData | null>(null);
   const [summaryTick, setSummaryTick] = useState(0);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
@@ -445,6 +478,13 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
     );
   };
 
+  const trimmedSearchQuery = searchQuery.trim();
+  const hasActiveSearch = trimmedSearchQuery.length > 0;
+  const filteredOrders = useMemo(
+    () => orders.filter((order) => matchesOrderSearch(order, searchQuery)),
+    [orders, searchQuery]
+  );
+
   const emptyCopy = EMPTY_COPY_BY_FILTER[statusFilter];
 
   return (
@@ -461,7 +501,9 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
         <div className="flex items-center gap-3 shrink-0">
           {!isLoading && !errorMessage && (
             <span className="text-xs sm:text-sm font-medium text-text-secondary tabular-nums">
-              {meta.total} {meta.total === 1 ? "pedido" : "pedidos"}
+              {hasActiveSearch
+                ? `${filteredOrders.length} de ${meta.total} ${meta.total === 1 ? "pedido" : "pedidos"}`
+                : `${meta.total} ${meta.total === 1 ? "pedido" : "pedidos"}`}
             </span>
           )}
           <Button
@@ -485,38 +527,63 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
         />
       )}
 
-      {/* Barra de filtros por status */}
-      <div
-        role="group"
-        aria-label="Filtrar pedidos por status"
-        className="flex flex-wrap items-center gap-2"
-      >
-        {ORDER_STATUS_FILTERS.map((filter) => {
-          const isSelected = statusFilter === filter.id;
-          return (
-            <button
-              key={filter.id}
-              type="button"
-              onClick={() => handleFilterChange(filter.id)}
-              aria-pressed={isSelected}
-              className={`min-h-11 px-4 py-2 rounded-full text-sm font-semibold border transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2 ${
-                isSelected
-                  ? "bg-brand-primary text-white border-brand-primary"
-                  : "bg-brand-surface text-brand-plum border-brand-border hover:bg-brand-soft"
-              }`}
-            >
-              {filter.label}
-              {summary && (
-                <span
-                  data-testid={`order-filter-count-${filter.id}`}
-                  className={`ml-1.5 tabular-nums ${isSelected ? "text-white/85" : "text-brand-muted"}`}
+      {/* Busca rápida por cliente ou número + filtros por status */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="w-full md:max-w-sm">
+          <Input
+            type="search"
+            label="Buscar pedido"
+            placeholder="Nome da cliente ou #0001"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            leftIcon={<Search className="w-4 h-4" aria-hidden="true" />}
+            rightElement={
+              hasActiveSearch ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Limpar busca"
+                  className="min-h-11 min-w-11 -mr-2 inline-flex items-center justify-center rounded-lg text-brand-muted hover:text-brand-plum transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
                 >
-                  {summary.orders[filter.id]}
-                </span>
-              )}
-            </button>
-          );
-        })}
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              ) : undefined
+            }
+          />
+        </div>
+
+        <div
+          role="group"
+          aria-label="Filtrar pedidos por status"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {ORDER_STATUS_FILTERS.map((filter) => {
+            const isSelected = statusFilter === filter.id;
+            return (
+              <button
+                key={filter.id}
+                type="button"
+                onClick={() => handleFilterChange(filter.id)}
+                aria-pressed={isSelected}
+                className={`min-h-11 px-4 py-2 rounded-full text-sm font-semibold border transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2 ${
+                  isSelected
+                    ? "bg-brand-primary text-white border-brand-primary"
+                    : "bg-brand-surface text-brand-plum border-brand-border hover:bg-brand-soft"
+                }`}
+              >
+                {filter.label}
+                {summary && (
+                  <span
+                    data-testid={`order-filter-count-${filter.id}`}
+                    className={`ml-1.5 tabular-nums ${isSelected ? "text-white/85" : "text-brand-muted"}`}
+                  >
+                    {summary.orders[filter.id]}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Feedback de confirmação, cancelamento ou aviso de estoque insuficiente (RF15) */}
@@ -592,9 +659,17 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
             }
           }}
         />
+      ) : filteredOrders.length === 0 ? (
+        <EmptyState
+          icon={<Search className="w-6 h-6" />}
+          title="Nenhum pedido encontrado"
+          description={`Não encontramos pedidos para "${trimmedSearchQuery}". Tente buscar pelo nome da cliente ou número (#0001).`}
+          actionLabel="Limpar busca"
+          onAction={() => setSearchQuery("")}
+        />
       ) : (
         <section aria-label="Lista de pedidos registrados" className="space-y-4">
-          {orders.map((order) => {
+          {filteredOrders.map((order) => {
             const statusMeta = getOrderStatusMeta(order.status);
             const totalPieces = order.items.reduce((sum, item) => sum + item.quantity, 0);
             const actionsNode = renderOrderActions
@@ -615,19 +690,21 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
               >
                 {/* Cabeçalho do pedido */}
                 <div className="px-4 sm:px-6 py-4 border-b border-brand-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="font-sans text-lg font-bold text-brand-plum tabular-nums">
-                      {formatOrderNumber(order.orderNumber)}
-                    </span>
-                    <Badge variant={statusMeta.variant} dot>
-                      {statusMeta.label}
-                    </Badge>
-                    <span className="text-xs sm:text-sm text-text-secondary tabular-nums">
-                      {formatOrderDateTime(order.createdAt)}
-                    </span>
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="font-sans text-lg font-bold text-brand-plum tabular-nums">
+                        {formatOrderNumber(order.orderNumber)}
+                      </span>
+                      <Badge variant={statusMeta.variant} dot>
+                        {statusMeta.label}
+                      </Badge>
+                      <span className="text-xs sm:text-sm text-text-secondary tabular-nums">
+                        {formatOrderDateTime(order.createdAt)}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex items-baseline justify-between sm:justify-end gap-3">
+                  <div className="flex items-baseline justify-between sm:justify-end gap-3 shrink-0">
                     <span className="text-xs text-text-secondary tabular-nums">
                       {totalPieces} {totalPieces === 1 ? "peça" : "peças"}
                     </span>

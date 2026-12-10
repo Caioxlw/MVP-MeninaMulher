@@ -10,7 +10,7 @@ import {
   Trash2,
   User,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Alert,
@@ -52,6 +52,7 @@ interface LastSentOrderState {
   orderTag: string;
   whatsappUrl: string;
   messageText: string;
+  signature: string;
 }
 
 /** Distância do toast até a base da tela quando a barra fixa da sacola aparece (celular). */
@@ -137,6 +138,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [soldOut, setSoldOut] = useState<SoldOutState | null>(null);
+  const isSubmittingRef = useRef(false);
 
   const hasItems = items.length > 0;
 
@@ -174,6 +176,12 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     notes,
   };
   const whatsappMessageLines = buildWhatsAppOrderMessageLines(messageInput);
+  const checkoutSignature = JSON.stringify({
+    items: selectedItems.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
+    customerName: customerName.trim(),
+    customerPhone: customerPhone.trim(),
+    notes: notes.trim(),
+  });
 
   const toggleItemSelected = (itemId: string) => {
     setExcludedIds((prev) => {
@@ -287,12 +295,18 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   };
 
   const handleSendToWhatsApp = async () => {
-    if (isSubmitting || !hasSelection) return;
+    if (isSubmittingRef.current || !hasSelection) return;
     const phone = parseCustomerPhone(customerPhone);
     if (!phone.ok) {
       setPhoneError(CUSTOMER_PHONE_ERROR);
       return;
     }
+    if (lastSentOrder && lastSentOrder.signature === checkoutSignature) {
+      window.open(lastSentOrder.whatsappUrl, "_blank", "noopener,noreferrer");
+      setIsCheckoutOpen(false);
+      return;
+    }
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
     setSoldOut(null);
@@ -319,16 +333,19 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
         orderTag: finalOrderTag,
         whatsappUrl: finalWhatsappUrl,
         messageText: finalMessageText,
+        signature: checkoutSignature,
       });
       setCopiedMessage(false);
     } catch (err) {
+      setLastSentOrder(null);
       setSubmitError(
-        err instanceof Error
+        err instanceof Error && err.message.trim()
           ? err.message
           : "Não foi possível registrar seu pedido. Tente novamente."
       );
       await checkSoldOutPieces();
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -736,6 +753,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
             <Button
               variant="primary"
               disabled={isSubmitting}
+              aria-busy={isSubmitting || undefined}
               onClick={() => void handleSendToWhatsApp()}
             >
               <MessageCircle className="w-4 h-4" />
@@ -821,7 +839,12 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
             </Alert>
           ) : (
             submitError && (
-              <Alert variant="error" title="Não foi possível enviar o pedido">
+              <Alert
+                variant="error"
+                role="alert"
+                title="Não foi possível enviar o pedido"
+                onClose={() => setSubmitError(null)}
+              >
                 {submitError}
               </Alert>
             )

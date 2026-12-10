@@ -870,3 +870,198 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     }
   );
 });
+
+describe("AdminOrdersScreen — customerName e busca por cliente ou número (Task #276 / PBI #263)", () => {
+  const ORDER_MARIANA = {
+    ...ORDER_OLDER_PENDING,
+    id: "ord-101",
+    orderNumber: 101,
+    customerName: "  Mariana Silva  ",
+    createdAt: "2026-11-21T10:00:00.000Z",
+    updatedAt: "2026-11-21T10:00:00.000Z",
+  };
+
+  const ORDER_LETICIA = {
+    ...ORDER_NEWER_CONFIRMED,
+    id: "ord-42",
+    orderNumber: 42,
+    customerName: "Letícia Souza",
+  };
+
+  const ORDER_SEM_NOME = {
+    ...ORDER_CANCELLED,
+    id: "ord-19",
+    orderNumber: 19,
+    customerName: null,
+  };
+
+  const ORDER_NOME_ESPACOS = {
+    ...ORDER_SECOND_PENDING,
+    id: "ord-2",
+    orderNumber: 2,
+    customerName: "   ",
+  };
+
+  beforeEach(() => {
+    seedDemoAdminSession();
+  });
+
+  afterEach(() => {
+    cleanup();
+    clearAdminSession();
+    vi.unstubAllGlobals();
+  });
+
+  it("exibe customerName quando presente e omite de forma limpa quando nulo ou em branco (RF14, RNF06)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse(paginatedBody([ORDER_MARIANA, ORDER_SEM_NOME, ORDER_NOME_ESPACOS]))
+        )
+    );
+
+    renderAdminOrdersRoute();
+
+    const cardMariana = await findOrderCard("ord-101");
+    const contactRow = within(cardMariana).getByTestId("order-contact-ord-101");
+    expect(within(contactRow).getByText("Mariana Silva")).toBeDefined();
+    expect(within(cardMariana).getAllByText("Mariana Silva")).toHaveLength(1);
+
+    for (const orderId of ["ord-19", "ord-2"]) {
+      const card = screen.getByTestId(`order-card-${orderId}`);
+      const row = within(card).getByTestId(`order-contact-${orderId}`);
+      expect(within(row).getByText("Nome não informado")).toBeDefined();
+    }
+  });
+
+  it("filtra pedidos pelo número (#0042, 0042, 42) com barra acessível e limpeza rápida (RNF07)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse(paginatedBody([ORDER_MARIANA, ORDER_LETICIA, ORDER_SEM_NOME]))
+        )
+    );
+
+    renderAdminOrdersRoute();
+    await findOrderCard("ord-101");
+
+    const searchInput = screen.getByRole("searchbox", {
+      name: "Buscar pedido",
+    }) as HTMLInputElement;
+    expect(searchInput.className).toContain("min-h-[44px]");
+    expect(screen.queryByRole("button", { name: "Limpar busca" })).toBeNull();
+    expect(screen.getByText("3 pedidos")).toBeDefined();
+
+    // Apenas espaços não ativa o filtro nem o botão de limpar
+    fireEvent.change(searchInput, { target: { value: "   " } });
+    expect(screen.queryByRole("button", { name: "Limpar busca" })).toBeNull();
+    expect(screen.getAllByTestId(/^order-card-/)).toHaveLength(3);
+    expect(screen.getByText("3 pedidos")).toBeDefined();
+
+    // Busca com #0042 e sem # (42)
+    for (const term of ["#0042", "0042", "42"]) {
+      fireEvent.change(searchInput, { target: { value: term } });
+      expect(screen.getAllByTestId(/^order-card-/)).toHaveLength(1);
+      expect(screen.getByTestId("order-card-ord-42")).toBeDefined();
+      expect(screen.queryByTestId("order-card-ord-101")).toBeNull();
+      expect(screen.getByText("1 de 3 pedidos")).toBeDefined();
+    }
+
+    const clearButton = screen.getByRole("button", { name: "Limpar busca" });
+    expect(clearButton.className).toContain("min-h-11");
+    expect(clearButton.className).toContain("min-w-11");
+    fireEvent.click(clearButton);
+
+    expect(searchInput.value).toBe("");
+    expect(screen.getAllByTestId(/^order-card-/)).toHaveLength(3);
+    expect(screen.getByText("3 pedidos")).toBeDefined();
+  });
+
+  it("filtra pedidos pelo nome da cliente ignorando maiúsculas/minúsculas e acentuação", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse(paginatedBody([ORDER_MARIANA, ORDER_LETICIA, ORDER_SEM_NOME]))
+        )
+    );
+
+    renderAdminOrdersRoute();
+    await findOrderCard("ord-101");
+
+    const searchInput = screen.getByRole("searchbox", { name: "Buscar pedido" });
+
+    fireEvent.change(searchInput, { target: { value: "leticia" } });
+    expect(screen.getAllByTestId(/^order-card-/)).toHaveLength(1);
+    expect(screen.getByTestId("order-card-ord-42")).toBeDefined();
+
+    fireEvent.change(searchInput, { target: { value: "  MARIANA " } });
+    expect(screen.getAllByTestId(/^order-card-/)).toHaveLength(1);
+    expect(screen.getByTestId("order-card-ord-101")).toBeDefined();
+    expect(screen.queryByTestId("order-card-ord-19")).toBeNull();
+  });
+
+  it("exibe estado vazio contextualizado quando a busca não encontra pedidos e restaura ao limpar", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_MARIANA, ORDER_SEM_NOME])))
+    );
+
+    renderAdminOrdersRoute();
+    await findOrderCard("ord-101");
+
+    const searchInput = screen.getByRole("searchbox", {
+      name: "Buscar pedido",
+    }) as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: "Beatriz" } });
+
+    expect(screen.getByText("0 de 2 pedidos")).toBeDefined();
+    const emptyState = screen.getByTestId("empty-state");
+    expect(
+      within(emptyState).getByRole("heading", { name: "Nenhum pedido encontrado" })
+    ).toBeDefined();
+    expect(
+      within(emptyState).getByText(
+        'Não encontramos pedidos para "Beatriz". Tente buscar pelo nome da cliente ou número (#0001).'
+      )
+    ).toBeDefined();
+
+    const emptyClearBtn = within(emptyState).getByRole("button", { name: "Limpar busca" });
+    expect(emptyClearBtn.className).toContain("touch-target");
+    fireEvent.click(emptyClearBtn);
+
+    expect(searchInput.value).toBe("");
+    expect(screen.getAllByTestId(/^order-card-/)).toHaveLength(2);
+    expect(screen.getByText("2 pedidos")).toBeDefined();
+  });
+
+  it("mantém a filtragem pela busca ao alternar a aba de status", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_MARIANA, ORDER_LETICIA])))
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_MARIANA, ORDER_NOME_ESPACOS])));
+    stubAdminOrdersFetch(fetchMock);
+
+    renderAdminOrdersRoute();
+    await findOrderCard("ord-101");
+
+    const searchInput = screen.getByRole("searchbox", { name: "Buscar pedido" });
+    fireEvent.change(searchInput, { target: { value: "Mariana" } });
+    expect(screen.getAllByTestId(/^order-card-/)).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Todos" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith("/api/admin/orders", expect.anything());
+    });
+    expect(screen.getAllByTestId(/^order-card-/)).toHaveLength(1);
+    expect(screen.getByTestId("order-card-ord-101")).toBeDefined();
+    expect(screen.queryByTestId("order-card-ord-2")).toBeNull();
+    expect(screen.getByText("1 de 2 pedidos")).toBeDefined();
+  });
+});
