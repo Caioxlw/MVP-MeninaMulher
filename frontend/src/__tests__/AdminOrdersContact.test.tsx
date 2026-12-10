@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "../routes/AppRoutes";
 import { ROUTES } from "../routes/routes.config";
 import { clearAdminSession, seedDemoAdminSession } from "../services/authApi";
+import { stubAdminOrdersFetch } from "./helpers/stubAdminOrdersFetch";
 
 const ORDER_PENDING = {
   id: "ord-1",
@@ -72,8 +73,7 @@ describe("AdminOrdersScreen — contato da cliente no pedido (Task #321 / RNF06)
   });
 
   it("mostra nome e telefone; Enviar mensagem abre o WhatsApp da cliente com saudação pronta", async () => {
-    vi.stubGlobal(
-      "fetch",
+    stubAdminOrdersFetch(
       vi
         .fn()
         .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_WITH_CONTACT, ORDER_PENDING])))
@@ -112,7 +112,7 @@ describe("AdminOrdersScreen — contato da cliente no pedido (Task #321 / RNF06)
       .mockResolvedValueOnce(
         jsonResponse({ ...ORDER_PENDING, customerName: "Camila", customerPhone: "81988887777" })
       );
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
     renderAdminOrders();
 
     const card = within(await screen.findByTestId("order-card-ord-1"));
@@ -152,7 +152,7 @@ describe("AdminOrdersScreen — contato da cliente no pedido (Task #321 / RNF06)
       .mockResolvedValueOnce(
         jsonResponse({ ...ORDER_WITH_CONTACT, customerName: null, customerPhone: null })
       );
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
     renderAdminOrders();
 
     const card = within(await screen.findByTestId("order-card-ord-42"));
@@ -189,7 +189,7 @@ describe("AdminOrdersScreen — contato da cliente no pedido (Task #321 / RNF06)
       .fn()
       .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_PENDING])))
       .mockResolvedValueOnce(jsonResponse({ error: apiMessage }, 400));
-    vi.stubGlobal("fetch", fetchMock);
+    stubAdminOrdersFetch(fetchMock);
     renderAdminOrders();
 
     const card = within(await screen.findByTestId("order-card-ord-1"));

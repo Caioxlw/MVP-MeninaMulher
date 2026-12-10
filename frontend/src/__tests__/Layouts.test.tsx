@@ -172,6 +172,8 @@ describe("Task #114 — Layouts Responsivos da Loja e do Painel Administrativo",
 
     const footerWhatsappLink = footer.querySelector(`a[href="${STORE_INFO.whatsappUrl}"]`);
     expect(footerWhatsappLink).not.toBeNull();
+    // Rodapé enxuto: as categorias ficam no menu do topo, na gaveta e no carrossel
+    expect(footer.querySelector('a[href^="/categoria/"]')).toBeNull();
 
     expect(document.body.textContent).not.toContain("(11) 98765-4321");
     expect(document.body.textContent).not.toContain("contato@meninamulher.com.br");

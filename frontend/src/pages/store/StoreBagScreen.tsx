@@ -1,6 +1,7 @@
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
   Copy,
   ExternalLink,
   MessageCircle,
@@ -10,7 +11,7 @@ import {
   User,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Alert,
   Badge,
@@ -37,7 +38,6 @@ import {
   buildWhatsAppOrderMessageLines,
   formatOrderCurrencyBRL,
   formatOrderNumberTag,
-  peekNextLocalOrderNumber,
   resolveOrderNumberForCheckout,
 } from "../../services/whatsappOrderMessage";
 import type { CartItem } from "../../types/cart";
@@ -55,7 +55,7 @@ interface LastSentOrderState {
 }
 
 /** Distância do toast até a base da tela quando a barra fixa da sacola aparece (celular). */
-const TOAST_OFFSET_WITH_BAG_BAR = "8rem";
+const TOAST_OFFSET_WITH_BAG_BAR = "8.5rem";
 const PREVIEW_PANEL_ID = "whatsapp-order-preview-panel";
 
 /**
@@ -63,6 +63,15 @@ const PREVIEW_PANEL_ID = "whatsapp-order-preview-panel";
  */
 export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  /** Volta para a tela anterior; aberta por link direto, leva ao catálogo (Task #350). */
+  const handleGoBack = () => {
+    if (location.key !== "default") {
+      navigate(-1);
+      return;
+    }
+    navigate(ROUTES.store.catalog);
+  };
   const { items, addToCart, setItemQuantity, changeItemVariant, removeFromCart, clearCart } =
     useCart();
   const { showToast } = useToast();
@@ -123,9 +132,6 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const [notes, setNotes] = useState("");
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-  const [previewOrderNumber, setPreviewOrderNumber] = useState<number>(() =>
-    peekNextLocalOrderNumber()
-  );
   const [lastSentOrder, setLastSentOrder] = useState<LastSentOrderState | null>(null);
   const [copiedMessage, setCopiedMessage] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -159,9 +165,8 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     };
   }, [hasItems]);
 
-  const orderTag = formatOrderNumberTag(previewOrderNumber);
+  // A prévia não tem número: o oficial só existe depois que a API registra o pedido (Task #349)
   const messageInput = {
-    orderNumber: previewOrderNumber,
     items: selectedItems,
     totalCount: selectedCount,
     totalAmount: selectedAmount,
@@ -310,7 +315,6 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
       window.open(finalWhatsappUrl, "_blank", "noopener,noreferrer");
 
       setIsCheckoutOpen(false);
-      setPreviewOrderNumber(peekNextLocalOrderNumber());
       setLastSentOrder({
         orderTag: finalOrderTag,
         whatsappUrl: finalWhatsappUrl,
@@ -375,6 +379,15 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
       {/* Cabeçalho da Sacola */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            data-testid="bag-back-button"
+            onClick={handleGoBack}
+            className="touch-target shrink-0 inline-flex items-center gap-1 pl-2 pr-3.5 rounded-full border border-brand-primary/40 bg-brand-blush/60 text-sm font-bold text-brand-primary-hover shadow-xs hover:bg-brand-primary hover:border-brand-primary hover:text-white transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+            Voltar
+          </button>
           <h1 className="font-editorial text-2xl sm:text-3xl md:text-4xl font-bold text-brand-plum">
             {descriptor.title}
           </h1>
@@ -590,7 +603,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
 
             {/* Prévia da Mensagem do WhatsApp (PBI #24 / #25 — RF08, RF09; recolhível na Task #321) */}
             <div className="bg-status-success-bg/50 border border-status-success/25 rounded-xl p-2 space-y-2">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   aria-expanded={isPreviewOpen}
@@ -603,12 +616,6 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                   />
                   {isPreviewOpen ? "Ocultar prévia da mensagem" : "Ver prévia da mensagem"}
                 </button>
-                <span
-                  data-testid="whatsapp-order-number"
-                  className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-brand-surface text-brand-plum border border-brand-border"
-                >
-                  Pedido {orderTag}
-                </span>
               </div>
               <div
                 id={PREVIEW_PANEL_ID}
@@ -698,7 +705,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
       {hasItems && (
         <div
           data-testid="bag-mobile-bar"
-          className="m-bar-in md:hidden fixed inset-x-0 bottom-[53px] z-30 bg-brand-surface border-t border-brand-border shadow-[0_-6px_16px_rgba(82,1,57,0.08)] px-4 py-2.5 flex items-center justify-between gap-3"
+          className="m-bar-in md:hidden fixed inset-x-0 bottom-14 z-30 bg-brand-surface border-t border-brand-border shadow-[0_-6px_16px_rgba(82,1,57,0.08)] px-4 py-2.5 flex items-center justify-between gap-3"
         >
           <div className="min-w-0">
             <p className="text-[11px] text-brand-muted leading-tight">Total ({piecesLabel})</p>
@@ -717,7 +724,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
       <Modal
         isOpen={isCheckoutOpen}
         onClose={handleCloseCheckout}
-        subtitle={`REVISAR ENVIO • PEDIDO ${orderTag}`}
+        subtitle="REVISAR ENVIO"
         title="Enviar pedido pelo WhatsApp"
         description="Confira a mensagem. Nome e WhatsApp são opcionais e servem só para a loja identificar o seu pedido."
         icon={<MessageCircle className="w-5 h-5" />}

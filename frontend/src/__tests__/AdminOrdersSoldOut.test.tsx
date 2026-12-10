@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "../routes/AppRoutes";
 import { ROUTES } from "../routes/routes.config";
 import { clearAdminSession, seedDemoAdminSession } from "../services/authApi";
+import { stubAdminOrdersFetch } from "./helpers/stubAdminOrdersFetch";
 
 const PENDING_ORDER = {
   id: "ord-5",
@@ -94,7 +95,7 @@ function mockApi(order: typeof PENDING_ORDER) {
     }
     return Promise.reject(new Error(`fetch inesperado: ${url}`));
   });
-  vi.stubGlobal("fetch", fetchMock);
+  stubAdminOrdersFetch(fetchMock);
   return fetchMock;
 }
 

@@ -1,7 +1,7 @@
-import { Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OFFICIAL_STORE_CATEGORIES } from "../../config/storeConfig";
+import { ROUTES } from "../../routes/routes.config";
 import { matchesCatalogCategoryFilter, type CatalogProductItem } from "../../services/catalogApi";
 
 interface StoreCategoryCarouselProps {
@@ -27,6 +27,16 @@ interface CategoryThumbnail {
   shortName: string;
   imageUrl: string | null;
   imageAlt: string;
+}
+
+/** Iniciais das duas primeiras palavras do nome curto: "Conjunto Plus" vira "CP". */
+function getCategoryInitials(shortName: string): string {
+  return shortName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]!.toUpperCase())
+    .join("");
 }
 
 function pickRandomCategoryThumbnails(products: CatalogProductItem[]): CategoryThumbnail[] {
@@ -60,20 +70,23 @@ export function StoreCategoryCarousel({
 
   return (
     <section aria-label="Categorias em carrossel" className="w-full">
+      {/* Margens automáticas na primeira e na última bolinha centralizam o carrossel quando
+          cabe na tela (PC); quando passa da largura, viram zero e a rolagem começa do início */}
       <div
         data-testid="category-carousel"
-        className="flex items-start gap-2.5 sm:gap-3.5 overflow-x-auto pb-1 snap-x snap-mandatory no-scrollbar"
+        className="flex items-start gap-2.5 sm:gap-3.5 overflow-x-auto pb-1 snap-x snap-mandatory no-scrollbar [&>*:first-child]:ml-auto [&>*:last-child]:mr-auto"
       >
         {items.map((item) => {
           const isActive = activeCategorySlug === item.slug;
           const showImage = Boolean(item.imageUrl) && !failedSlugs[item.slug];
 
           return (
+            // Tocar de novo na categoria marcada desmarca e volta a mostrar todas as peças (Task #349)
             <Link
               key={item.slug}
-              to={`/categoria/${item.slug}`}
-              aria-label={item.name}
-              title={item.name}
+              to={isActive ? ROUTES.store.catalog : `/categoria/${item.slug}`}
+              aria-label={isActive ? `${item.name}: toque para ver todas as peças` : item.name}
+              title={isActive ? "Ver todas as peças" : item.name}
               aria-current={isActive ? "page" : undefined}
               className="m-lift group snap-start shrink-0 w-[72px] sm:w-[84px] min-h-[44px] py-0.5 flex flex-col items-center text-center gap-1.5 no-underline"
             >
@@ -93,11 +106,13 @@ export function StoreCategoryCarousel({
                     className="m-zoom-img w-full h-full object-cover"
                   />
                 ) : (
+                  // Sem foto de peça, as iniciais da categoria no lugar do ícone genérico (Task #351)
                   <span
                     data-testid={`category-fallback-${item.slug}`}
-                    className="w-full h-full flex items-center justify-center bg-brand-soft text-brand-primary"
+                    aria-hidden="true"
+                    className="w-full h-full flex items-center justify-center bg-brand-blush/40 font-editorial text-base sm:text-lg font-bold text-brand-primary/70"
                   >
-                    <Sparkles className="w-5 h-5" aria-hidden="true" />
+                    {getCategoryInitials(item.shortName)}
                   </span>
                 )}
               </span>

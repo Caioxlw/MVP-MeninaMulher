@@ -3,8 +3,8 @@
 
 @theme {
   /* Tipografia Oficial Menina Mulher */
-  --font-display: "Playfair Display", Georgia, serif;
-  --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Outfit", system-ui, -apple-system, sans-serif;
 
   /* Paleta da Marca — Protótipo de Alta Fidelidade */
   --color-brand-primary: #d1025a;
@@ -51,8 +51,8 @@
 
 @layer base {
   :root {
-    --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-    --font-display: "Playfair Display", Georgia, serif;
+    --font-body: "Outfit", system-ui, -apple-system, sans-serif;
+    --font-display: "Fraunces", Georgia, serif;
 
     --brand-primary: #d1025a;
     --brand-primary-hover: #b0024b;

@@ -53,7 +53,9 @@ describe("Task #113 — Tema Menina Mulher e Estrutura de Rotas (Loja e Painel)"
     render(<App />);
 
     expect(screen.getAllByText(/Menina Mulher/).length).toBeGreaterThan(0);
-    expect(screen.getByText("Início — Boutique Menina Mulher")).toBeDefined();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Lingerie que abraça o seu corpo" })
+    ).toBeDefined();
   });
 
   it("deve renderizar as rotas públicas da loja (Catálogo, Produto, Sacola, Favoritos e Guia de Medidas)", () => {

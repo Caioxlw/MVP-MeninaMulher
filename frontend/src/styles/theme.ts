@@ -30,8 +30,8 @@ export const theme = {
     },
   },
   typography: {
-    fontDisplay: '"Playfair Display", Georgia, serif',
-    fontBody: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
+    fontDisplay: '"Fraunces", Georgia, serif',
+    fontBody: '"Outfit", system-ui, -apple-system, sans-serif',
   },
   spacing: {
     xs: "0.25rem", // 4px

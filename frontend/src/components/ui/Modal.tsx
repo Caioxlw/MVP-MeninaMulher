@@ -11,6 +11,8 @@ export interface ModalProps {
   icon?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
+  /** "sheet" abre como gaveta presa à base da tela no celular; no computador fica centralizada. */
+  placement?: "center" | "sheet";
 }
 
 /**
@@ -45,7 +47,9 @@ export function Modal({
   icon,
   children,
   footer,
+  placement = "center",
 }: ModalProps) {
+  const isSheet = placement === "sheet";
   // Mantém a janela montada durante a saída de 120ms (Task #323)
   const { isMounted, isClosing } = usePresence(isOpen);
 
@@ -67,9 +71,10 @@ export function Modal({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${
-        isClosing ? "pointer-events-none" : ""
-      }`}
+      // m-0: dentro de listas com space-y, a margem herdada encolheria a janela fixa
+      className={`fixed inset-0 m-0 z-50 flex justify-center ${
+        isSheet ? "items-end sm:items-center sm:p-4" : "items-center p-4"
+      } ${isClosing ? "pointer-events-none" : ""}`}
     >
       <div
         data-testid="modal-backdrop"
@@ -80,9 +85,11 @@ export function Modal({
       />
 
       <div
-        className={`relative z-10 w-full max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col rounded-2xl bg-brand-surface border border-brand-border overflow-hidden shadow-xl ${
-          isClosing ? "m-panel-out" : "m-panel-in"
-        }`}
+        className={`relative z-10 w-full max-w-lg flex flex-col bg-brand-surface border border-brand-border overflow-hidden shadow-xl ${
+          isSheet
+            ? "max-h-[85dvh] sm:max-h-[calc(100dvh-2rem)] rounded-t-2xl sm:rounded-2xl"
+            : "max-h-[calc(100dvh-2rem)] rounded-2xl"
+        } ${isClosing ? "m-panel-out" : "m-panel-in"}`}
       >
         <div className="shrink-0 bg-brand-soft border-b border-brand-border px-5 sm:px-6 py-4 sm:py-5 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
