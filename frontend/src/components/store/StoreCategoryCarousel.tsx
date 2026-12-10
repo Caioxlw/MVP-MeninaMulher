@@ -61,9 +61,11 @@ export function StoreCategoryCarousel({
 
   return (
     <section aria-label="Categorias em carrossel" className="w-full">
+      {/* Margens automáticas na primeira e na última bolinha centralizam o carrossel quando
+          cabe na tela (PC); quando passa da largura, viram zero e a rolagem começa do início */}
       <div
         data-testid="category-carousel"
-        className="flex items-start gap-2.5 sm:gap-3.5 overflow-x-auto pb-1 snap-x snap-mandatory no-scrollbar"
+        className="flex items-start gap-2.5 sm:gap-3.5 overflow-x-auto pb-1 snap-x snap-mandatory no-scrollbar [&>*:first-child]:ml-auto [&>*:last-child]:mr-auto"
       >
         {items.map((item) => {
           const isActive = activeCategorySlug === item.slug;

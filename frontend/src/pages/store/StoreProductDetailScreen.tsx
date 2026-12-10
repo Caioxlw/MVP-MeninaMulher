@@ -1,5 +1,15 @@
-import { Ban, ChevronLeft, ChevronRight, Heart, Ruler, ShoppingBag } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import {
+  Ban,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  Heart,
+  MessageCircle,
+  Ruler,
+  ShoppingBag,
+  Truck,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
 import {
@@ -18,6 +28,7 @@ import { useFavoriteToggle } from "../../hooks/useFavoriteToggle";
 import { pulse } from "../../hooks/useMotion";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import { findRelatedProducts } from "../../services/relatedProducts";
+import { resolveStoreWhatsAppNumber } from "../../services/whatsappOrderMessage";
 import {
   fetchStoreProductVariants,
   getFallbackProductVariants,
@@ -227,6 +238,20 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
     [product, relatedPool]
   );
 
+  // Faixa fixa de compra no celular: aparece enquanto o botão principal está fora da tela (Task #350)
+  const mainCtaRef = useRef<HTMLDivElement>(null);
+  const [isMainCtaOffscreen, setIsMainCtaOffscreen] = useState(false);
+  const hasProduct = Boolean(product);
+  useEffect(() => {
+    const target = mainCtaRef.current;
+    if (!target || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) =>
+      setIsMainCtaOffscreen(!entry.isIntersecting)
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasProduct]);
+
   if (!product) {
     if (!detailResult) {
       return (
@@ -272,6 +297,13 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
       </div>
     );
   }
+
+  const questionPieceLabel = activeSizeOption
+    ? `${product.name} (${effectiveColor}, Tam ${effectiveSize})`
+    : `${product.name} (${effectiveColor})`;
+  const questionWhatsAppUrl = `https://wa.me/${resolveStoreWhatsAppNumber()}?text=${encodeURIComponent(
+    `Olá, Menina Mulher Lingerie! Tenho uma dúvida sobre a peça ${questionPieceLabel}: `
+  )}`;
 
   // Volta para a tela anterior da loja (mantendo a rolagem); aberto por link direto, vai ao catálogo
   const handleGoBack = () => {
@@ -559,6 +591,21 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                 {formatBRL(product.price)}
               </p>
             </div>
+
+            {/* Entrega e pagamento junto ao preço (Task #350) */}
+            <ul
+              data-testid="product-purchase-info"
+              className="flex flex-wrap gap-2 list-none p-0 m-0 text-xs text-text-primary"
+            >
+              <li className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brand-soft">
+                <Truck className="w-3.5 h-3.5 text-brand-primary" aria-hidden="true" />
+                Entrega em Belo Jardim e região
+              </li>
+              <li className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brand-soft">
+                <CreditCard className="w-3.5 h-3.5 text-brand-primary" aria-hidden="true" />
+                Pix, cartão ou link de pagamento
+              </li>
+            </ul>
           </div>
 
           {/* Seletor de Cor (foto vertical quando vinculada, ou swatch quando sem foto) */}
@@ -703,7 +750,10 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
           </div>
 
           {/* Quantidade + Botão Adicionar à Sacola */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+          <div
+            ref={mainCtaRef}
+            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1"
+          >
             <div className="self-start sm:self-auto">
               <QuantityStepper
                 value={effectiveQty}
@@ -727,6 +777,18 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
               {canAddToBag ? "Adicionar à sacola" : "Variação Esgotada — Indisponível"}
             </Button>
           </div>
+
+          {/* Dúvida sobre a peça direto no WhatsApp, já citando a peça escolhida (Task #350) */}
+          <a
+            href={questionWhatsAppUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="product-question-whatsapp"
+            className="touch-target flex items-center justify-center gap-2 px-4 rounded-xl border-[1.5px] border-dashed border-brand-primary/60 text-sm font-semibold text-brand-primary-hover no-underline hover:bg-brand-soft transition-colors"
+          >
+            <MessageCircle className="w-4 h-4" aria-hidden="true" />
+            Dúvida sobre esta peça? Pergunte no WhatsApp
+          </a>
 
           {/* Descrição do Produto */}
           <div className="pt-5 border-t border-brand-border space-y-2">
@@ -786,6 +848,35 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
             ))}
           </div>
         </section>
+      )}
+
+      {isMainCtaOffscreen && (
+        <div
+          data-testid="product-sticky-bar"
+          className="m-bar-in md:hidden fixed inset-x-0 bottom-0 z-30 bg-brand-surface border-t border-brand-border shadow-[0_-6px_16px_rgba(82,1,57,0.08)] px-4 py-2.5 flex items-center gap-3"
+        >
+          <div className="min-w-0">
+            <p className="text-[11px] text-brand-muted leading-tight truncate">
+              {canAddToBag ? `${effectiveSize} · ${effectiveColor}` : "Variação indisponível"}
+            </p>
+            <p className="text-lg font-bold tabular-nums text-brand-plum leading-tight">
+              {formatBRL(product.price)}
+            </p>
+          </div>
+          <div className="flex-1">
+            <Button
+              variant={canAddToBag ? "primary" : "secondary"}
+              fullWidth
+              disabled={!canAddToBag}
+              leftIcon={
+                canAddToBag ? <ShoppingBag className="w-4 h-4" /> : <Ban className="w-4 h-4" />
+              }
+              onClick={handleAddToBag}
+            >
+              {canAddToBag ? "Adicionar à sacola" : "Esgotado"}
+            </Button>
+          </div>
+        </div>
       )}
 
       <QuickAddToBagModal product={quickAddProduct} onClose={() => setQuickAddProduct(null)} />
