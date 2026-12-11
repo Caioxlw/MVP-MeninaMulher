@@ -15,6 +15,11 @@ import {
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { OFFICIAL_STORE_CATEGORIES, STORE_INFO } from "../../config/storeConfig";
+import {
+  fetchPublicCategories,
+  fetchPublicProducts,
+  filterCategoriesWithProducts,
+} from "../../services/catalogApi";
 import { useOptionalCart, useOptionalFavorites } from "../../contexts/StoreContext";
 import { usePresence, usePulseOnIncrease } from "../../hooks/useMotion";
 import { useStoreScrollRestoration } from "../../hooks/useStoreScrollRestoration";
@@ -44,6 +49,28 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
   const [draftSearch, setDraftSearch] = useState<{ pathname: string; value: string } | null>(null);
   const cartContext = useOptionalCart();
   const favoritesContext = useOptionalFavorites();
+
+  const [navCategories, setNavCategories] =
+    useState<ReadonlyArray<{ name: string; slug: string }>>(OFFICIAL_STORE_CATEGORIES);
+
+  useEffect(() => {
+    if (import.meta.env.MODE === "test") return;
+    let active = true;
+    Promise.allSettled([fetchPublicCategories(), fetchPublicProducts()]).then(
+      ([catRes, prodRes]) => {
+        if (!active) return;
+        const cats =
+          catRes.status === "fulfilled" && catRes.value.length > 0
+            ? catRes.value
+            : OFFICIAL_STORE_CATEGORIES;
+        const prods = prodRes.status === "fulfilled" ? prodRes.value : [];
+        setNavCategories(filterCategoriesWithProducts(cats, prods));
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const resolvedBagCount = bagCount ?? cartContext?.totalCount ?? 0;
   const resolvedFavoritesCount = favoritesCount ?? favoritesContext?.favoritesCount ?? 0;
@@ -192,6 +219,12 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-brand-bg text-text-primary flex flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-brand-primary focus:text-white focus:text-sm focus:font-semibold focus:shadow-md"
+      >
+        Pular para o conteúdo principal
+      </a>
       <div
         aria-hidden={isDrawerOpen || undefined}
         inert={isDrawerOpen || undefined}
@@ -298,7 +331,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                       categoriesPresence.isClosing ? "m-drop-out pointer-events-none" : "m-drop-in"
                     }`}
                   >
-                    {OFFICIAL_STORE_CATEGORIES.map((category) => (
+                    {navCategories.map((category) => (
                       <Link
                         key={category.slug}
                         role="menuitem"
@@ -339,7 +372,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                 role="search"
                 aria-label="Buscar produtos na loja"
                 onSubmit={handleSearchSubmit}
-                className="hidden md:flex items-center bg-brand-soft border border-brand-border rounded-full px-3 min-h-[44px] w-32 lg:w-48 xl:w-64 focus-within:border-brand-primary"
+                className="hidden md:flex items-center bg-brand-soft border border-brand-border rounded-full px-3 min-h-[44px] w-32 lg:w-48 xl:w-64 focus-within:border-brand-primary focus-within:ring-2 focus-within:ring-brand-blush"
               >
                 <Search className="w-4 h-4 text-brand-muted shrink-0 mr-2" />
                 <input
@@ -355,7 +388,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                     type="button"
                     onClick={() => handleSearchChange("")}
                     aria-label="Limpar busca"
-                    className="ml-1 text-brand-muted hover:text-brand-plum cursor-pointer"
+                    className="touch-target min-w-11 min-h-11 -mr-2 inline-flex items-center justify-center rounded-full text-brand-muted hover:text-brand-plum cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -406,7 +439,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
               role="search"
               aria-label="Buscar produtos no mobile"
               onSubmit={handleSearchSubmit}
-              className="flex items-center bg-brand-soft border border-brand-border rounded-xl px-3.5 min-h-[44px] focus-within:border-brand-primary"
+              className="flex items-center bg-brand-soft border border-brand-border rounded-xl px-3.5 min-h-[44px] focus-within:border-brand-primary focus-within:ring-2 focus-within:ring-brand-blush"
             >
               <Search className="w-4 h-4 text-brand-muted shrink-0 mr-2" />
               <input
@@ -422,7 +455,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                   type="button"
                   onClick={() => handleSearchChange("")}
                   aria-label="Limpar busca mobile"
-                  className="ml-1.5 text-brand-muted hover:text-brand-plum cursor-pointer"
+                  className="touch-target min-w-11 min-h-11 -mr-2 inline-flex items-center justify-center rounded-full text-brand-muted hover:text-brand-plum cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -432,7 +465,13 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
         </header>
 
         {/* Conteúdo Principal da Rota */}
-        <main className="flex-1 w-full pb-20 md:pb-0">{children ?? <Outlet />}</main>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 w-full pb-20 md:pb-0 focus:outline-none"
+        >
+          {children ?? <Outlet />}
+        </main>
 
         {/* Rodapé da Loja (StoreFooter) */}
         <footer
@@ -484,7 +523,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
               </p>
               <Link
                 to={ROUTES.store.sizeGuide}
-                className="m-link mt-1 inline-flex items-center min-h-[32px] text-xs text-brand-muted hover:text-brand-primary transition-colors no-underline"
+                className="m-link mt-1 inline-flex items-center min-h-11 touch-target text-xs text-brand-muted hover:text-brand-primary transition-colors no-underline"
               >
                 Guia de Medidas & Tamanhos
               </Link>
@@ -566,7 +605,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
               <div className="p-4 bg-brand-soft border-b border-brand-border">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2.5">
-                    <span className="w-10 h-10 rounded-full bg-brand-blush text-brand-primary font-editorial font-bold inline-flex items-center justify-center text-base">
+                    <span className="w-10 h-10 rounded-full bg-brand-blush text-brand-primary-hover font-editorial font-bold inline-flex items-center justify-center text-base">
                       MM
                     </span>
                     <div>
@@ -615,7 +654,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                 <p className="px-3 pt-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-brand-muted">
                   Categorias
                 </p>
-                {OFFICIAL_STORE_CATEGORIES.map((category) => (
+                {navCategories.map((category) => (
                   <Link
                     key={category.slug}
                     to={`/categoria/${category.slug}`}

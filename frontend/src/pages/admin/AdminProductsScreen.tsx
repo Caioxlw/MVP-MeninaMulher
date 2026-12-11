@@ -1,9 +1,22 @@
-import { AlertTriangle, Edit3, Eye, EyeOff, Plus, Search, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  Edit3,
+  Eye,
+  EyeOff,
+  Plus,
+  Search,
+  Tag,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, Input, Modal } from "../../components/ui";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
+  type Category,
+  DEMO_CATEGORIES,
   DEMO_PRODUCTS,
   type Product,
   type ProductStatusFilter,
@@ -11,12 +24,16 @@ import {
   applyDemoDeleteProduct,
   applyDemoUpdateProduct,
   countProductsByStatus,
+  createCategory,
+  deleteCategory,
   deleteProduct,
   filterProducts,
   formatPriceBRL,
   getAdminProducts,
+  getCategories,
   getTotalStock,
   toggleProductActive,
+  updateCategory,
 } from "../../services/productsApi";
 
 export interface AdminProductsLocationState {
@@ -47,6 +64,13 @@ export function AdminProductsScreen({ descriptor }: { descriptor: RouteDescripto
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [conflictProduct, setConflictProduct] = useState<Product | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [isCategoriesModalOpen, setIsCategoriesModalOpen] = useState(false);
+  const [categories, setCategories] = useState<Category[]>(DEMO_CATEGORIES);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [editingCategoryName, setEditingCategoryName] = useState("");
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [isMutatingCategory, setIsMutatingCategory] = useState(false);
   const [isMutatingId, setIsMutatingId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -187,6 +211,89 @@ export function AdminProductsScreen({ descriptor }: { descriptor: RouteDescripto
     await handleToggleActive({ ...target, active: true });
   };
 
+  const handleOpenCategoriesModal = async () => {
+    setCategoryError(null);
+    setEditingCategoryId(null);
+    setNewCategoryName("");
+    setIsCategoriesModalOpen(true);
+    try {
+      const result = await getCategories();
+      setCategories(result.data.sort((a, b) => a.name.localeCompare(b.name, "pt-BR")));
+    } catch {
+      // mantém lista atual em fallback
+    }
+  };
+
+  const handleCategoryAuthOrError = (err: unknown, fallback: string) => {
+    if (err instanceof ProductsApiError && err.code === "UNAUTHORIZED") {
+      setIsCategoriesModalOpen(false);
+      navigate(ROUTES.admin.login, { replace: true, state: { from: location.pathname } });
+      return;
+    }
+    setCategoryError(err instanceof Error ? err.message : fallback);
+  };
+
+  const handleCreateCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newCategoryName.trim();
+    if (trimmed.length < 2) {
+      setCategoryError("Informe um nome com pelo menos 2 caracteres.");
+      return;
+    }
+    setCategoryError(null);
+    setIsMutatingCategory(true);
+    try {
+      const created = await createCategory(trimmed);
+      setCategories((prev) =>
+        [...prev, created].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+      );
+      setNewCategoryName("");
+    } catch (err: unknown) {
+      handleCategoryAuthOrError(err, "Não foi possível criar a categoria.");
+    } finally {
+      setIsMutatingCategory(false);
+    }
+  };
+
+  const handleSaveCategoryRename = async (id: string) => {
+    const trimmed = editingCategoryName.trim();
+    if (trimmed.length < 2) {
+      setCategoryError("Informe um nome com pelo menos 2 caracteres.");
+      return;
+    }
+    setCategoryError(null);
+    setIsMutatingCategory(true);
+    try {
+      const updated = await updateCategory(id, trimmed);
+      setCategories((prev) =>
+        prev
+          .map((c) => (c.id === id ? updated : c))
+          .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+      );
+      setProducts((prev) =>
+        prev.map((p) => (p.categoryId === id ? { ...p, category: updated } : p))
+      );
+      setEditingCategoryId(null);
+    } catch (err: unknown) {
+      handleCategoryAuthOrError(err, "Não foi possível renomear a categoria.");
+    } finally {
+      setIsMutatingCategory(false);
+    }
+  };
+
+  const handleDeleteCategory = async (cat: Category) => {
+    setCategoryError(null);
+    setIsMutatingCategory(true);
+    try {
+      await deleteCategory(cat.id);
+      setCategories((prev) => prev.filter((c) => c.id !== cat.id));
+    } catch (err: unknown) {
+      handleCategoryAuthOrError(err, "Não foi possível excluir a categoria.");
+    } finally {
+      setIsMutatingCategory(false);
+    }
+  };
+
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       {isDemoMode && (
@@ -258,7 +365,11 @@ export function AdminProductsScreen({ descriptor }: { descriptor: RouteDescripto
           )}
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <Button variant="secondary" onClick={() => void handleOpenCategoriesModal()}>
+            <Tag className="w-4 h-4" />
+            Gerenciar Categorias
+          </Button>
           <Button variant="primary" onClick={() => navigate(ROUTES.admin.newProduct)}>
             <Plus className="w-4 h-4" />
             Cadastrar Novo Produto
@@ -473,6 +584,115 @@ export function AdminProductsScreen({ descriptor }: { descriptor: RouteDescripto
             </p>
           </div>
         )}
+      </Modal>
+
+      {/* Modal de Gerenciamento de Categorias */}
+      <Modal
+        isOpen={isCategoriesModalOpen}
+        onClose={() => setIsCategoriesModalOpen(false)}
+        subtitle="ORGANIZAÇÃO DO CATÁLOGO"
+        title="Gerenciar Categorias"
+        description="Crie, renomeie ou remova categorias. Categorias com produtos vinculados não podem ser excluídas. A categoria aparece na loja quando tiver ao menos uma peça ativa."
+        footer={
+          <Button variant="secondary" onClick={() => setIsCategoriesModalOpen(false)}>
+            Fechar
+          </Button>
+        }
+      >
+        <div className="space-y-4">
+          {categoryError && (
+            <Alert
+              variant="error"
+              title="Ação não concluída"
+              onClose={() => setCategoryError(null)}
+            >
+              {categoryError}
+            </Alert>
+          )}
+
+          <form onSubmit={(e) => void handleCreateCategory(e)} className="flex gap-2 items-end">
+            <div className="flex-1">
+              <Input
+                label="Nova Categoria"
+                placeholder="Ex.: Pijamas Conforto"
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+              />
+            </div>
+            <Button type="submit" variant="primary" disabled={isMutatingCategory}>
+              <Plus className="w-4 h-4" />
+              Adicionar
+            </Button>
+          </form>
+
+          <ul className="divide-y divide-brand-border border border-brand-border rounded-xl max-h-72 overflow-y-auto">
+            {categories.map((cat) => {
+              const isEditing = editingCategoryId === cat.id;
+              return (
+                <li
+                  key={cat.id}
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white"
+                >
+                  {isEditing ? (
+                    <div className="flex-1 flex items-center gap-2">
+                      <Input
+                        aria-label={`Renomear ${cat.name}`}
+                        value={editingCategoryName}
+                        onChange={(e) => setEditingCategoryName(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Salvar nome da categoria"
+                        disabled={isMutatingCategory}
+                        onClick={() => void handleSaveCategoryRename(cat.id)}
+                        className="min-h-10 min-w-10 rounded-lg bg-brand-primary text-white inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Check className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Cancelar edição"
+                        onClick={() => setEditingCategoryId(null)}
+                        className="min-h-10 min-w-10 rounded-lg border border-brand-border text-text-secondary inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <span className="text-sm font-medium text-brand-plum truncate">
+                        {cat.name}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          aria-label={`Renomear categoria ${cat.name}`}
+                          onClick={() => {
+                            setCategoryError(null);
+                            setEditingCategoryId(cat.id);
+                            setEditingCategoryName(cat.name);
+                          }}
+                          className="min-h-10 min-w-10 rounded-lg border border-brand-border text-brand-plum hover:bg-brand-soft inline-flex items-center justify-center cursor-pointer"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Excluir categoria ${cat.name}`}
+                          disabled={isMutatingCategory}
+                          onClick={() => void handleDeleteCategory(cat)}
+                          className="min-h-10 min-w-10 rounded-lg border border-brand-border text-status-danger hover:bg-status-danger-bg inline-flex items-center justify-center cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       </Modal>
     </div>
   );

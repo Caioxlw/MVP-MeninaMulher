@@ -1,8 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OFFICIAL_STORE_CATEGORIES } from "../../config/storeConfig";
 import { ROUTES } from "../../routes/routes.config";
-import { matchesCatalogCategoryFilter, type CatalogProductItem } from "../../services/catalogApi";
+import {
+  fetchPublicCategories,
+  filterCategoriesWithProducts,
+  matchesCatalogCategoryFilter,
+  type CatalogProductItem,
+} from "../../services/catalogApi";
 
 interface StoreCategoryCarouselProps {
   products: CatalogProductItem[];
@@ -39,8 +44,11 @@ function getCategoryInitials(shortName: string): string {
     .join("");
 }
 
-function pickRandomCategoryThumbnails(products: CatalogProductItem[]): CategoryThumbnail[] {
-  return OFFICIAL_STORE_CATEGORIES.map((category) => {
+function pickRandomCategoryThumbnails(
+  products: CatalogProductItem[],
+  categories: ReadonlyArray<{ name: string; slug: string }>
+): CategoryThumbnail[] {
+  return filterCategoriesWithProducts(categories, products).map((category) => {
     const candidates = products.filter(
       (product) =>
         Boolean(product.imageUrl?.trim()) &&
@@ -66,7 +74,31 @@ export function StoreCategoryCarousel({
   activeCategorySlug,
 }: StoreCategoryCarouselProps) {
   const [failedSlugs, setFailedSlugs] = useState<Record<string, boolean>>({});
-  const items = useMemo(() => pickRandomCategoryThumbnails(products), [products]);
+  const [dbCategories, setDbCategories] = useState<ReadonlyArray<{
+    name: string;
+    slug: string;
+  }> | null>(null);
+
+  useEffect(() => {
+    if (import.meta.env.MODE === "test") return;
+    let active = true;
+    fetchPublicCategories()
+      .then((list) => {
+        if (!active || list.length === 0) return;
+        setDbCategories(list);
+      })
+      .catch(() => {
+        // mantém fallback para OFFICIAL_STORE_CATEGORIES se a API estiver indisponível
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const items = useMemo(
+    () => pickRandomCategoryThumbnails(products, dbCategories ?? OFFICIAL_STORE_CATEGORIES),
+    [products, dbCategories]
+  );
 
   return (
     <section aria-label="Categorias em carrossel" className="w-full">
@@ -110,7 +142,7 @@ export function StoreCategoryCarousel({
                   <span
                     data-testid={`category-fallback-${item.slug}`}
                     aria-hidden="true"
-                    className="w-full h-full flex items-center justify-center bg-brand-blush/40 font-editorial text-base sm:text-lg font-bold text-brand-primary/70"
+                    className="w-full h-full flex items-center justify-center bg-brand-blush/40 font-editorial text-base sm:text-lg font-bold text-brand-plum"
                   >
                     {getCategoryInitials(item.shortName)}
                   </span>

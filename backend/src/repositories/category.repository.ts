@@ -29,4 +29,27 @@ export class CategoryRepository {
       where: { slug },
     });
   }
+
+  async create(data: { name: string; slug: string }): Promise<Category> {
+    return this.db.category.create({ data });
+  }
+
+  async update(id: string, data: { name: string }): Promise<Category> {
+    return this.db.category.update({
+      where: { id },
+      data,
+    });
+  }
+
+  async countProducts(id: string): Promise<number> {
+    return this.db.product.count({
+      where: { categoryId: id },
+    });
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.db.category.delete({
+      where: { id },
+    });
+  }
 }

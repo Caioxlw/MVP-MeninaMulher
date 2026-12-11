@@ -184,11 +184,10 @@ describe("Gestão de Variações e Ajuste de Estoque (PBI #96 / Issue #181)", ()
     expect(within(productSelect).getByText(/Conjunto Novo Sem Grade/i)).toBeDefined();
 
     // Tenta duplicar P · Preto em Sutiã Renda Noir
-    const sizeInput = within(dialog).getByLabelText(/Tamanho \(P, M, G, GG, ÚNICO\)/i);
     const colorInput = within(dialog).getByLabelText(/Cor da Peça/i);
     const qtyInput = within(dialog).getByLabelText(/Quantidade Inicial em Estoque/i);
 
-    fireEvent.change(sizeInput, { target: { value: "p" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "P" }));
     fireEvent.change(colorInput, { target: { value: "Preto" } });
     fireEvent.change(qtyInput, { target: { value: "4" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /Salvar Variação/i }));
@@ -199,7 +198,7 @@ describe("Gestão de Variações e Ajuste de Estoque (PBI #96 / Issue #181)", ()
 
     // Seleciona o produto recém-criado (Conjunto Novo Sem Grade) e cadastra GG · Vinho
     fireEvent.change(productSelect, { target: { value: "prod-2" } });
-    fireEvent.change(sizeInput, { target: { value: "gg" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "GG" }));
     fireEvent.change(colorInput, { target: { value: "Vinho" } });
     fireEvent.change(qtyInput, { target: { value: "6" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /Salvar Variação/i }));
@@ -213,12 +212,70 @@ describe("Gestão de Variações e Ajuste de Estoque (PBI #96 / Issue #181)", ()
     expect(fetchMock.mock.calls[1][0]).toBe("/api/products/prod-2/variants");
   });
 
+  it("oculta o campo de tamanho por padrão, abre ao clicar no + com dica verde e exibe tamanhos salvos como botão", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(API_PRODUCTS))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { id: "var-2gg", productId: "prod-1", size: "2GG", color: "Vinho", stock: 3 },
+          201
+        )
+      );
+
+    vi.stubGlobal("fetch", fetchMock);
+    renderStockPage();
+    await screen.findByText("Sutiã Renda Noir");
+
+    fireEvent.click(screen.getByRole("button", { name: /Entrada de Lote \/ Reposição/i }));
+    const dialog = screen.getByRole("dialog");
+
+    // Campo de tamanho personalizado oculto por padrão
+    expect(within(dialog).queryByLabelText("Novo tamanho")).toBeNull();
+    expect(within(dialog).queryByText(/Digite o novo tamanho \(ex: 2GG\)/i)).toBeNull();
+
+    // Ao clicar no +, exibe a mensagem verde e o campo de digitação
+    fireEvent.click(within(dialog).getByRole("button", { name: /Adicionar novo tamanho/i }));
+    expect(within(dialog).getByText(/Digite o novo tamanho \(ex: 2GG\)/i)).toBeDefined();
+
+    const customInput = within(dialog).getByLabelText("Novo tamanho");
+    fireEvent.change(customInput, { target: { value: "2GG" } });
+    fireEvent.change(within(dialog).getByLabelText(/Cor da Peça/i), { target: { value: "Vinho" } });
+    fireEvent.change(within(dialog).getByLabelText(/Quantidade Inicial em Estoque/i), {
+      target: { value: "3" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Salvar Variação/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("2GG · Vinho")).toBeDefined();
+    });
+
+    // Reabre o modal e confirma que "2GG" aparece como botão antes de "ÚNICO"
+    fireEvent.click(screen.getByRole("button", { name: /Entrada de Lote \/ Reposição/i }));
+    const reopenedDialog = screen.getByRole("dialog");
+    const sizeButtons = within(reopenedDialog)
+      .getAllByRole("button")
+      .map((btn) => btn.textContent?.trim())
+      .filter(
+        (label): label is string =>
+          Boolean(label) && ["P", "M", "G", "GG", "2GG", "ÚNICO"].includes(label)
+      );
+    expect(sizeButtons).toEqual(["P", "M", "G", "GG", "2GG", "ÚNICO"]);
+    expect(within(reopenedDialog).queryByLabelText("Novo tamanho")).toBeNull();
+  });
+
   it("edita variação existente, faz rollback em conflito 409 na exclusão e exclui quando permitido", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(API_PRODUCTS))
       .mockResolvedValueOnce(
-        jsonResponse({ id: "var-4", productId: "prod-1", size: "M", color: "Nude Areia", stock: 9 })
+        jsonResponse({
+          id: "var-4",
+          productId: "prod-1",
+          size: "GG",
+          color: "Nude Areia",
+          stock: 9,
+        })
       )
       .mockResolvedValueOnce(
         jsonResponse({ error: "Não é possível excluir variação vinculada a pedidos." }, 409)
@@ -229,15 +286,17 @@ describe("Gestão de Variações e Ajuste de Estoque (PBI #96 / Issue #181)", ()
     renderStockPage();
     await screen.findByText("Sutiã Renda Noir");
 
-    // Edita variação M · Nude Areia
+    // Edita variação M · Nude Areia (altera tamanho para GG e saldo para 9)
     fireEvent.click(screen.getByRole("button", { name: "Editar variação M · Nude Areia" }));
     const editDialog = screen.getByRole("dialog");
 
+    fireEvent.click(within(editDialog).getByRole("button", { name: "GG" }));
     const stockInput = within(editDialog).getByLabelText(/Saldo em Estoque \(unidades\)/i);
     fireEvent.change(stockInput, { target: { value: "9" } });
     fireEvent.click(within(editDialog).getByRole("button", { name: /Salvar Alterações/i }));
 
     await waitFor(() => {
+      expect(screen.getByText("GG · Nude Areia")).toBeDefined();
       expect(screen.getByTestId("qty-SRN-NU-M").textContent).toBe("9");
     });
 

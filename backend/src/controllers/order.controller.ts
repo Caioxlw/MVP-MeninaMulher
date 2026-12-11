@@ -29,19 +29,6 @@ export class OrderController {
     }
   };
 
-  summary = async (_req: Request, res: Response): Promise<void> => {
-    try {
-      if (!this.orderService.getSummary) {
-        res.status(500).json({ error: "Erro interno ao processar pedidos." });
-        return;
-      }
-      const result = await this.orderService.getSummary();
-      res.status(200).json(result);
-    } catch (error) {
-      this.handleError(error, res);
-    }
-  };
-
   getById = async (req: Request, res: Response): Promise<void> => {
     try {
       const order = await this.orderService.getOrderById(extractOrderId(req));

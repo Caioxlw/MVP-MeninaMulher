@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "../routes/AppRoutes";
 import { ROUTES } from "../routes/routes.config";
 import { clearAdminSession, seedDemoAdminSession } from "../services/authApi";
-import { SUMMARY_URL } from "./helpers/stubAdminOrdersFetch";
+import { SUMMARY_URL, dashboardBody } from "./helpers/stubAdminOrdersFetch";
 
 const PENDING_ORDER = {
   id: "ord-7",
@@ -27,16 +27,14 @@ const PENDING_ORDER = {
 };
 
 function summaryBody(pending: number, confirmed: number) {
-  return {
-    orders: { PENDING: pending, CONFIRMED: confirmed, CANCELLED: 1, ALL: pending + confirmed + 1 },
-    month: {
-      start: "2026-12-01T03:00:00.000Z",
-      end: "2027-01-01T03:00:00.000Z",
-      confirmedCount: confirmed,
-      confirmedTotal: confirmed * 89.9,
-    },
-    lowStock: { variants: 3, maxUnits: 2 },
-  };
+  return dashboardBody({
+    pendingOrdersCount: pending,
+    confirmedOrdersCount: confirmed,
+    cancelledOrdersCount: 1,
+    confirmedMonthCount: confirmed,
+    confirmedMonthTotal: confirmed * 89.9,
+    lowStockVariantsCount: 3,
+  });
 }
 
 function json(body: unknown, status = 200): Response {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STORE_INFO } from "../config/storeConfig";
@@ -162,7 +162,7 @@ describe("Catálogo: WhatsApp da dúvida de tamanho", () => {
   });
 });
 
-describe("Início com fotos (Task #351)", () => {
+describe("Início com logo oficial e carrossel com fotos (Task #351 / #376)", () => {
   beforeEach(() => {
     localStorage.clear();
     mockCatalogApi();
@@ -174,28 +174,27 @@ describe("Início com fotos (Task #351)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("o destaque mostra a foto da peça marcada como destaque e leva até ela", async () => {
+  it("exibe a logo oficial da loja no banner inicial no lugar da peça em destaque", async () => {
     renderAt("/");
 
-    const hero = await screen.findByTestId("home-hero-product");
-    expect(hero.getAttribute("href")).toBe("/produto/p-barata");
-    expect(hero.getAttribute("aria-label")).toBe("Ver a peça em destaque: Calcinha Básica Algodão");
-    expect(within(hero).getByRole("img").getAttribute("src")).toBe("https://cdn.test/calcinha.jpg");
+    const heroLogo = await screen.findByTestId("home-hero-logo");
+    expect(within(heroLogo).getByRole("img").getAttribute("src")).toBe("/logo-menina-mulher.png");
+    expect(screen.queryByTestId("home-hero-product")).toBeNull();
     expect(screen.getByRole("button", { name: "Explorar Coleção" })).toBeDefined();
   });
 
-  it("categoria com peça usa a foto; sem foto, mostra as iniciais no lugar do ícone genérico", async () => {
+  it("categoria com peça usa a foto e categorias sem produtos ficam ocultas", async () => {
     renderAt("/");
-    await screen.findByTestId("home-hero-product");
+    await screen.findByTestId("home-hero-logo");
 
     const carousel = screen.getByTestId("category-carousel");
-    const comBojo = within(carousel).getByRole("link", { name: "Conjunto lingerie com bojo" });
-    expect(within(comBojo).getByRole("img")).toBeDefined();
+    await waitFor(() => {
+      const comBojo = within(carousel).getByRole("link", { name: "Conjunto lingerie com bojo" });
+      expect(within(comBojo).getByRole("img")).toBeDefined();
+    });
 
-    expect(screen.getByTestId("category-fallback-conjunto-plus-46-48-50-e-52").textContent).toBe(
-      "CP"
-    );
-    expect(screen.getByTestId("category-fallback-conjuntos-ousados").textContent).toBe("O");
+    expect(screen.queryByTestId("category-fallback-conjunto-plus-46-48-50-e-52")).toBeNull();
+    expect(screen.queryByTestId("category-fallback-conjuntos-ousados")).toBeNull();
     expect(carousel.querySelector("svg")).toBeNull();
   });
 });

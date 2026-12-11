@@ -67,6 +67,8 @@ describe("Integração HTTP — GET /api/admin/dashboard (Task #291)", () => {
       confirmedTodayTotal: 0,
       confirmedMonthCount: 0,
       confirmedMonthTotal: 0,
+      confirmedOrdersCount: 0,
+      cancelledOrdersCount: 0,
       outOfStockVariantsCount: 0,
       lowStockVariantsCount: 0,
       criticalStockAlertsCount: 0,
@@ -198,6 +200,9 @@ describe("Integração HTTP — GET /api/admin/dashboard (Task #291)", () => {
       confirmedTodayCount: sameMonthExpectedCount,
       confirmedMonthCount: 2,
       confirmedMonthTotal: 300,
+      // Contagem total por status (abas da tela de pedidos), sem filtro de data
+      confirmedOrdersCount: 3,
+      cancelledOrdersCount: 1,
       outOfStockVariantsCount: 1,
       lowStockVariantsCount: 8,
       criticalStockAlertsCount: 9,

@@ -173,4 +173,21 @@ describe("AdminProductFormScreen - Formulário de Criação e Edição (PBI #92 
     const imageCard = await screen.findByTestId("product-image-card-0");
     expect(imageCard.textContent).toContain("Vermelho Rubi");
   });
+
+  it("permite criar uma nova categoria inline pelo botão '+ Nova Categoria' e seleciona automaticamente", async () => {
+    renderAdminProductFormPage(["/painel/produtos/novo"]);
+
+    await screen.findByRole("heading", { name: "Novo Produto" });
+
+    fireEvent.click(screen.getByRole("button", { name: /Nova Categoria/i }));
+    const newCatInput = screen.getByLabelText("Nome da nova categoria");
+    fireEvent.change(newCatInput, { target: { value: "Pijamas Conforto" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Criar$/i }));
+
+    await waitFor(() => {
+      const select = screen.getByLabelText(/Categoria da Peça/i) as HTMLSelectElement;
+      const selectedOption = select.options[select.selectedIndex];
+      expect(selectedOption?.text).toBe("Pijamas Conforto");
+    });
+  });
 });

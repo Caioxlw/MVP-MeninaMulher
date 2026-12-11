@@ -10,6 +10,8 @@ export interface DashboardKpis {
   confirmedTodayTotal: number;
   confirmedMonthCount: number;
   confirmedMonthTotal: number;
+  confirmedOrdersCount: number;
+  cancelledOrdersCount: number;
   outOfStockVariantsCount: number;
   lowStockVariantsCount: number;
   criticalStockAlertsCount: number;
@@ -62,6 +64,13 @@ export class DashboardApiError extends Error {
     this.code = code;
     this.status = status;
   }
+}
+
+/** Nome do mês do resumo no fuso da loja ("dezembro"). */
+export function formatSummaryMonth(summary: Pick<DashboardSummary, "generatedAt" | "timezone">) {
+  const date = new Date(summary.generatedAt);
+  if (Number.isNaN(date.getTime())) return "no mês";
+  return date.toLocaleDateString("pt-BR", { month: "long", timeZone: summary.timezone });
 }
 
 const SESSION_EXPIRED_MESSAGE = "Sua sessão expirou. Entre novamente.";
@@ -155,6 +164,8 @@ export async function getAdminDashboardSummary(signal?: AbortSignal): Promise<Da
       confirmedTodayTotal: toNumber(rawKpis.confirmedTodayTotal),
       confirmedMonthCount: toNumber(rawKpis.confirmedMonthCount),
       confirmedMonthTotal: toNumber(rawKpis.confirmedMonthTotal),
+      confirmedOrdersCount: toNumber(rawKpis.confirmedOrdersCount),
+      cancelledOrdersCount: toNumber(rawKpis.cancelledOrdersCount),
       outOfStockVariantsCount: toNumber(rawKpis.outOfStockVariantsCount),
       lowStockVariantsCount: toNumber(rawKpis.lowStockVariantsCount),
       criticalStockAlertsCount: toNumber(rawKpis.criticalStockAlertsCount),

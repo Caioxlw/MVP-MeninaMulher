@@ -558,3 +558,19 @@ export async function fetchPublicProductById(
   const result = await fetchPublicProductDetail(productId);
   return result.product;
 }
+
+/**
+ * Filtra categorias que possuem ao menos 1 produto ativo; se nenhuma tiver, mantém todas.
+ */
+export function filterCategoriesWithProducts<T extends { name: string; slug: string }>(
+  categories: readonly T[],
+  products: readonly CatalogProductItem[]
+): T[] {
+  if (products.length === 0) return [...categories];
+  const nonEmpty = categories.filter((c) =>
+    products.some(
+      (p) => matchesCatalogCategoryFilter(p, c.name) || matchesCatalogCategoryFilter(p, c.slug)
+    )
+  );
+  return nonEmpty.length > 0 ? nonEmpty : [...categories];
+}

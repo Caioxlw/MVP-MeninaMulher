@@ -13,8 +13,6 @@ adminOrderRoutes.use(requireAdminAuth);
 
 // Rotas administrativas de pedidos em /api/admin/orders (PBI #31 - RF14, RF15, RNF05)
 adminOrderRoutes.get("/", orderController.list);
-// Resumo do painel (Task #352); declarada antes de "/:id" para não ser lida como um ID
-adminOrderRoutes.get("/summary", orderController.summary);
 adminOrderRoutes.get("/:id", orderController.getById);
 adminOrderRoutes.patch("/:id/confirm", orderController.confirm);
 adminOrderRoutes.patch("/:id/cancel", orderController.cancel);

@@ -94,7 +94,7 @@ export function Modal({
         <div className="shrink-0 bg-brand-soft border-b border-brand-border px-5 sm:px-6 py-4 sm:py-5 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             {icon && (
-              <span className="w-11 h-11 rounded-2xl bg-brand-blush text-brand-primary inline-flex items-center justify-center shrink-0">
+              <span className="w-11 h-11 rounded-2xl bg-brand-blush text-brand-primary-hover inline-flex items-center justify-center shrink-0">
                 {icon}
               </span>
             )}
