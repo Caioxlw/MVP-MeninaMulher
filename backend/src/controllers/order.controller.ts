@@ -20,6 +20,7 @@ export class OrderController {
     try {
       const result = await this.orderService.listOrders({
         status: req.query?.status,
+        origin: req.query?.origin,
         page: req.query?.page,
         limit: req.query?.limit,
       });
@@ -72,6 +73,32 @@ export class OrderController {
         return;
       }
       const updated = await this.orderService.updateCustomer(extractOrderId(req), req.body);
+      res.status(200).json(updated);
+    } catch (error) {
+      this.handleError(error, res);
+    }
+  };
+
+  createAdmin = async (req: Request, res: Response): Promise<void> => {
+    try {
+      if (!this.orderService.createAdminOrder) {
+        res.status(500).json({ error: "Erro interno ao processar pedidos." });
+        return;
+      }
+      const created = await this.orderService.createAdminOrder(req.body);
+      res.status(201).json(created);
+    } catch (error) {
+      this.handleError(error, res);
+    }
+  };
+
+  update = async (req: Request, res: Response): Promise<void> => {
+    try {
+      if (!this.orderService.updateOrder) {
+        res.status(500).json({ error: "Erro interno ao processar pedidos." });
+        return;
+      }
+      const updated = await this.orderService.updateOrder(extractOrderId(req), req.body);
       res.status(200).json(updated);
     } catch (error) {
       this.handleError(error, res);

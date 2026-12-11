@@ -5,10 +5,12 @@ import {
   type FindAllOrdersParams,
   OrderConflictError,
   type OrderConflictCode,
+  type OrderItemRepositoryInput,
   OrderRepository,
   type RawOrderRecord,
   type RawOrderVariantRecord,
   type UpdateOrderCustomerInput,
+  type UpdateOrderRepositoryInput,
 } from "../repositories/order.repository";
 
 export class OrderError extends Error {
@@ -71,6 +73,7 @@ export interface UpdateOrderCustomerPayload {
 
 export interface ListOrdersQuery {
   status?: unknown;
+  origin?: unknown;
   page?: unknown;
   limit?: unknown;
 }
@@ -115,18 +118,30 @@ export interface OrderRepositoryPort {
   createOrder: (input: CreateOrderRepositoryInput) => Promise<RawOrderRecord>;
   confirmWithStockDebit?: (id: string) => Promise<RawOrderRecord>;
   updateCustomer?: (id: string, data: UpdateOrderCustomerInput) => Promise<RawOrderRecord>;
+  createConfirmedWithStockDebit?: (input: CreateOrderRepositoryInput) => Promise<RawOrderRecord>;
+  updateWithStockDelta?: (
+    id: string,
+    expectedStatus: OrderStatus,
+    input: UpdateOrderRepositoryInput
+  ) => Promise<RawOrderRecord>;
+  cancelWithStockRestock?: (id: string) => Promise<RawOrderRecord>;
 }
 
 export interface OrderServicePort {
   listOrders: (query?: ListOrdersQuery) => Promise<PaginatedOrdersResult>;
   getOrderById: (id: string) => Promise<FormattedOrder>;
   createOrder: (payload: CreateOrderInput) => Promise<FormattedOrder>;
+  createAdminOrder?: (payload: unknown) => Promise<FormattedOrder>;
+  updateOrder?: (id: string, payload: unknown) => Promise<FormattedOrder>;
   confirmOrder: (id: string, actorId?: string) => Promise<FormattedOrder>;
   cancelOrder: (id: string, actorId?: string) => Promise<FormattedOrder>;
   updateCustomer?: (id: string, payload: unknown) => Promise<FormattedOrder>;
 }
 
 const VALID_ORDER_STATUSES = new Set<OrderStatus>(["PENDING", "CONFIRMED", "CANCELLED"]);
+const VALID_ORIGINS = new Set<OrderOrigin>(["WHATSAPP", "IN_STORE"]);
+const VALID_DISCOUNT_TYPES = new Set<DiscountType>(["FIXED", "PERCENT"]);
+const MAX_NOTES_LENGTH = 280;
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -304,25 +319,98 @@ function parseUpdateCustomerPayload(payload: unknown): UpdateOrderCustomerInput 
   return data;
 }
 
-function parseCreateOrderPayload(payload: unknown): {
-  customerName: string | null;
-  customerPhone: string | null;
-  quantityByVariant: Map<string, number>;
-} {
+function parseOrderRecord(payload: unknown): Record<string, unknown> {
   if (!payload || typeof payload !== "object") {
     throw new OrderError("Payload do pedido inválido.", 400);
   }
+  return payload as Record<string, unknown>;
+}
 
-  const record = payload as Record<string, unknown>;
-  if (!Array.isArray(record.items) || record.items.length === 0) {
+function parseOptionalNotes(rawNotes: unknown): string | null {
+  if (rawNotes === undefined || rawNotes === null) {
+    return null;
+  }
+  if (typeof rawNotes !== "string") {
+    throw new OrderError("O campo 'notes' deve ser uma string.", 400);
+  }
+  const trimmed = rawNotes.trim();
+  if (trimmed.length > MAX_NOTES_LENGTH) {
+    throw new OrderError(`O campo 'notes' não pode exceder ${MAX_NOTES_LENGTH} caracteres.`, 400);
+  }
+  return trimmed === "" ? null : trimmed;
+}
+
+function parseOrigin(rawOrigin: unknown): OrderOrigin {
+  const normalized = typeof rawOrigin === "string" ? rawOrigin.trim().toUpperCase() : "";
+  if (!VALID_ORIGINS.has(normalized as OrderOrigin)) {
+    throw new OrderError("O campo 'origin' deve ser WHATSAPP ou IN_STORE.", 400);
+  }
+  return normalized as OrderOrigin;
+}
+
+interface ParsedDiscount {
+  discountType: DiscountType | null;
+  discountValue: number | null;
+}
+
+/** Desconto opcional: FIXED em R$ (até o subtotal, conferido depois) ou PERCENT de 0 a 100. */
+function parseDiscount(record: Record<string, unknown>): ParsedDiscount {
+  const { discountType, discountValue } = record;
+  if (discountType === undefined || discountType === null || discountType === "") {
+    return { discountType: null, discountValue: null };
+  }
+  if (!VALID_DISCOUNT_TYPES.has(discountType as DiscountType)) {
+    throw new OrderError("O campo 'discountType' deve ser FIXED ou PERCENT.", 400);
+  }
+  if (
+    typeof discountValue !== "number" ||
+    !Number.isFinite(discountValue) ||
+    discountValue < 0 ||
+    Math.round(discountValue * 100) / 100 !== discountValue
+  ) {
+    throw new OrderError(
+      "O campo 'discountValue' deve ser um número maior ou igual a 0, com até 2 casas decimais.",
+      400
+    );
+  }
+  if (discountType === "PERCENT" && discountValue > 100) {
+    throw new OrderError("O desconto percentual deve ficar entre 0 e 100.", 400);
+  }
+  return { discountType: discountType as DiscountType, discountValue };
+}
+
+/** Totais em centavos para não acumular erro de ponto flutuante. */
+function computeTotals(
+  items: CreateOrderRepositoryInput["items"],
+  discount: ParsedDiscount
+): { discountAmount: string; totalAmount: string } {
+  const subtotalCents = items.reduce(
+    (sum, item) => sum + Math.round(Number(item.unitPrice) * 100) * item.quantity,
+    0
+  );
+  let discountCents = 0;
+  if (discount.discountType === "FIXED" && discount.discountValue !== null) {
+    discountCents = Math.round(discount.discountValue * 100);
+    if (discountCents > subtotalCents) {
+      throw new OrderError("O desconto não pode ser maior que o subtotal do pedido.", 400);
+    }
+  } else if (discount.discountType === "PERCENT" && discount.discountValue !== null) {
+    discountCents = Math.round((subtotalCents * discount.discountValue) / 100);
+  }
+  return {
+    discountAmount: (discountCents / 100).toFixed(2),
+    totalAmount: ((subtotalCents - discountCents) / 100).toFixed(2),
+  };
+}
+
+function parseOrderItems(rawItems: unknown): Map<string, number> {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
     throw new OrderError("O pedido deve conter ao menos um item.", 400);
   }
 
-  const customerName = parseOptionalCustomerName(record.customerName);
-  const customerPhone = parseOptionalCustomerPhone(record.customerPhone);
   const quantityByVariant = new Map<string, number>();
 
-  for (const rawItem of record.items) {
+  for (const rawItem of rawItems) {
     if (!rawItem || typeof rawItem !== "object") {
       throw new OrderError("Item do pedido inválido.", 400);
     }
@@ -347,7 +435,13 @@ function parseCreateOrderPayload(payload: unknown): {
     quantityByVariant.set(variantId, (quantityByVariant.get(variantId) ?? 0) + item.quantity);
   }
 
-  return { customerName, customerPhone, quantityByVariant };
+  return quantityByVariant;
+}
+
+function assertPending(order: RawOrderRecord): void {
+  if (order.status !== "PENDING") {
+    throw new OrderError(buildStatusChangedMessage(order.status), 409, "STATUS_CHANGED");
+  }
 }
 
 /**
@@ -370,11 +464,14 @@ export class OrderService implements OrderServicePort {
    */
   async listOrders(query: ListOrdersQuery = {}): Promise<PaginatedOrdersResult> {
     const status = parseOptionalStatus(query.status);
+    const origin =
+      query.origin === undefined || query.origin === "" ? undefined : parseOrigin(query.origin);
     const page = parsePositiveIntParam(query.page, DEFAULT_PAGE, "page");
     const limit = parsePositiveIntParam(query.limit, DEFAULT_LIMIT, "limit", MAX_LIMIT);
 
     const { items, total } = await this.orderRepository.findAll({
       ...(status ? { status } : {}),
+      ...(origin ? { origin } : {}),
       page,
       limit,
     });
@@ -404,80 +501,162 @@ export class OrderService implements OrderServicePort {
    * Cria um pedido (`PENDING`) validando produto ativo, estoque suficiente e calculando preços no servidor.
    */
   async createOrder(payload: CreateOrderInput): Promise<FormattedOrder> {
-    const { customerName, customerPhone, quantityByVariant } = parseCreateOrderPayload(payload);
-    const variantIds = Array.from(quantityByVariant.keys());
-    const variants = await this.orderRepository.findVariantsByIds(variantIds);
-    const variantById = new Map(variants.map((variant) => [variant.id, variant]));
-
-    const itemsToCreate: CreateOrderRepositoryInput["items"] = [];
-    let totalCents = 0;
-
-    for (const [variantId, quantity] of quantityByVariant.entries()) {
-      const variant = variantById.get(variantId);
-      if (!variant) {
-        throw new OrderError("Variação de produto não encontrada.", 404);
-      }
-
-      if (!variant.product.active) {
-        throw new OrderError(`O produto "${variant.product.name}" não está disponível.`, 422);
-      }
-
-      if (variant.stock < quantity) {
-        throw new OrderError(
-          `Estoque insuficiente para a variação selecionada de "${variant.product.name}".`,
-          422
-        );
-      }
-
-      const unitPrice = serializeDecimal(variant.product.price);
-      totalCents += Math.round(Number(unitPrice) * 100) * quantity;
-      itemsToCreate.push({ variantId, quantity, unitPrice });
-    }
+    const record = parseOrderRecord(payload);
+    const quantityByVariant = parseOrderItems(record.items);
+    const customerName = parseOptionalCustomerName(record.customerName);
+    const customerPhone = parseOptionalCustomerPhone(record.customerPhone);
+    const items = await this.priceItems(quantityByVariant, { requireActive: true });
 
     const created = await this.orderRepository.createOrder({
       customerName,
       customerPhone,
-      totalAmount: (totalCents / 100).toFixed(2),
-      items: itemsToCreate,
+      totalAmount: computeTotals(items, { discountType: null, discountValue: null }).totalAmount,
+      items,
     });
 
-    this.emitLog({
-      event: "ORDER_CREATED",
-      orderId: created.id,
-      orderNumber: created.orderNumber,
-      status: created.status,
-      totalAmount: serializeDecimal(created.totalAmount),
-      timestamp: new Date().toISOString(),
-    });
-
+    this.logCreated(created);
     return formatOrder(created);
+  }
+
+  /**
+   * Registra um pedido pelo painel (PBI #362): origem `IN_STORE` e status `CONFIRMED` por padrão,
+   * com baixa atômica do estoque. Aceita produtos ocultos, desde que haja saldo.
+   */
+  async createAdminOrder(payload: unknown): Promise<FormattedOrder> {
+    const record = parseOrderRecord(payload);
+    const quantityByVariant = parseOrderItems(record.items);
+    const status = record.status === undefined ? "CONFIRMED" : record.status;
+    if (status !== "CONFIRMED" && status !== "PENDING") {
+      throw new OrderError("O campo 'status' deve ser CONFIRMED ou PENDING.", 400);
+    }
+    const discount = parseDiscount(record);
+    const fields = {
+      customerName: parseOptionalCustomerName(record.customerName),
+      customerPhone: parseOptionalCustomerPhone(record.customerPhone),
+      notes: parseOptionalNotes(record.notes),
+      origin: record.origin === undefined ? ("IN_STORE" as const) : parseOrigin(record.origin),
+    };
+
+    const items = await this.priceItems(quantityByVariant, { requireActive: false });
+    const input: CreateOrderRepositoryInput = {
+      ...fields,
+      ...discount,
+      ...computeTotals(items, discount),
+      status,
+      items,
+    };
+
+    const created = await this.mapConflict(() => {
+      if (status === "PENDING") {
+        return this.orderRepository.createOrder(input);
+      }
+      if (!this.orderRepository.createConfirmedWithStockDebit) {
+        throw new OrderError("Criação de pedido pelo painel indisponível.", 500);
+      }
+      return this.orderRepository.createConfirmedWithStockDebit(input);
+    });
+
+    this.logCreated(created);
+    return formatOrder(created);
+  }
+
+  /**
+   * Edita um pedido `PENDING` ou `CONFIRMED` (`CANCELLED` é só leitura). Itens que já estavam no
+   * pedido mantêm o preço original; peças novas entram pelo preço atual. Em `CONFIRMED`, o estoque
+   * é ajustado pela diferença na mesma transação.
+   */
+  async updateOrder(id: string, payload: unknown): Promise<FormattedOrder> {
+    const record = parseOrderRecord(payload);
+    const quantityByVariant = parseOrderItems(record.items);
+    const existing = await this.findExistingOrderOrThrow(id);
+
+    if (existing.status === "CANCELLED") {
+      throw new OrderError(buildStatusChangedMessage(existing.status), 409, "STATUS_CHANGED");
+    }
+
+    // Campos ausentes no corpo ficam como estão (ex.: o telefone de um pedido do catálogo)
+    const discount: ParsedDiscount =
+      "discountType" in record
+        ? parseDiscount(record)
+        : {
+            discountType: existing.discountType ?? null,
+            discountValue: existing.discountValue == null ? null : Number(existing.discountValue),
+          };
+    const fields = {
+      ...("customerName" in record
+        ? { customerName: parseOptionalCustomerName(record.customerName) }
+        : {}),
+      ...("customerPhone" in record
+        ? { customerPhone: parseOptionalCustomerPhone(record.customerPhone) }
+        : {}),
+      ...("notes" in record ? { notes: parseOptionalNotes(record.notes) } : {}),
+      ...("origin" in record ? { origin: parseOrigin(record.origin) } : {}),
+      ...discount,
+    };
+
+    const previousQuantity = new Map<string, number>();
+    const previousPrice = new Map<string, string | number>();
+    for (const item of existing.items) {
+      previousQuantity.set(
+        item.variantId,
+        (previousQuantity.get(item.variantId) ?? 0) + item.quantity
+      );
+      previousPrice.set(item.variantId, serializeDecimal(item.unitPrice));
+    }
+
+    const items = await this.priceItems(quantityByVariant, {
+      requireActive: false,
+      previousPrice,
+      // Num pedido confirmado, as peças que ele já tinha saíram do estoque
+      reservedQuantity: existing.status === "CONFIRMED" ? previousQuantity : undefined,
+    });
+
+    const repo = this.orderRepository;
+    const updated = await this.mapConflict(() => {
+      if (!repo.updateWithStockDelta) {
+        throw new OrderError("Edição de pedido indisponível.", 500);
+      }
+      return repo.updateWithStockDelta(existing.id, existing.status, {
+        ...fields,
+        ...computeTotals(items, discount),
+        items,
+      });
+    });
+
+    return formatOrder(updated);
   }
 
   /**
    * Confirma um pedido com status `PENDING` (`PENDING -> CONFIRMED`) debitando o estoque atomicamente.
    */
   async confirmOrder(id: string, actorId?: string): Promise<FormattedOrder> {
-    return this.transitionPendingOrder(id, "CONFIRMED", actorId, async (order) => {
-      try {
-        if (this.orderRepository.confirmWithStockDebit) {
-          return await this.orderRepository.confirmWithStockDebit(order.id);
-        }
-        return await this.orderRepository.updateStatus(order.id, "CONFIRMED");
-      } catch (error) {
-        if (error instanceof OrderConflictError) {
-          throw new OrderError(error.message, error.statusCode, error.code);
-        }
-        throw error;
-      }
-    });
+    const existing = await this.findPendingOrderOrThrow(id);
+    return this.logTransition(existing, actorId, () =>
+      this.mapConflict(() =>
+        this.orderRepository.confirmWithStockDebit
+          ? this.orderRepository.confirmWithStockDebit(existing.id)
+          : this.orderRepository.updateStatus(existing.id, "CONFIRMED")
+      )
+    );
   }
 
   /**
-   * Cancela um pedido com status `PENDING` (`PENDING -> CANCELLED`).
+   * Cancela um pedido `PENDING` (sem mexer no estoque) ou `CONFIRMED` (devolvendo as peças ao
+   * estoque na mesma transação — PBI #362).
    */
   async cancelOrder(id: string, actorId?: string): Promise<FormattedOrder> {
-    return this.transitionPendingOrder(id, "CANCELLED", actorId, async (order) =>
-      this.orderRepository.updateStatus(order.id, "CANCELLED")
+    const existing = await this.findExistingOrderOrThrow(id);
+    const cancelWithStockRestock = this.orderRepository.cancelWithStockRestock?.bind(
+      this.orderRepository
+    );
+    if (!cancelWithStockRestock || existing.status === "CANCELLED") {
+      assertPending(existing);
+    }
+
+    return this.logTransition(existing, actorId, () =>
+      cancelWithStockRestock
+        ? this.mapConflict(() => cancelWithStockRestock(existing.id))
+        : this.orderRepository.updateStatus(existing.id, "CANCELLED")
     );
   }
 
@@ -510,19 +689,79 @@ export class OrderService implements OrderServicePort {
     return order;
   }
 
-  private async transitionPendingOrder(
-    id: string,
-    targetStatus: Extract<OrderStatus, "CONFIRMED" | "CANCELLED">,
-    actorId: string | undefined,
-    persistTransition: (order: RawOrderRecord) => Promise<RawOrderRecord>
-  ): Promise<FormattedOrder> {
+  private async findPendingOrderOrThrow(id: string): Promise<RawOrderRecord> {
     const existing = await this.findExistingOrderOrThrow(id);
+    assertPending(existing);
+    return existing;
+  }
 
-    if (existing.status !== "PENDING") {
-      throw new OrderError(buildStatusChangedMessage(existing.status), 409, "STATUS_CHANGED");
+  /**
+   * Busca as variações e monta os itens com preço: o original para peças que já estavam no pedido,
+   * o atual para as novas. Confere o saldo descontando o que o pedido já reservou.
+   */
+  private async priceItems(
+    quantityByVariant: Map<string, number>,
+    options: {
+      requireActive: boolean;
+      previousPrice?: Map<string, string | number>;
+      reservedQuantity?: Map<string, number>;
     }
+  ): Promise<OrderItemRepositoryInput[]> {
+    const variants = await this.orderRepository.findVariantsByIds([...quantityByVariant.keys()]);
+    const variantById = new Map(variants.map((variant) => [variant.id, variant]));
 
-    const updated = await persistTransition(existing);
+    return [...quantityByVariant].map(([variantId, quantity]) => {
+      const variant = variantById.get(variantId);
+      if (!variant) {
+        throw new OrderError("Variação de produto não encontrada.", 404);
+      }
+
+      if (options.requireActive && !variant.product.active) {
+        throw new OrderError(`O produto "${variant.product.name}" não está disponível.`, 422);
+      }
+
+      const needed = quantity - (options.reservedQuantity?.get(variantId) ?? 0);
+      if (needed > variant.stock) {
+        throw new OrderError(
+          `Estoque insuficiente para a variação selecionada de "${variant.product.name}".`,
+          422
+        );
+      }
+
+      const unitPrice =
+        options.previousPrice?.get(variantId) ?? serializeDecimal(variant.product.price);
+      return { variantId, quantity, unitPrice };
+    });
+  }
+
+  private async mapConflict<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (error) {
+      if (error instanceof OrderConflictError) {
+        throw new OrderError(error.message, error.statusCode, error.code);
+      }
+      throw error;
+    }
+  }
+
+  private logCreated(created: RawOrderRecord): void {
+    this.emitLog({
+      event: "ORDER_CREATED",
+      orderId: created.id,
+      orderNumber: created.orderNumber,
+      status: created.status,
+      totalAmount: serializeDecimal(created.totalAmount),
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  private async logTransition(
+    existing: RawOrderRecord,
+    actorId: string | undefined,
+    persistTransition: () => Promise<RawOrderRecord>
+  ): Promise<FormattedOrder> {
+    const updated = await persistTransition();
 
     this.emitLog({
       event: "ORDER_STATUS_CHANGE",
