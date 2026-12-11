@@ -9,6 +9,7 @@ import { requireAdminAuth } from "./middlewares/auth.middleware";
 import { authRoutes } from "./routes/auth.routes";
 import { categoryRoutes } from "./routes/category.routes";
 import { adminColorRoutes, colorRoutes } from "./routes/color.routes";
+import { adminDashboardRoutes } from "./routes/dashboard.routes";
 import { adminOrderRoutes, publicOrderRoutes } from "./routes/order.routes";
 import { adminProductRoutes, productRoutes } from "./routes/product.routes";
 
@@ -66,6 +67,9 @@ app.use("/api/admin/products", adminProductRoutes);
 // Rotas de Pedidos (pública: POST /api/orders; administrativas: /api/admin/orders)
 app.use("/api/orders", publicOrderRoutes);
 app.use("/api/admin/orders", adminOrderRoutes);
+
+// Rota administrativa do Dashboard (PBI #290, Task #291 - RF11, RF13, RF14)
+app.use("/api/admin/dashboard", adminDashboardRoutes);
 
 // Endpoint de Informações da Aplicação
 app.get("/api/info", (_req: Request, res: Response) => {
