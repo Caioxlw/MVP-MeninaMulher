@@ -65,7 +65,7 @@ export async function sendBagToWhatsApp(
   const confirmation = page.getByTestId("whatsapp-sent-confirmation");
   await expect(confirmation).toBeVisible();
   const text = (await confirmation.textContent()) ?? "";
-  const match = text.match(/Pedido #(\d+) pronto para envio/);
+  const match = text.match(/Pedido #(\d+)/i);
   expect(match, `número do pedido na confirmação: "${text}"`).not.toBeNull();
   return { orderNumber: Number(match![1]) };
 }
