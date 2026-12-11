@@ -7,6 +7,16 @@ export const DEFAULT_STORE_WHATSAPP_NUMBER = "5581999295127";
 /** Texto da prévia no lugar do número, que só existe depois que o pedido é registrado. */
 export const ORDER_NUMBER_PENDING_LABEL = "número gerado ao enviar";
 
+export const PAYMENT_METHOD_OPTIONS = [
+  "Combinar no WhatsApp",
+  "Pix",
+  "Cartão de Crédito/Débito",
+  "Dinheiro",
+] as const;
+
+export type PaymentMethodOption = (typeof PAYMENT_METHOD_OPTIONS)[number];
+export const DEFAULT_PAYMENT_METHOD: PaymentMethodOption = "Combinar no WhatsApp";
+
 export interface WhatsAppOrderMessageInput {
   orderNumber?: number | string | null;
   items: CartItem[];
@@ -15,6 +25,7 @@ export interface WhatsAppOrderMessageInput {
   customerName?: string;
   notes?: string;
   shippingLabel?: string;
+  paymentMethod?: string;
 }
 
 export interface WhatsAppCheckoutUrlInput extends WhatsAppOrderMessageInput {
@@ -168,34 +179,42 @@ export function buildWhatsAppOrderMessageLines(input: WhatsAppOrderMessageInput)
   const hasOrderNumber =
     input.orderNumber !== undefined && String(input.orderNumber).trim().length > 0;
   const orderLine = hasOrderNumber
-    ? `Pedido: ${formatOrderNumberTag(input.orderNumber)}`
-    : `Pedido: ${ORDER_NUMBER_PENDING_LABEL}`;
+    ? `🛍️ *Pedido:* ${formatOrderNumberTag(input.orderNumber)}`
+    : `🛍️ *Pedido:* ${ORDER_NUMBER_PENDING_LABEL}`;
   const totalPiecesLabel = calculatedTotalCount === 1 ? "1 peça" : `${calculatedTotalCount} peças`;
   const shippingText = input.shippingLabel?.trim() || "A definir no WhatsApp";
+  const paymentText = input.paymentMethod?.trim() || DEFAULT_PAYMENT_METHOD;
   const trimmedCustomer = input.customerName?.trim() || "";
   const trimmedNotes = input.notes?.trim() || "";
 
   // Com nome, a saudação já apresenta a cliente (Task #321)
-  const greeting = trimmedCustomer
-    ? `Olá, Menina Mulher Lingerie! Aqui é ${trimmedCustomer} e gostaria de fazer o pedido:`
-    : "Olá, Menina Mulher Lingerie! Gostaria de fazer o pedido:";
+  const customerIntroLine = trimmedCustomer
+    ? `Aqui é *${trimmedCustomer}* e gostaria de fazer o pedido:`
+    : "Gostaria de fazer o pedido:";
 
-  const lines: Array<string | null> = [
-    greeting,
+  const lines: string[] = [
+    "💋 *Olá, Menina Mulher Lingerie!* ✨",
+    customerIntroLine,
+    "",
     orderLine,
+    "",
+    "*Peças escolhidas:*",
     ...items.map(
       (item) =>
-        `- ${item.quantity}x ${item.name} (${item.color}, Tam ${item.size}) - ${formatOrderCurrencyBRL(
+        `• ${item.quantity}x ${item.name} (${item.color}, Tam ${item.size}) — *${formatOrderCurrencyBRL(
           item.unitPrice * item.quantity
-        )}`
+        )}*`
     ),
-    `Quantidade total: ${totalPiecesLabel}`,
-    `Forma de envio: ${shippingText}`,
-    trimmedNotes ? `Obs: ${trimmedNotes}` : null,
-    `Total: ${formatOrderCurrencyBRL(calculatedTotalAmount)}`,
+    "",
+    `📦 *Quantidade total:* ${totalPiecesLabel}`,
+    `🚚 *Forma de envio:* ${shippingText}`,
+    `💳 *Pagamento:* ${paymentText}`,
+    ...(trimmedNotes ? [`📝 *Obs:* ${trimmedNotes}`] : []),
+    "",
+    `💖 *Total:* *${formatOrderCurrencyBRL(calculatedTotalAmount)}*`,
   ];
 
-  return lines.filter((line): line is string => Boolean(line));
+  return lines;
 }
 
 /**
