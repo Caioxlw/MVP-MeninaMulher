@@ -1,9 +1,11 @@
 import {
   CheckCircle2,
   ClipboardCheck,
+  Copy,
   MessageCircle,
   Pencil,
   Phone,
+  Plus,
   RefreshCw,
   Search,
   ShoppingBag,
@@ -30,19 +32,29 @@ import {
 } from "../../services/dashboardApi";
 import {
   type AdminOrder,
+  type OrderOrigin,
+  type OrderStatus,
   type OrderStatusFilter,
   OrdersApiError,
   type OrdersPaginationMeta,
+  buildOrderSummaryText,
   cancelAdminOrder,
   confirmAdminOrder,
   formatOrderDateTime,
   formatOrderNumber,
   getAdminOrders,
+  getOrderOriginMeta,
   getOrderStatusMeta,
   sortOrdersNewestFirst,
   updateAdminOrderCustomer,
 } from "../../services/ordersApi";
 import { formatPriceBRL } from "../../services/productsApi";
+
+/** Volta da tela de criar/editar pedido (PBI #362): mensagem de sucesso e aba a abrir. */
+export interface AdminOrdersLocationState {
+  flashMessage?: string;
+  status?: OrderStatus;
+}
 
 export interface AdminOrdersScreenProps {
   descriptor: RouteDescriptor;
@@ -176,10 +188,13 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   const navigate = useNavigate();
 
   // Abre no que precisa de ação (pendentes), ou no status vindo do dashboard (?status=, Task #294)
+  // Voltando do formulário de pedido, abre na aba do pedido salvo e mostra o aviso (PBI #362)
+  const locationState = (location.state as AdminOrdersLocationState | null) ?? null;
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>(() => {
-    const fromUrl = new URLSearchParams(location.search).get("status");
+    const fromUrl = locationState?.status ?? new URLSearchParams(location.search).get("status");
     return ORDER_STATUS_FILTERS.find((filter) => filter.id === fromUrl)?.id ?? "PENDING";
   });
+  const [originFilter, setOriginFilter] = useState<OrderOrigin | "">("");
   const [searchQuery, setSearchQuery] = useState("");
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryTick, setSummaryTick] = useState(0);
@@ -195,7 +210,11 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   const [reloadTick, setReloadTick] = useState(0);
   const [pendingAction, setPendingAction] = useState<PendingOrderAction | null>(null);
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
-  const [actionFeedback, setActionFeedback] = useState<ActionFeedbackState | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<ActionFeedbackState | null>(() =>
+    locationState?.flashMessage
+      ? { variant: "success", title: "Pedido salvo", message: locationState.flashMessage }
+      : null
+  );
   const actionFeedbackRef = useRef<HTMLDivElement>(null);
   // Contato da cliente (Task #321 / RNF06): o rascunho fica guardado para a janela animar a saída
   const [contactDraft, setContactDraft] = useState<ContactDraft | null>(null);
@@ -232,7 +251,10 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   useEffect(() => {
     let active = true;
 
-    getAdminOrders(statusFilter === "ALL" ? {} : { status: statusFilter })
+    getAdminOrders({
+      ...(statusFilter === "ALL" ? {} : { status: statusFilter }),
+      ...(originFilter ? { origin: originFilter } : {}),
+    })
       .then((result) => {
         if (!active) return;
         setOrders(sortOrdersNewestFirst(result.data));
@@ -258,7 +280,7 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
     return () => {
       active = false;
     };
-  }, [statusFilter, reloadTick, redirectToLogin]);
+  }, [statusFilter, originFilter, reloadTick, redirectToLogin]);
 
   // Resumo e contadores das abas: some em caso de falha, sem atrapalhar a lista de pedidos
   useEffect(() => {
@@ -289,6 +311,32 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
     setStatusFilter(nextFilter);
   };
 
+  const handleOriginChange = (nextOrigin: OrderOrigin | "") => {
+    if (nextOrigin === originFilter) return;
+    setIsLoading(true);
+    setErrorMessage(null);
+    setActionFeedback(null);
+    setOriginFilter(nextOrigin);
+  };
+
+  const handleCopySummary = async (order: AdminOrder) => {
+    const orderTag = formatOrderNumber(order.orderNumber);
+    try {
+      await navigator.clipboard.writeText(buildOrderSummaryText(order));
+      setActionFeedback({
+        variant: "success",
+        title: `Resumo do pedido ${orderTag} copiado`,
+        message: "Cole na conversa com a cliente.",
+      });
+    } catch {
+      setActionFeedback({
+        variant: "error",
+        title: "Não foi possível copiar o resumo",
+        message: "O navegador bloqueou a área de transferência. Tente de novo.",
+      });
+    }
+  };
+
   const handleRetry = () => {
     setIsLoading(true);
     setErrorMessage(null);
@@ -317,13 +365,14 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
       const updatedOrder =
         type === "CONFIRM" ? await confirmAdminOrder(order.id) : await cancelAdminOrder(order.id);
 
-      if (statusFilter === "PENDING") {
+      // O card sai da aba quando o novo status não pertence mais a ela
+      if (statusFilter !== "ALL" && updatedOrder.status !== statusFilter) {
         const remainingOrders = orders.filter((item) => item.id !== updatedOrder.id);
         const remainingTotal = Math.max(0, meta.total - 1);
         setOrders(remainingOrders);
         setMeta((prev) => ({ ...prev, total: remainingTotal }));
 
-        // A tela carrega só a 1ª página: se ela esvaziar e ainda houver pendentes, busca de novo
+        // A tela carrega só a 1ª página: se ela esvaziar e ainda houver pedidos, busca de novo
         if (remainingOrders.length === 0 && remainingTotal > 0) {
           reloadOrdersSilently();
         }
@@ -348,7 +397,9 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
               variant: "success",
               title: `Pedido ${orderTag} cancelado`,
               message:
-                "O pedido foi marcado como Cancelado e nenhuma peça foi debitada do estoque.",
+                order.status === "CONFIRMED"
+                  ? "O pedido foi marcado como Cancelado e as peças voltaram para o estoque."
+                  : "O pedido foi marcado como Cancelado e nenhuma peça foi debitada do estoque.",
             }
       );
     } catch (err: unknown) {
@@ -457,40 +508,61 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   };
 
   const renderDefaultOrderActions = (order: AdminOrder): ReactNode => {
-    if (order.status !== "PENDING") {
-      return null;
-    }
-
     const orderTag = formatOrderNumber(order.orderNumber);
+    const isOpen = order.status !== "CANCELLED";
 
     return (
       <>
         <Button
-          variant="danger"
+          variant="ghost"
           size="sm"
-          disabled={isSubmittingAction}
-          leftIcon={<XCircle className="w-4 h-4" />}
-          aria-label={`Cancelar pedido ${orderTag}`}
-          onClick={() => {
-            setActionFeedback(null);
-            setPendingAction({ order, type: "CANCEL" });
-          }}
+          leftIcon={<Copy className="w-4 h-4" />}
+          aria-label={`Copiar resumo do pedido ${orderTag}`}
+          onClick={() => void handleCopySummary(order)}
         >
-          Cancelar Pedido
+          Copiar resumo
         </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={isSubmittingAction}
-          leftIcon={<CheckCircle2 className="w-4 h-4" />}
-          aria-label={`Confirmar pedido ${orderTag}`}
-          onClick={() => {
-            setActionFeedback(null);
-            setPendingAction({ order, type: "CONFIRM" });
-          }}
-        >
-          Confirmar Pedido
-        </Button>
+        {isOpen && (
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={<Pencil className="w-4 h-4" />}
+            aria-label={`Editar pedido ${orderTag}`}
+            onClick={() => navigate(ROUTES.admin.editOrder.replace(":id", order.id))}
+          >
+            Editar
+          </Button>
+        )}
+        {isOpen && (
+          <Button
+            variant="danger"
+            size="sm"
+            disabled={isSubmittingAction}
+            leftIcon={<XCircle className="w-4 h-4" />}
+            aria-label={`Cancelar pedido ${orderTag}`}
+            onClick={() => {
+              setActionFeedback(null);
+              setPendingAction({ order, type: "CANCEL" });
+            }}
+          >
+            Cancelar Pedido
+          </Button>
+        )}
+        {order.status === "PENDING" && (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={isSubmittingAction}
+            leftIcon={<CheckCircle2 className="w-4 h-4" />}
+            aria-label={`Confirmar pedido ${orderTag}`}
+            onClick={() => {
+              setActionFeedback(null);
+              setPendingAction({ order, type: "CONFIRM" });
+            }}
+          >
+            Confirmar Pedido
+          </Button>
+        )}
       </>
     );
   };
@@ -503,6 +575,8 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   );
 
   const emptyCopy = EMPTY_COPY_BY_FILTER[statusFilter];
+  const isCancellingConfirmed =
+    pendingAction?.type === "CANCEL" && pendingAction.order.status === "CONFIRMED";
 
   return (
     <div className="max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
@@ -532,6 +606,13 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
           >
             Atualizar
           </Button>
+          <Button
+            size="sm"
+            leftIcon={<Plus className="w-4 h-4" />}
+            onClick={() => navigate(ROUTES.admin.newOrder)}
+          >
+            Novo Pedido
+          </Button>
         </div>
       </header>
 
@@ -544,9 +625,9 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
         />
       )}
 
-      {/* Busca rápida por cliente ou número + filtros por status */}
+      {/* Busca rápida por cliente ou número + filtros por origem e status */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="w-full md:max-w-sm">
+        <div className="w-full md:max-w-md grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
           <Input
             type="search"
             label="Buscar pedido"
@@ -567,6 +648,24 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
               ) : undefined
             }
           />
+          <div className="space-y-1.5">
+            <label
+              htmlFor="order-origin-filter"
+              className="text-xs sm:text-sm font-semibold text-text-primary"
+            >
+              Origem
+            </label>
+            <select
+              id="order-origin-filter"
+              value={originFilter}
+              onChange={(e) => handleOriginChange(e.target.value as OrderOrigin | "")}
+              className="w-full min-h-11 px-3.5 py-2.5 rounded-xl border border-brand-border bg-brand-surface text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+            >
+              <option value="">Todas</option>
+              <option value="IN_STORE">Loja Física</option>
+              <option value="WHATSAPP">WhatsApp</option>
+            </select>
+          </div>
         </div>
 
         <div
@@ -688,6 +787,7 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
         <section aria-label="Lista de pedidos registrados" className="space-y-4">
           {filteredOrders.map((order) => {
             const statusMeta = getOrderStatusMeta(order.status);
+            const originMeta = getOrderOriginMeta(order.origin);
             const totalPieces = order.items.reduce((sum, item) => sum + item.quantity, 0);
             const actionsNode = renderOrderActions
               ? renderOrderActions(order)
@@ -715,6 +815,7 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
                       <Badge variant={statusMeta.variant} dot>
                         {statusMeta.label}
                       </Badge>
+                      <Badge variant={originMeta.variant}>{originMeta.label}</Badge>
                       <span className="text-xs sm:text-sm text-text-secondary tabular-nums">
                         {formatOrderDateTime(order.createdAt)}
                       </span>
@@ -827,6 +928,34 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
                   ))}
                 </ul>
 
+                {/* Desconto e observação do pedido feito no painel (PBI #362) */}
+                {(order.discountAmount > 0 || order.notes) && (
+                  <div className="px-4 sm:px-6 py-3 border-t border-brand-border/70 space-y-1.5 text-sm">
+                    {order.discountAmount > 0 && (
+                      <dl className="space-y-1 tabular-nums">
+                        <div className="flex justify-between gap-4 text-text-secondary">
+                          <dt>Subtotal</dt>
+                          <dd>{formatPriceBRL(order.totalAmount + order.discountAmount)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-4 text-status-success">
+                          <dt>
+                            Desconto
+                            {order.discountType === "PERCENT" && order.discountValue !== null
+                              ? ` (${String(order.discountValue).replace(".", ",")}%)`
+                              : ""}
+                          </dt>
+                          <dd>− {formatPriceBRL(order.discountAmount)}</dd>
+                        </div>
+                      </dl>
+                    )}
+                    {order.notes && (
+                      <p className="text-text-secondary break-words">
+                        <span className="font-semibold text-text-primary">Obs.:</span> {order.notes}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {/* Container de ações de confirmação/cancelamento (PBI #98) */}
                 <div
                   data-testid={`order-actions-${order.id}`}
@@ -857,12 +986,16 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
         }
         title={
           pendingAction?.type === "CANCEL"
-            ? "Cancelar Pedido Pendente?"
+            ? isCancellingConfirmed
+              ? "Cancelar Pedido Confirmado?"
+              : "Cancelar Pedido Pendente?"
             : "Confirmar Pedido & Baixa no Estoque"
         }
         description={
           pendingAction?.type === "CANCEL"
-            ? "Ao cancelar, este pedido ficará marcado como Cancelado e nenhuma peça será debitada do estoque."
+            ? isCancellingConfirmed
+              ? "Atenção: este pedido já deu baixa no estoque. Ao cancelar, as peças abaixo voltam automaticamente para o estoque."
+              : "Ao cancelar, este pedido ficará marcado como Cancelado e nenhuma peça será debitada do estoque."
             : "Ao confirmar este pedido, as peças abaixo serão debitadas automaticamente do estoque da loja:"
         }
         icon={
@@ -898,10 +1031,20 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
                 <span className="font-semibold text-text-primary">
                   {item.productName} ({item.size} · {item.color})
                 </span>
-                <Badge variant={pendingAction.type === "CANCEL" ? "neutral" : "outOfStock"}>
-                  {pendingAction.type === "CANCEL"
-                    ? `${item.quantity} un.`
-                    : `-${item.quantity} un. do estoque`}
+                <Badge
+                  variant={
+                    pendingAction.type === "CONFIRM"
+                      ? "outOfStock"
+                      : isCancellingConfirmed
+                        ? "available"
+                        : "neutral"
+                  }
+                >
+                  {pendingAction.type === "CONFIRM"
+                    ? `-${item.quantity} un. do estoque`
+                    : isCancellingConfirmed
+                      ? `+${item.quantity} un. ao estoque`
+                      : `${item.quantity} un.`}
                 </Badge>
               </div>
             ))}

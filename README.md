@@ -42,7 +42,8 @@ A solução entrega uma vitrine online _mobile-first_ integrada a um painel admi
    - Cadastro, edição, destaque e ocultação/reativação de produtos.
    - Upload de fotos (`JPG`, `PNG`, `WEBP` até 10 MB), definição de capa e ordenação de galeria.
    - Cadastro de cores na paleta da loja (sólida, bicolor ou estampa) e gestão rápida de estoque por grade.
-   - Listagem de pedidos por status (`Pendente`, `Confirmado`, `Cancelado`) com **baixa automática e atômica de estoque** na confirmação.
+   - Listagem de pedidos por status (`Pendente`, `Confirmado`, `Cancelado`) e origem (`Loja Física`, `WhatsApp`) com **baixa automática e atômica de estoque** na confirmação.
+   - Registro de vendas da loja física e negociações pelo painel (confirmadas na hora ou pendentes), com desconto em R$ ou %, observação, edição com ajuste de estoque pela diferença, cancelamento com estorno e "Copiar resumo" para a cliente.
 6. **Guia de medidas e tamanhos** dedicado para busto/tórax e cintura/quadril.
 
 ### Fora do Escopo do MVP
@@ -135,14 +136,16 @@ MVP-MeninaMulher/
 
 ### Painel da Empresária (`ADMIN`)
 
-| Rota                          | Tela                     | Descrição                                                               |
-| ----------------------------- | ------------------------ | ----------------------------------------------------------------------- |
-| `/painel/login`               | `AdminLoginScreen`       | Autenticação exclusiva da empresária                                    |
-| `/painel/pedidos`             | `AdminOrdersScreen`      | Gestão de pedidos por status, confirmação com baixa de estoque e recusa |
-| `/painel/produtos`            | `AdminProductsScreen`    | Listagem completa do catálogo (ativos e ocultos), busca e visibilidade  |
-| `/painel/produtos/novo`       | `AdminProductFormScreen` | Cadastro de peça, fotos, categoria, preço e grade inicial               |
-| `/painel/produtos/:id/editar` | `AdminProductFormScreen` | Edição de dados cadastrais, galeria de imagens e variações              |
-| `/painel/estoque`             | `AdminStockScreen`       | Ajuste rápido de quantidades em estoque por tamanho e cor               |
+| Rota                          | Tela                     | Descrição                                                                                                           |
+| ----------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `/painel/login`               | `AdminLoginScreen`       | Autenticação exclusiva da empresária                                                                                |
+| `/painel/pedidos`             | `AdminOrdersScreen`      | Gestão de pedidos por status e origem, confirmação com baixa de estoque, cancelamento com estorno e cópia do resumo |
+| `/painel/pedidos/novo`        | `AdminOrderFormScreen`   | Registro de venda da loja física ou do WhatsApp, com desconto e observação                                          |
+| `/painel/pedidos/:id/editar`  | `AdminOrderFormScreen`   | Edição de pedido pendente ou confirmado (o estoque acompanha a diferença)                                           |
+| `/painel/produtos`            | `AdminProductsScreen`    | Listagem completa do catálogo (ativos e ocultos), busca e visibilidade                                              |
+| `/painel/produtos/novo`       | `AdminProductFormScreen` | Cadastro de peça, fotos, categoria, preço e grade inicial                                                           |
+| `/painel/produtos/:id/editar` | `AdminProductFormScreen` | Edição de dados cadastrais, galeria de imagens e variações                                                          |
+| `/painel/estoque`             | `AdminStockScreen`       | Ajuste rápido de quantidades em estoque por tamanho e cor                                                           |
 
 ---
 
@@ -292,10 +295,12 @@ Em pushes na branch `main`, o workflow [`.github/workflows/deploy.yml`](./.githu
 ### Pedidos Públicos e Administrativos (`POST /api/orders`, `PBI #31`, `PBI #33` e `PBI #98`)
 
 - `POST /api/orders` — Registra pedido `PENDING` antes do redirecionamento ao WhatsApp (Público, _rate-limited_). Recebe `{ items: [{ variantId, quantity }], customerName?, customerPhone? }` (nome até 120 caracteres; telefone com 10 a 13 dígitos, guardado só com dígitos), agrega itens repetidos, calcula preços exclusivamente no servidor e valida peça ativa e saldo disponível (`201 Created`, `400`, `404` ou `422`).
-- `GET /api/admin/orders` — Lista pedidos ordenados por `createdAt desc` com filtro `?status=PENDING|CONFIRMED|CANCELLED` e paginação `?page=1&limit=20` (`ADMIN` — `RF14`, `RNF06`).
-- `GET /api/admin/orders/:id` — Consulta os detalhes e itens de um pedido específico (`ADMIN` — `RF14`).
+- `GET /api/admin/orders` — Lista pedidos ordenados por `createdAt desc` com filtros `?status=PENDING|CONFIRMED|CANCELLED` e `?origin=WHATSAPP|IN_STORE` e paginação `?page=1&limit=20` (`ADMIN` — `RF14`, `RNF06`).
+- `GET /api/admin/orders/:id` — Consulta os detalhes e itens de um pedido específico (`ADMIN` — `RF14`). Todo pedido traz `origin`, `notes`, `discountType`, `discountValue` e `discountAmount` (desconto em R$ já abatido de `totalAmount`).
+- `POST /api/admin/orders` — Registra pedido pelo painel (`PBI #362`). Recebe `{ items: [{ variantId, quantity }], status?, origin?, customerName?, customerPhone?, notes?, discountType?, discountValue? }`: `status` `CONFIRMED` (padrão, com baixa atômica do estoque) ou `PENDING`; `origin` `IN_STORE` (padrão) ou `WHATSAPP`; `notes` até 280 caracteres; desconto `FIXED` (R$, até o subtotal) ou `PERCENT` (0 a 100). Aceita produto oculto com saldo. Responde `201`, `400`, `404`, `422` (saldo insuficiente) ou `409 INSUFFICIENT_STOCK` (saldo consumido por outra venda no mesmo instante) (`ADMIN` — `RF13`, `RF14`, `RNF09`).
+- `PUT /api/admin/orders/:id` — Edita pedido `PENDING` ou `CONFIRMED` com o mesmo corpo (sem `status`); campos ausentes ficam como estão e os itens são regravados. Peças que já estavam no pedido mantêm o `unitPrice` original. Em `CONFIRMED`, ajusta o estoque pela diferença por variação na mesma transação. Pedido `CANCELLED` responde `409 STATUS_CHANGED` (`ADMIN` — `RF13`, `RNF09`).
 - `PATCH /api/admin/orders/:id/confirm` — Confirma um pedido `PENDING` (`PENDING -> CONFIRMED`), debitando o estoque de todas as variações em transação atômica (`$transaction`) e emitindo log `ORDER_STATUS_CHANGE`. Em conflito, retorna `409 Conflict` estruturado `{ error, code }` com `code: "INSUFFICIENT_STOCK" | "STATUS_CHANGED"` (`ADMIN` — `RF15`, `RNF09`).
-- `PATCH /api/admin/orders/:id/cancel` — Cancela um pedido `PENDING` (`PENDING -> CANCELLED`) sem alterar o estoque, ou retorna `409 Conflict` (`code: "STATUS_CHANGED"`) caso já tenha sido finalizado (`ADMIN` — `RF15`).
+- `PATCH /api/admin/orders/:id/cancel` — Cancela um pedido `PENDING` sem alterar o estoque ou um `CONFIRMED` devolvendo todas as peças ao estoque na mesma transação (`PBI #362`); pedido já cancelado retorna `409 Conflict` (`code: "STATUS_CHANGED"`) (`ADMIN` — `RF15`, `RNF09`).
 - `PATCH /api/admin/orders/:id/customer` — Preenche ou corrige o nome e o telefone opcionais da cliente em qualquer status; `null` apaga o campo (`ADMIN` — `RNF06`, `Task #321`).
 
 ---

@@ -3,6 +3,9 @@ import { clearAdminSession, getAdminSession } from "./authApi";
 
 export type OrderStatus = "PENDING" | "CONFIRMED" | "CANCELLED";
 export type OrderStatusFilter = "ALL" | OrderStatus;
+/** Catálogo online (WhatsApp) ou venda registrada no painel (PBI #362). */
+export type OrderOrigin = "WHATSAPP" | "IN_STORE";
+export type DiscountType = "FIXED" | "PERCENT";
 
 export interface AdminOrderItem {
   id: string;
@@ -22,10 +25,28 @@ export interface AdminOrder {
   customerName: string | null;
   /** Telefone opcional, só dígitos (RNF06 / Task #321). */
   customerPhone: string | null;
+  origin: OrderOrigin;
+  notes: string | null;
+  discountType: DiscountType | null;
+  /** O que foi digitado: R$ (FIXED) ou % (PERCENT). */
+  discountValue: number | null;
+  /** Desconto em R$ já abatido de `totalAmount`. */
+  discountAmount: number;
   totalAmount: number;
   items: AdminOrderItem[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** Corpo de criação e edição pelo painel; `status` só vale na criação. */
+export interface AdminOrderPayload {
+  items: CreateOrderItemPayload[];
+  customerName: string | null;
+  notes: string | null;
+  origin: OrderOrigin;
+  discountType: DiscountType | null;
+  discountValue: number | null;
+  status?: "CONFIRMED" | "PENDING";
 }
 
 export interface CreateOrderItemPayload {
@@ -60,6 +81,7 @@ export interface PaginatedOrdersResult {
 
 export interface GetAdminOrdersParams {
   status?: OrderStatusFilter;
+  origin?: OrderOrigin;
   page?: number;
   limit?: number;
 }
@@ -89,9 +111,14 @@ export class OrdersApiError extends Error {
   }
 }
 
-type RawOrder = Omit<AdminOrder, "totalAmount" | "items" | "customerName" | "customerPhone"> & {
+type RawOrder = Pick<AdminOrder, "id" | "orderNumber" | "status" | "createdAt" | "updatedAt"> & {
   customerName?: string | null;
   customerPhone?: string | null;
+  origin?: string;
+  notes?: string | null;
+  discountType?: string | null;
+  discountValue?: string | number | null;
+  discountAmount?: string | number;
   totalAmount: string | number;
   items?: Array<Omit<AdminOrderItem, "unitPrice"> & { unitPrice: string | number }>;
 };
@@ -135,6 +162,12 @@ function normalizeOrder(raw: RawOrder): AdminOrder {
     status: raw.status,
     customerName: optionalText(raw.customerName),
     customerPhone: optionalText(raw.customerPhone),
+    origin: raw.origin === "IN_STORE" ? "IN_STORE" : "WHATSAPP",
+    notes: optionalText(raw.notes),
+    discountType:
+      raw.discountType === "FIXED" || raw.discountType === "PERCENT" ? raw.discountType : null,
+    discountValue: raw.discountValue == null ? null : toNumber(raw.discountValue),
+    discountAmount: toNumber(raw.discountAmount),
     totalAmount: toNumber(raw.totalAmount),
     items: Array.isArray(raw.items)
       ? raw.items.map((item) => ({
@@ -156,6 +189,9 @@ function buildOrdersUrl(params: GetAdminOrdersParams = {}): string {
   const query = new URLSearchParams();
   if (params.status && params.status !== "ALL") {
     query.set("status", params.status);
+  }
+  if (params.origin) {
+    query.set("origin", params.origin);
   }
   if (params.page !== undefined && Number.isFinite(params.page) && params.page > 0) {
     query.set("page", String(Math.trunc(params.page)));
@@ -284,6 +320,49 @@ export function getOrderStatusMeta(status: OrderStatus): { label: string; varian
   return ORDER_STATUS_META[status] ?? { label: String(status || "—"), variant: "neutral" };
 }
 
+const ORDER_ORIGIN_META: Record<OrderOrigin, { label: string; variant: BadgeVariant }> = {
+  IN_STORE: { label: "Loja Física", variant: "blush" },
+  WHATSAPP: { label: "WhatsApp", variant: "neutral" },
+};
+
+export function getOrderOriginMeta(origin: OrderOrigin): { label: string; variant: BadgeVariant } {
+  return ORDER_ORIGIN_META[origin] ?? ORDER_ORIGIN_META.WHATSAPP;
+}
+
+const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+/** Texto do pedido para colar no WhatsApp da cliente (botão "Copiar resumo", PBI #362). */
+export function buildOrderSummaryText(order: AdminOrder): string {
+  const subtotal = order.totalAmount + order.discountAmount;
+  const lines = [
+    `Pedido ${formatOrderNumber(order.orderNumber)} - Menina Mulher`,
+    ...(order.customerName ? [`Cliente: ${order.customerName}`] : []),
+    "",
+    ...order.items.map(
+      (item) =>
+        `${item.quantity}x ${item.productName} (${item.size} / ${item.color}) - ${BRL.format(
+          item.quantity * item.unitPrice
+        )}`
+    ),
+    "",
+  ];
+  if (order.discountAmount > 0) {
+    const percent =
+      order.discountType === "PERCENT" && order.discountValue !== null
+        ? ` (${String(order.discountValue).replace(".", ",")}%)`
+        : "";
+    lines.push(
+      `Subtotal: ${BRL.format(subtotal)}`,
+      `Desconto${percent}: -${BRL.format(order.discountAmount)}`
+    );
+  }
+  lines.push(`Total: ${BRL.format(order.totalAmount)}`);
+  if (order.notes) {
+    lines.push(`Obs.: ${order.notes}`);
+  }
+  return lines.join("\n");
+}
+
 export async function getAdminOrders(
   params: GetAdminOrdersParams = {}
 ): Promise<PaginatedOrdersResult> {
@@ -354,8 +433,8 @@ export async function confirmAdminOrder(orderId: string): Promise<AdminOrder> {
 }
 
 /**
- * Cancela um pedido pendente (`PATCH /api/admin/orders/:id/cancel`) sem debitar estoque
- * (`PBI #98` / `PBI #31` — `RF15`).
+ * Cancela um pedido (`PATCH /api/admin/orders/:id/cancel`): pendente não mexe no estoque; confirmado
+ * devolve as peças ao estoque (`PBI #98` / `PBI #362` — `RF15`).
  */
 export async function cancelAdminOrder(orderId: string): Promise<AdminOrder> {
   const cleanId = orderId.trim();
@@ -368,7 +447,7 @@ export async function cancelAdminOrder(orderId: string): Promise<AdminOrder> {
     { method: "PATCH" },
     {
       validationMessage: "ID do pedido inválido para cancelamento.",
-      conflictMessage: "Não é possível cancelar um pedido que já foi finalizado.",
+      conflictMessage: "Não é possível cancelar um pedido que já foi cancelado.",
       unknownMessage: "Não foi possível cancelar o pedido. Tente novamente.",
     }
   );
@@ -424,6 +503,79 @@ export async function createPublicOrder(
   }
 
   return normalizeOrder(rawBody as RawOrder);
+}
+
+function parseOrderBody(rawBody: unknown, unexpectedMessage: string): AdminOrder {
+  if (!rawBody || typeof rawBody !== "object" || !("id" in rawBody)) {
+    throw new OrdersApiError("UNKNOWN", unexpectedMessage, 200);
+  }
+  return normalizeOrder(rawBody as RawOrder);
+}
+
+function cleanOrderId(orderId: string): string {
+  const cleanId = orderId.trim();
+  if (!cleanId) {
+    throw new OrdersApiError("VALIDATION", "ID do pedido inválido.", 400);
+  }
+  return encodeURIComponent(cleanId);
+}
+
+/** Detalhes de um pedido (`GET /api/admin/orders/:id`), usado na tela de edição. */
+export async function getAdminOrderById(orderId: string): Promise<AdminOrder> {
+  const rawBody = await fetchAdminOrdersApi(
+    `/api/admin/orders/${cleanOrderId(orderId)}`,
+    {},
+    {
+      validationMessage: "ID do pedido inválido.",
+      unknownMessage: "Não foi possível carregar o pedido. Tente de novo.",
+    }
+  );
+  return parseOrderBody(rawBody, "Resposta inesperada ao carregar o pedido.");
+}
+
+/**
+ * Registra uma venda pelo painel (`POST /api/admin/orders`, PBI #362). Confirmado já baixa o estoque.
+ */
+export async function createAdminOrder(payload: AdminOrderPayload): Promise<AdminOrder> {
+  const rawBody = await fetchAdminOrdersApi(
+    "/api/admin/orders",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    {
+      validationMessage: "Confira as peças, as quantidades e o desconto.",
+      notFoundMessage: "Uma das peças escolhidas não existe mais.",
+      unknownMessage: "Não foi possível registrar o pedido. Tente novamente.",
+    }
+  );
+  return parseOrderBody(rawBody, "Resposta inesperada ao registrar o pedido.");
+}
+
+/**
+ * Edita um pedido pendente ou confirmado (`PUT /api/admin/orders/:id`). Em confirmado, a API
+ * ajusta o estoque pela diferença.
+ */
+export async function updateAdminOrder(
+  orderId: string,
+  payload: Omit<AdminOrderPayload, "status">
+): Promise<AdminOrder> {
+  const rawBody = await fetchAdminOrdersApi(
+    `/api/admin/orders/${cleanOrderId(orderId)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    {
+      validationMessage: "Confira as peças, as quantidades e o desconto.",
+      notFoundMessage: "Pedido não encontrado.",
+      conflictMessage: "O pedido mudou enquanto você editava. Atualize e tente de novo.",
+      unknownMessage: "Não foi possível salvar o pedido. Tente novamente.",
+    }
+  );
+  return parseOrderBody(rawBody, "Resposta inesperada ao salvar o pedido.");
 }
 
 /**

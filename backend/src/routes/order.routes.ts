@@ -14,6 +14,9 @@ adminOrderRoutes.use(requireAdminAuth);
 // Rotas administrativas de pedidos em /api/admin/orders (PBI #31 - RF14, RF15, RNF05)
 adminOrderRoutes.get("/", orderController.list);
 adminOrderRoutes.get("/:id", orderController.getById);
+// Venda registrada pelo painel e edição com ajuste de estoque (PBI #362)
+adminOrderRoutes.post("/", orderController.createAdmin);
+adminOrderRoutes.put("/:id", orderController.update);
 adminOrderRoutes.patch("/:id/confirm", orderController.confirm);
 adminOrderRoutes.patch("/:id/cancel", orderController.cancel);
 // Nome e telefone da cliente editáveis pela empresária (Task #321 — RNF06)

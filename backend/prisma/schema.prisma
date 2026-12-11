@@ -20,6 +20,18 @@ enum OrderStatus {
   CANCELLED
 }
 
+// Origem do pedido: catálogo online (WhatsApp) ou venda registrada no painel (PBI #362)
+enum OrderOrigin {
+  WHATSAPP
+  IN_STORE
+}
+
+// Desconto do pedido: valor fixo em R$ ou percentual (PBI #362)
+enum DiscountType {
+  FIXED
+  PERCENT
+}
+
 // Tipo visual da bolinha de cor na paleta fechada (RF04, RF13, RNF04, RNF07)
 enum ColorVisualType {
   SOLID
@@ -115,17 +127,24 @@ model ProductVariant {
 
 // Pedidos enviados ao WhatsApp (RF08, RF14, RF15, RNF06 - nome e telefone opcionais, só para identificar o pedido)
 model Order {
-  id            String      @id @default(uuid())
-  orderNumber   Int         @unique @default(autoincrement())
-  customerName  String?
-  customerPhone String?
-  status        OrderStatus @default(PENDING)
-  totalAmount   Decimal     @db.Decimal(10, 2)
-  items         OrderItem[]
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  id             String        @id @default(uuid())
+  orderNumber    Int           @unique @default(autoincrement())
+  customerName   String?
+  customerPhone  String?
+  status         OrderStatus   @default(PENDING)
+  origin         OrderOrigin   @default(WHATSAPP)
+  notes          String?
+  // discountValue guarda o que foi digitado (R$ ou %); discountAmount, o valor em R$ já abatido do total
+  discountType   DiscountType?
+  discountValue  Decimal?      @db.Decimal(10, 2)
+  discountAmount Decimal       @default(0) @db.Decimal(10, 2)
+  totalAmount    Decimal       @db.Decimal(10, 2)
+  items          OrderItem[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   @@index([status, createdAt])
+  @@index([origin, status, createdAt])
 }
 
 // Itens de cada pedido com snapshot de preço unitário (RF07, RF08, RF14, RF15)
