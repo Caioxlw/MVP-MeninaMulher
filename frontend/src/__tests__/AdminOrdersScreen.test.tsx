@@ -412,7 +412,7 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     Element.prototype.scrollIntoView = originalScrollIntoView;
   });
 
-  it("exibe Confirmar Pedido e Cancelar Pedido apenas nos pedidos PENDING, com área de toque >= 44px (RNF07)", async () => {
+  it("exibe Confirmar só em PENDING, Editar e Cancelar em PENDING e CONFIRMED e Copiar resumo em todos, com área de toque >= 44px (RNF07, PBI #362)", async () => {
     stubAdminOrdersFetch(
       vi
         .fn()
@@ -433,10 +433,16 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
       expect((btn as HTMLButtonElement).disabled).toBe(false);
     }
 
-    for (const orderId of ["ord-42", "ord-19"]) {
-      const actions = screen.getByTestId(`order-actions-${orderId}`);
-      expect(within(actions).queryByRole("button")).toBeNull();
-    }
+    const buttonNames = (orderId: string) =>
+      within(screen.getByTestId(`order-actions-${orderId}`))
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label"));
+    expect(buttonNames("ord-42")).toEqual([
+      "Copiar resumo do pedido #0042",
+      "Editar pedido #0042",
+      "Cancelar pedido #0042",
+    ]);
+    expect(buttonNames("ord-19")).toEqual(["Copiar resumo do pedido #0019"]);
   });
 
   it("confirma em 2 cliques: abre o modal com as peças a debitar, envia o PATCH só no 2º clique e atualiza o card na aba Todos (RNF04, US12)", async () => {
@@ -481,12 +487,16 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     const [, patchInit] = fetchMock.mock.calls[2] as [string, RequestInit];
     expect((patchInit.headers as Record<string, string>).Authorization).toMatch(/^Bearer .+/);
 
-    // Modal fechado, card atualizado e sem botões de ação
+    // Modal fechado, card atualizado e sem o botão de confirmar
     expect(screen.queryByRole("dialog")).toBeNull();
     const updatedCard = screen.getByTestId("order-card-ord-1");
     expect(updatedCard.getAttribute("data-order-status")).toBe("CONFIRMED");
     expect(within(updatedCard).getByText("Confirmado")).toBeDefined();
-    expect(within(screen.getByTestId("order-actions-ord-1")).queryByRole("button")).toBeNull();
+    expect(
+      within(screen.getByTestId("order-actions-ord-1")).queryByRole("button", {
+        name: "Confirmar pedido #0001",
+      })
+    ).toBeNull();
 
     // Alerta de sucesso acessível, sem interromper o leitor de tela, rolado e focado
     const successAlert = within(feedback).getByRole("status");
@@ -535,7 +545,11 @@ describe("AdminOrdersScreen — Confirmação e cancelamento de pedidos (Task #3
     const updatedCard = screen.getByTestId("order-card-ord-1");
     expect(updatedCard.getAttribute("data-order-status")).toBe("CANCELLED");
     expect(within(updatedCard).getByText("Cancelado")).toBeDefined();
-    expect(within(screen.getByTestId("order-actions-ord-1")).queryByRole("button")).toBeNull();
+    expect(
+      within(screen.getByTestId("order-actions-ord-1"))
+        .getAllByRole("button")
+        .map((button) => button.textContent)
+    ).toEqual(["Copiar resumo"]);
 
     const successAlert = within(feedback).getByRole("status");
     expect(within(successAlert).getByText("Pedido #0001 cancelado")).toBeDefined();
@@ -1063,5 +1077,132 @@ describe("AdminOrdersScreen — customerName e busca por cliente ou número (Tas
     expect(screen.getByTestId("order-card-ord-101")).toBeDefined();
     expect(screen.queryByTestId("order-card-ord-2")).toBeNull();
     expect(screen.getByText("1 de 2 pedidos")).toBeDefined();
+  });
+});
+
+const ORDER_IN_STORE = {
+  ...ORDER_NEWER_CONFIRMED,
+  id: "ord-50",
+  orderNumber: 50,
+  origin: "IN_STORE",
+  customerName: "Bia",
+  notes: "Pagou no Pix",
+  discountType: "PERCENT",
+  discountValue: "10",
+  discountAmount: "24.98",
+  totalAmount: "224.82",
+};
+
+describe("AdminOrdersScreen — vendas do painel: origem, edição, estorno e resumo (PBI #362 / Task #367)", () => {
+  beforeEach(() => {
+    seedDemoAdminSession();
+  });
+
+  afterEach(() => {
+    cleanup();
+    clearAdminSession();
+    vi.unstubAllGlobals();
+  });
+
+  it("cancelar pedido confirmado avisa do estorno e tira o card da aba Confirmados", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_NEWER_CONFIRMED])))
+      .mockResolvedValueOnce(
+        jsonResponse({ ...ORDER_NEWER_CONFIRMED, status: "CANCELLED", updatedAt: "2026-11-21" })
+      );
+    stubAdminOrdersFetch(fetchMock);
+
+    renderAdminOrdersRoute([`${ROUTES.admin.orders}?status=CONFIRMED`]);
+    const card = await findOrderCard("ord-42");
+    fireEvent.click(within(card).getByRole("button", { name: "Cancelar pedido #0042" }));
+
+    const dialog = getActionDialog();
+    expect(dialog.getAttribute("aria-label")).toBe("Cancelar Pedido Confirmado?");
+    expect(within(dialog).getByText(/voltam automaticamente para o estoque/)).toBeDefined();
+    expect(within(dialog).getByText("+2 un. ao estoque")).toBeDefined();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sim, Cancelar Pedido" }));
+
+    const feedback = await screen.findByTestId("order-action-feedback");
+    expect(within(feedback).getByText(/as peças voltaram para o estoque/)).toBeDefined();
+    expect(fetchCalls(fetchMock)[1]).toEqual(["/api/admin/orders/ord-42/cancel", "PATCH"]);
+    expect(screen.queryByTestId("order-card-ord-42")).toBeNull();
+  });
+
+  it("filtra por origem e mostra origem, desconto e observação no card", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_OLDER_PENDING])))
+      .mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_IN_STORE])));
+    stubAdminOrdersFetch(fetchMock);
+
+    renderAdminOrdersRoute();
+    const pendingCard = await findOrderCard("ord-1");
+    expect(within(pendingCard).getByText("WhatsApp")).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText("Origem"), { target: { value: "IN_STORE" } });
+
+    const card = await findOrderCard("ord-50");
+    expect(fetchCalls(fetchMock)[1]).toEqual([
+      "/api/admin/orders?status=PENDING&origin=IN_STORE",
+      "GET",
+    ]);
+    expect(within(card).getByText("Loja Física")).toBeDefined();
+    expect(within(card).getByText("Desconto (10%)")).toBeDefined();
+    expect(within(card).getByText("Pagou no Pix")).toBeDefined();
+  });
+
+  it("copia o resumo do pedido para colar no WhatsApp", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    stubAdminOrdersFetch(
+      vi.fn().mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_IN_STORE])))
+    );
+
+    renderAdminOrdersRoute([`${ROUTES.admin.orders}?status=CONFIRMED`]);
+    const card = await findOrderCard("ord-50");
+    fireEvent.click(within(card).getByRole("button", { name: "Copiar resumo do pedido #0050" }));
+
+    expect(await screen.findByText("Resumo do pedido #0050 copiado")).toBeDefined();
+    const text = String(writeText.mock.calls[0]?.[0]).replace(/\u00a0/g, " ");
+    expect(text).toBe(
+      [
+        "Pedido #0050 - Menina Mulher",
+        "Cliente: Bia",
+        "",
+        "2x Baby Doll Cetim Vinho (G / Vinho) - R$ 249,80",
+        "",
+        "Subtotal: R$ 249,80",
+        "Desconto (10%): -R$ 24,98",
+        "Total: R$ 224,82",
+        "Obs.: Pagou no Pix",
+      ].join("\n")
+    );
+  });
+
+  it("volta do formulário com o aviso de sucesso e na aba do pedido salvo", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(paginatedBody([ORDER_IN_STORE])));
+    stubAdminOrdersFetch(fetchMock);
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: ROUTES.admin.orders,
+            state: {
+              flashMessage: "Pedido #0050 registrado e estoque atualizado.",
+              status: "CONFIRMED",
+            },
+          },
+        ]}
+      >
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Pedido #0050 registrado e estoque atualizado.")).toBeDefined();
+    await findOrderCard("ord-50");
+    expect(fetchCalls(fetchMock)[0]).toEqual(["/api/admin/orders?status=CONFIRMED", "GET"]);
   });
 });

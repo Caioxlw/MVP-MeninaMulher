@@ -81,6 +81,7 @@ export interface PaginatedOrdersResult {
 
 export interface GetAdminOrdersParams {
   status?: OrderStatusFilter;
+  origin?: OrderOrigin;
   page?: number;
   limit?: number;
 }
@@ -188,6 +189,9 @@ function buildOrdersUrl(params: GetAdminOrdersParams = {}): string {
   const query = new URLSearchParams();
   if (params.status && params.status !== "ALL") {
     query.set("status", params.status);
+  }
+  if (params.origin) {
+    query.set("origin", params.origin);
   }
   if (params.page !== undefined && Number.isFinite(params.page) && params.page > 0) {
     query.set("page", String(Math.trunc(params.page)));
@@ -316,6 +320,49 @@ export function getOrderStatusMeta(status: OrderStatus): { label: string; varian
   return ORDER_STATUS_META[status] ?? { label: String(status || "—"), variant: "neutral" };
 }
 
+const ORDER_ORIGIN_META: Record<OrderOrigin, { label: string; variant: BadgeVariant }> = {
+  IN_STORE: { label: "Loja Física", variant: "blush" },
+  WHATSAPP: { label: "WhatsApp", variant: "neutral" },
+};
+
+export function getOrderOriginMeta(origin: OrderOrigin): { label: string; variant: BadgeVariant } {
+  return ORDER_ORIGIN_META[origin] ?? ORDER_ORIGIN_META.WHATSAPP;
+}
+
+const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+/** Texto do pedido para colar no WhatsApp da cliente (botão "Copiar resumo", PBI #362). */
+export function buildOrderSummaryText(order: AdminOrder): string {
+  const subtotal = order.totalAmount + order.discountAmount;
+  const lines = [
+    `Pedido ${formatOrderNumber(order.orderNumber)} - Menina Mulher`,
+    ...(order.customerName ? [`Cliente: ${order.customerName}`] : []),
+    "",
+    ...order.items.map(
+      (item) =>
+        `${item.quantity}x ${item.productName} (${item.size} / ${item.color}) - ${BRL.format(
+          item.quantity * item.unitPrice
+        )}`
+    ),
+    "",
+  ];
+  if (order.discountAmount > 0) {
+    const percent =
+      order.discountType === "PERCENT" && order.discountValue !== null
+        ? ` (${String(order.discountValue).replace(".", ",")}%)`
+        : "";
+    lines.push(
+      `Subtotal: ${BRL.format(subtotal)}`,
+      `Desconto${percent}: -${BRL.format(order.discountAmount)}`
+    );
+  }
+  lines.push(`Total: ${BRL.format(order.totalAmount)}`);
+  if (order.notes) {
+    lines.push(`Obs.: ${order.notes}`);
+  }
+  return lines.join("\n");
+}
+
 export async function getAdminOrders(
   params: GetAdminOrdersParams = {}
 ): Promise<PaginatedOrdersResult> {
@@ -386,8 +433,8 @@ export async function confirmAdminOrder(orderId: string): Promise<AdminOrder> {
 }
 
 /**
- * Cancela um pedido pendente (`PATCH /api/admin/orders/:id/cancel`) sem debitar estoque
- * (`PBI #98` / `PBI #31` — `RF15`).
+ * Cancela um pedido (`PATCH /api/admin/orders/:id/cancel`): pendente não mexe no estoque; confirmado
+ * devolve as peças ao estoque (`PBI #98` / `PBI #362` — `RF15`).
  */
 export async function cancelAdminOrder(orderId: string): Promise<AdminOrder> {
   const cleanId = orderId.trim();
@@ -400,7 +447,7 @@ export async function cancelAdminOrder(orderId: string): Promise<AdminOrder> {
     { method: "PATCH" },
     {
       validationMessage: "ID do pedido inválido para cancelamento.",
-      conflictMessage: "Não é possível cancelar um pedido que já foi finalizado.",
+      conflictMessage: "Não é possível cancelar um pedido que já foi cancelado.",
       unknownMessage: "Não foi possível cancelar o pedido. Tente novamente.",
     }
   );
