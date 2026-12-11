@@ -393,8 +393,8 @@ export async function fetchColors(search?: string): Promise<ColorOption[]> {
     const body = (await response.json()) as { data?: ColorOption[] };
     const list = Array.isArray(body.data) ? body.data : [];
     if (!search?.trim()) {
-      if (list.length > 0) cachedColors = list;
-      return list.length > 0 ? list : cachedColors;
+      if (list.length > 0) syncColorCache(list);
+      return cachedColors;
     }
     if (list.length > 0) syncColorCache(list);
     return list;
