@@ -687,8 +687,8 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
                 Fotos da Peça ({images.length})
               </h2>
               <p className="text-xs text-text-secondary">
-                Envie arquivos (JPG, PNG ou WEBP até 10 MB) ou adicione por link. A primeira foto é
-                a capa exibida na vitrine.
+                Selecione um arquivo (JPG, PNG ou WEBP até 10 MB) para enviar automaticamente, ou
+                adicione por link abaixo. A primeira foto é a capa exibida na vitrine.
               </p>
             </div>
 
@@ -782,7 +782,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
                 disabled={isUploadingImage}
                 onClick={() => void handleAddImageByUrl()}
               >
-                Adicionar Foto
+                Adicionar por Link
               </Button>
             </div>
           </div>

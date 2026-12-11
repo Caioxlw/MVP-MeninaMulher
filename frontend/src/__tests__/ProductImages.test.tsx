@@ -174,7 +174,7 @@ describe("Envio e Gerenciamento de Fotos Otimizadas no Painel (PBI #17 / Task #2
       fireEvent.change(screen.getByLabelText(/Texto Alternativo \(Acessibilidade\)/i), {
         target: { value: "Sutiã Renda Noir Costas" },
       });
-      fireEvent.click(screen.getByRole("button", { name: "Adicionar Foto" }));
+      fireEvent.click(screen.getByRole("button", { name: "Adicionar por Link" }));
 
       expect(await screen.findByText("Sutiã Renda Noir Costas")).toBeDefined();
       const secondCard = screen.getByTestId("product-image-card-1");
@@ -232,7 +232,7 @@ describe("Envio e Gerenciamento de Fotos Otimizadas no Painel (PBI #17 / Task #2
       fireEvent.change(screen.getByLabelText(/Link \(URL\) da Foto/i), {
         target: { value: "https://cdn.meninamulher.com/body-rubi.webp" },
       });
-      fireEvent.click(screen.getByRole("button", { name: "Adicionar Foto" }));
+      fireEvent.click(screen.getByRole("button", { name: "Adicionar por Link" }));
 
       expect(await screen.findByTestId("product-image-card-0")).toBeDefined();
 

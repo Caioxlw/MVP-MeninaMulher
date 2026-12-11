@@ -84,7 +84,7 @@ describe("Task #113 — Tema Menina Mulher e Estrutura de Rotas (Loja e Painel)"
     expect(ROUTES.admin.root.startsWith("/painel")).toBe(true);
 
     const adminCases = [
-      { path: ROUTES.admin.root, expectedHeading: "Gestão de Pedidos" },
+      { path: ROUTES.admin.root, expectedHeading: "Visão Geral do Painel" },
       { path: ROUTES.admin.login, expectedHeading: "Boas-vindas ao Painel de Gestão" },
       { path: ROUTES.admin.orders, expectedHeading: "Gestão de Pedidos" },
       { path: ROUTES.admin.products, expectedHeading: "Catálogo e Cadastro de Produtos" },
