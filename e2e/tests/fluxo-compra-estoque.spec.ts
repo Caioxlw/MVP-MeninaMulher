@@ -50,12 +50,12 @@ test.describe("Fluxo de compra até a baixa de estoque (PBI #34)", () => {
     });
     const { url, text } = await getLastWhatsAppMessage(page);
     expect(url).toMatch(/^https:\/\/wa\.me\/\d{12,13}\?text=/);
-    expect(text).toContain("Aqui é *Amanda Ferreira* e gostaria de fazer o pedido:");
-    expect(text).toContain(`🛍️ *Pedido:* #${orderNumber}`);
+    expect(text).toContain("Olá! Aqui é *Amanda Ferreira* e gostaria de fazer o pedido:");
+    expect(text).toContain(`*Pedido:* #${orderNumber}`);
     expect(text).toContain("• 2x Conjunto Renda Aurora (Vermelho Rubi, Tam P) — *R$ 179,80*");
-    expect(text).toContain("📦 *Quantidade total:* 2 peças");
-    expect(text).toContain("💳 *Pagamento:* Combinar no WhatsApp");
-    expect(text).toContain("💖 *Total:* *R$ 179,80*");
+    expect(text).toContain("• Quantidade total: 2 peças");
+    expect(text).toContain("• Pagamento: Combinar no WhatsApp");
+    expect(text).toContain("*Total do pedido:* *R$ 179,80*");
 
     // Pedido fica pendente e o estoque ainda não muda (RF14)
     const pending = await getOrderByNumber(orderNumber);
@@ -102,8 +102,8 @@ test.describe("Fluxo de compra até a baixa de estoque (PBI #34)", () => {
     // Sem nome e telefone: o pedido não guarda dado pessoal (RNF06)
     const { orderNumber } = await sendBagToWhatsApp(page);
     const { text } = await getLastWhatsAppMessage(page);
-    expect(text).toContain("💋 *Olá, Menina Mulher Lingerie!* ✨");
-    expect(text).toContain("Gostaria de fazer o pedido:");
+    expect(text).toContain("*Menina Mulher Lingerie*");
+    expect(text).toContain("Olá! Gostaria de fazer o pedido:");
 
     const pending = await getOrderByNumber(orderNumber);
     expect(pending.customerName).toBeNull();

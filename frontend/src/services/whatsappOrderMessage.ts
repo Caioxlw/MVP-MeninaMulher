@@ -179,8 +179,8 @@ export function buildWhatsAppOrderMessageLines(input: WhatsAppOrderMessageInput)
   const hasOrderNumber =
     input.orderNumber !== undefined && String(input.orderNumber).trim().length > 0;
   const orderLine = hasOrderNumber
-    ? `🛍️ *Pedido:* ${formatOrderNumberTag(input.orderNumber)}`
-    : `🛍️ *Pedido:* ${ORDER_NUMBER_PENDING_LABEL}`;
+    ? `*Pedido:* ${formatOrderNumberTag(input.orderNumber)}`
+    : `*Pedido:* ${ORDER_NUMBER_PENDING_LABEL}`;
   const totalPiecesLabel = calculatedTotalCount === 1 ? "1 peça" : `${calculatedTotalCount} peças`;
   const shippingText = input.shippingLabel?.trim() || "A definir no WhatsApp";
   const paymentText = input.paymentMethod?.trim() || DEFAULT_PAYMENT_METHOD;
@@ -188,12 +188,13 @@ export function buildWhatsAppOrderMessageLines(input: WhatsAppOrderMessageInput)
   const trimmedNotes = input.notes?.trim() || "";
 
   // Com nome, a saudação já apresenta a cliente (Task #321)
+  // Usa apenas pontuação compatível com wa.me/WhatsApp Desktop (evita  em emojis fora do Win-1252)
   const customerIntroLine = trimmedCustomer
-    ? `Aqui é *${trimmedCustomer}* e gostaria de fazer o pedido:`
-    : "Gostaria de fazer o pedido:";
+    ? `Olá! Aqui é *${trimmedCustomer}* e gostaria de fazer o pedido:`
+    : "Olá! Gostaria de fazer o pedido:";
 
   const lines: string[] = [
-    "💋 *Olá, Menina Mulher Lingerie!* ✨",
+    "*Menina Mulher Lingerie*",
     customerIntroLine,
     "",
     orderLine,
@@ -206,12 +207,13 @@ export function buildWhatsAppOrderMessageLines(input: WhatsAppOrderMessageInput)
         )}*`
     ),
     "",
-    `📦 *Quantidade total:* ${totalPiecesLabel}`,
-    `🚚 *Forma de envio:* ${shippingText}`,
-    `💳 *Pagamento:* ${paymentText}`,
-    ...(trimmedNotes ? [`📝 *Obs:* ${trimmedNotes}`] : []),
+    "*Resumo:*",
+    `• Quantidade total: ${totalPiecesLabel}`,
+    `• Forma de envio: ${shippingText}`,
+    `• Pagamento: ${paymentText}`,
+    ...(trimmedNotes ? [`• Obs: ${trimmedNotes}`] : []),
     "",
-    `💖 *Total:* *${formatOrderCurrencyBRL(calculatedTotalAmount)}*`,
+    `*Total do pedido:* *${formatOrderCurrencyBRL(calculatedTotalAmount)}*`,
   ];
 
   return lines;

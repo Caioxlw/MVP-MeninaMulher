@@ -75,9 +75,9 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
       paymentMethod: "Pix",
     });
 
-    expect(lines[0]).toBe("💋 *Olá, Menina Mulher Lingerie!* ✨");
-    expect(lines[1]).toBe("Gostaria de fazer o pedido:");
-    expect(lines).toContain("🛍️ *Pedido:* #1042");
+    expect(lines[0]).toBe("*Menina Mulher Lingerie*");
+    expect(lines[1]).toBe("Olá! Gostaria de fazer o pedido:");
+    expect(lines).toContain("*Pedido:* #1042");
     expect(lines).toContain("*Peças escolhidas:*");
     const item1 = lines.find((line) => line.includes("Conjunto Renda Aurora")) ?? "";
     const item2 = lines.find((line) => line.includes("Sutiã Push-Up Pérola")) ?? "";
@@ -85,10 +85,11 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
     expect(item1).toContain("179,80*");
     expect(item2).toContain("• 1x Sutiã Push-Up Pérola (Branco, Tam G) — *R$");
     expect(item2).toContain("59,90*");
-    expect(lines).toContain("📦 *Quantidade total:* 3 peças");
-    expect(lines).toContain("🚚 *Forma de envio:* A definir no WhatsApp");
-    expect(lines).toContain("💳 *Pagamento:* Pix");
-    expect(lines[lines.length - 1]).toContain("💖 *Total:* *R$");
+    expect(lines).toContain("*Resumo:*");
+    expect(lines).toContain("• Quantidade total: 3 peças");
+    expect(lines).toContain("• Forma de envio: A definir no WhatsApp");
+    expect(lines).toContain("• Pagamento: Pix");
+    expect(lines[lines.length - 1]).toContain("*Total do pedido:* *R$");
     expect(lines[lines.length - 1]).toContain("239,70*");
 
     // Verifica singular e forma de pagamento padrão quando não informada
@@ -96,9 +97,9 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
       orderNumber: 1001,
       items: [MOCK_ITEMS[1]],
     });
-    expect(singleItemMessage).toContain("🛍️ *Pedido:* #1001");
-    expect(singleItemMessage).toContain("📦 *Quantidade total:* 1 peça");
-    expect(singleItemMessage).toContain(`💳 *Pagamento:* ${DEFAULT_PAYMENT_METHOD}`);
+    expect(singleItemMessage).toContain("*Pedido:* #1001");
+    expect(singleItemMessage).toContain("• Quantidade total: 1 peça");
+    expect(singleItemMessage).toContain(`• Pagamento: ${DEFAULT_PAYMENT_METHOD}`);
     expect(PAYMENT_METHOD_OPTIONS).toEqual([
       "Combinar no WhatsApp",
       "Pix",
@@ -111,11 +112,11 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
 
   it("sem número (prévia antes do envio), não inventa um número de pedido (Task #349)", () => {
     const lines = buildWhatsAppOrderMessageLines({ items: MOCK_ITEMS });
-    expect(lines).toContain(`🛍️ *Pedido:* ${ORDER_NUMBER_PENDING_LABEL}`);
+    expect(lines).toContain(`*Pedido:* ${ORDER_NUMBER_PENDING_LABEL}`);
     expect(lines.join("\n")).not.toMatch(/#\d+/);
 
     expect(buildWhatsAppOrderMessageLines({ orderNumber: "  ", items: MOCK_ITEMS })).toContain(
-      `🛍️ *Pedido:* ${ORDER_NUMBER_PENDING_LABEL}`
+      `*Pedido:* ${ORDER_NUMBER_PENDING_LABEL}`
     );
   });
 
@@ -127,12 +128,12 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
       notes: "  Entregar à tarde  ",
     });
 
-    expect(withFields.split("\n")[0]).toBe("💋 *Olá, Menina Mulher Lingerie!* ✨");
+    expect(withFields.split("\n")[0]).toBe("*Menina Mulher Lingerie*");
     expect(withFields.split("\n")[1]).toBe(
-      "Aqui é *Camila Ferreira* e gostaria de fazer o pedido:"
+      "Olá! Aqui é *Camila Ferreira* e gostaria de fazer o pedido:"
     );
     expect(withFields).not.toContain("Cliente:");
-    expect(withFields).toContain("📝 *Obs:* Entregar à tarde");
+    expect(withFields).toContain("• Obs: Entregar à tarde");
 
     const blankFields = buildWhatsAppOrderMessage({
       orderNumber: 1010,
@@ -141,8 +142,8 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
       notes: "",
     });
 
-    expect(blankFields.split("\n")[0]).toBe("💋 *Olá, Menina Mulher Lingerie!* ✨");
-    expect(blankFields.split("\n")[1]).toBe("Gostaria de fazer o pedido:");
+    expect(blankFields.split("\n")[0]).toBe("*Menina Mulher Lingerie*");
+    expect(blankFields.split("\n")[1]).toBe("Olá! Gostaria de fazer o pedido:");
     expect(blankFields).not.toContain("Obs:");
   });
 
@@ -283,12 +284,12 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
 
     expect(url).toMatch(/^https:\/\/wa\.me\/5581993720496\?text=/);
     const decodedText = decodeURIComponent(url.split("?text=")[1]);
-    expect(decodedText).toContain("🛍️ *Pedido:* #1042");
+    expect(decodedText).toContain("*Pedido:* #1042");
     expect(decodedText).toContain("• 2x Conjunto Renda Aurora (Vermelho Rubi, Tam M)");
-    expect(decodedText).toContain("📦 *Quantidade total:* 3 peças");
-    expect(decodedText).toContain("Aqui é *Camila* e gostaria de fazer o pedido:");
-    expect(decodedText).toContain("💳 *Pagamento:* Cartão de Crédito/Débito");
-    expect(decodedText).toContain("📝 *Obs:* Sem etiqueta");
+    expect(decodedText).toContain("• Quantidade total: 3 peças");
+    expect(decodedText).toContain("Olá! Aqui é *Camila* e gostaria de fazer o pedido:");
+    expect(decodedText).toContain("• Pagamento: Cartão de Crédito/Débito");
+    expect(decodedText).toContain("• Obs: Sem etiqueta");
     expect(decodedText).toContain("239,70");
   });
 });

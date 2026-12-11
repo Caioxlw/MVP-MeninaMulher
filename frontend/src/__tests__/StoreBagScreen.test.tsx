@@ -250,10 +250,10 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     // Antes do envio não há número: a prévia não inventa um que difira do oficial (Task #349)
     expect(screen.queryByTestId("whatsapp-order-number")).toBeNull();
     const previewBox = screen.getByTestId("whatsapp-order-preview");
-    expect(previewBox.textContent).toContain("🛍️ *Pedido:* número gerado ao enviar");
+    expect(previewBox.textContent).toContain("*Pedido:* número gerado ao enviar");
     expect(previewBox.textContent).not.toContain("#1001");
-    expect(previewBox.textContent).toContain("📦 *Quantidade total:* 3 peças");
-    expect(previewBox.textContent).toContain("💳 *Pagamento:* Combinar no WhatsApp");
+    expect(previewBox.textContent).toContain("• Quantidade total: 3 peças");
+    expect(previewBox.textContent).toContain("• Pagamento: Combinar no WhatsApp");
 
     // O nome saiu do resumo: agora fica na janela de envio
     expect(screen.queryByPlaceholderText("Ex.: Amanda Ferreira")).toBeNull();
@@ -263,7 +263,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
         target: { value: "Embalar para presente" },
       }
     );
-    expect(previewBox.textContent).toContain("📝 *Obs:* Embalar para presente");
+    expect(previewBox.textContent).toContain("• Obs: Embalar para presente");
 
     // 1º toque abre a revisão; o WhatsApp só abre ao confirmar
     fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
@@ -274,9 +274,9 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
       target: { value: "Amanda" },
     });
     const modalPreview = dialog.getByTestId("whatsapp-checkout-preview").textContent ?? "";
-    expect(modalPreview).toContain("💋 *Olá, Menina Mulher Lingerie!* ✨");
-    expect(modalPreview).toContain("Aqui é *Amanda* e gostaria de fazer o pedido:");
-    expect(modalPreview).toContain("📝 *Obs:* Embalar para presente");
+    expect(modalPreview).toContain("*Menina Mulher Lingerie*");
+    expect(modalPreview).toContain("Olá! Aqui é *Amanda* e gostaria de fazer o pedido:");
+    expect(modalPreview).toContain("• Obs: Embalar para presente");
     fireEvent.click(dialog.getByRole("button", { name: /Enviar pelo WhatsApp/ }));
 
     await waitFor(() => {
@@ -288,16 +288,16 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     expect(features).toBe("noopener,noreferrer");
 
     const decoded = decodeURIComponent(String(url).split("?text=")[1]);
-    expect(decoded).toContain("🛍️ *Pedido:* #1001");
+    expect(decoded).toContain("*Pedido:* #1001");
     expect(decoded).toContain("• 1x Sutiã Renda Floral (Preto, Tam P)");
     expect(decoded).toContain("• 2x Calcinha Algodão Doce (Rosa, Tam M)");
-    expect(decoded).toContain("📦 *Quantidade total:* 3 peças");
-    expect(decoded).toContain("🚚 *Forma de envio:* A definir no WhatsApp");
-    expect(decoded).toContain("💳 *Pagamento:* Combinar no WhatsApp");
-    expect(decoded).toContain("Aqui é *Amanda* e gostaria de fazer o pedido:");
+    expect(decoded).toContain("• Quantidade total: 3 peças");
+    expect(decoded).toContain("• Forma de envio: A definir no WhatsApp");
+    expect(decoded).toContain("• Pagamento: Combinar no WhatsApp");
+    expect(decoded).toContain("Olá! Aqui é *Amanda* e gostaria de fazer o pedido:");
     expect(decoded).not.toContain("Cliente:");
-    expect(decoded).toContain("📝 *Obs:* Embalar para presente");
-    expect(decoded).toContain("💖 *Total:* *R$");
+    expect(decoded).toContain("• Obs: Embalar para presente");
+    expect(decoded).toContain("*Total do pedido:* *R$");
     expect(decoded).toContain("199,70*");
     expect(screen.queryByRole("dialog")).toBeNull();
 
@@ -343,7 +343,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     });
 
     const decoded = decodeURIComponent(String(openSpy.mock.calls[0][0]).split("?text=")[1]);
-    expect(decoded).toContain("🛍️ *Pedido:* #42");
+    expect(decoded).toContain("*Pedido:* #42");
     expect(screen.getByTestId("whatsapp-sent-confirmation").textContent).toContain(
       "Pedido #42 pronto para envio no WhatsApp!"
     );
@@ -391,7 +391,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     });
     const sentUrl = String(openSpy.mock.calls[0][0]);
     expect(sentUrl).toMatch(/^https:\/\/wa\.me\/5581999295127\?text=/);
-    expect(decodeURIComponent(sentUrl.split("?text=")[1])).toContain("🛍️ *Pedido:* #77");
+    expect(decodeURIComponent(sentUrl.split("?text=")[1])).toContain("*Pedido:* #77");
     expect(screen.getByTestId("whatsapp-sent-confirmation").textContent).toContain(
       "Pedido #77 pronto para envio no WhatsApp!"
     );
@@ -428,7 +428,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     });
     expect(orderCalls()).toHaveLength(2);
     expect(decodeURIComponent(String(openSpy.mock.calls[2][0]).split("?text=")[1])).toContain(
-      "🛍️ *Pedido:* #78"
+      "*Pedido:* #78"
     );
     expect(screen.getByTestId("whatsapp-sent-confirmation").textContent).toContain(
       "Pedido #78 pronto para envio no WhatsApp!"
@@ -560,7 +560,7 @@ describe("Issue #220, PBI #24 & PBI #25 — StoreBagScreen (/sacola)", () => {
     });
     expect(screen.queryByRole("alert")).toBeNull();
     expect(decodeURIComponent(String(openSpy.mock.calls[0][0]).split("?text=")[1])).toContain(
-      "🛍️ *Pedido:* #91"
+      "*Pedido:* #91"
     );
     expect(screen.getByTestId("whatsapp-sent-confirmation").textContent).toContain(
       "Pedido #91 pronto para envio no WhatsApp!"
@@ -612,7 +612,7 @@ describe("Task #321 — caixas de seleção na sacola (PBI #318)", () => {
     const preview = screen.getByTestId("whatsapp-order-preview").textContent ?? "";
     expect(preview).toContain("• 1x Sutiã Renda Floral");
     expect(preview).not.toContain("Calcinha Algodão Doce");
-    expect(preview).toContain("📦 *Quantidade total:* 1 peça");
+    expect(preview).toContain("• Quantidade total: 1 peça");
 
     const selectAll = screen.getByRole("checkbox", {
       name: "Selecionar todos",
@@ -1243,9 +1243,7 @@ describe("Task #380 — responsividade mobile do card, seletor de pagamento e me
     fireEvent.click(pixBtnSummary);
     expect(pixBtnSummary.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByTestId("summary-payment-method").textContent).toBe("Pix");
-    expect(screen.getByTestId("whatsapp-order-preview").textContent).toContain(
-      "💳 *Pagamento:* Pix"
-    );
+    expect(screen.getByTestId("whatsapp-order-preview").textContent).toContain("• Pagamento: Pix");
 
     // Abre o modal de envio e troca para Cartão de Crédito/Débito
     fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
@@ -1254,7 +1252,7 @@ describe("Task #380 — responsividade mobile do card, seletor de pagamento e me
 
     fireEvent.click(dialog.getByTestId("modal-payment-Cartão de Crédito/Débito"));
     expect(dialog.getByTestId("whatsapp-checkout-preview").textContent).toContain(
-      "💳 *Pagamento:* Cartão de Crédito/Débito"
+      "• Pagamento: Cartão de Crédito/Débito"
     );
     expect(screen.getByTestId("summary-payment-method").textContent).toBe(
       "Cartão de Crédito/Débito"
@@ -1266,6 +1264,6 @@ describe("Task #380 — responsividade mobile do card, seletor de pagamento e me
       expect(openSpy).toHaveBeenCalledTimes(1);
     });
     const decoded = decodeURIComponent(String(openSpy.mock.calls[0][0]).split("?text=")[1]);
-    expect(decoded).toContain("💳 *Pagamento:* Cartão de Crédito/Débito");
+    expect(decoded).toContain("• Pagamento: Cartão de Crédito/Débito");
   });
 });
