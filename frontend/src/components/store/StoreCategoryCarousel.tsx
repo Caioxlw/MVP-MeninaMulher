@@ -142,7 +142,7 @@ export function StoreCategoryCarousel({
                   <span
                     data-testid={`category-fallback-${item.slug}`}
                     aria-hidden="true"
-                    className="w-full h-full flex items-center justify-center bg-brand-blush/40 font-editorial text-base sm:text-lg font-bold text-brand-primary/70"
+                    className="w-full h-full flex items-center justify-center bg-brand-blush/40 font-editorial text-base sm:text-lg font-bold text-brand-plum"
                   >
                     {getCategoryInitials(item.shortName)}
                   </span>

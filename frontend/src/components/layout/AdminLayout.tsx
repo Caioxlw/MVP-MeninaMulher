@@ -60,6 +60,12 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-brand-bg text-text-primary flex">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-brand-primary focus:text-white focus:text-sm focus:font-semibold focus:shadow-md"
+      >
+        Pular para o conteúdo principal
+      </a>
       {/* Menu Lateral no Computador (>= 768px) */}
       <aside
         aria-label="Menu lateral do painel administrativo"
@@ -88,7 +94,7 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
                   data-testid={`admin-sidebar-link-${section.key}`}
                   className={`touch-target flex items-center justify-between px-4 py-2.5 rounded-xl text-sm no-underline transition-colors ${
                     active
-                      ? "bg-brand-blush/40 text-brand-primary font-semibold"
+                      ? "bg-brand-blush/40 text-brand-primary-hover font-semibold"
                       : "text-[#520139]/80 font-medium hover:bg-brand-soft hover:text-[#520139]"
                   }`}
                 >
@@ -179,7 +185,13 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
         </header>
 
         {/* Conteúdo Principal do Painel */}
-        <main className="flex-1 w-full pb-24 md:pb-8">{children ?? <Outlet />}</main>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 w-full pb-24 md:pb-8 focus:outline-none"
+        >
+          {children ?? <Outlet />}
+        </main>
 
         {/* Navegação Inferior no Celular (< 768px) */}
         <nav
