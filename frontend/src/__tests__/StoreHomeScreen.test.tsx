@@ -55,6 +55,14 @@ describe("StoreHomeScreen — Identidade, Nossa Essência, Contato e Categorias 
     expect(screen.getByText(/Belo Jardim e região/i)).toBeDefined();
     expect(screen.getByText(/38 ao 52/i)).toBeDefined();
 
+    const heroLogo = screen.getByTestId("home-hero-logo");
+    expect(within(heroLogo).getByRole("img").getAttribute("src")).toBe("/logo-menina-mulher.png");
+    expect(screen.queryByTestId("home-hero-product")).toBeNull();
+
+    const essenceLogo = screen.getByTestId("essence-brand-logo");
+    expect(essenceLogo.getAttribute("src")).toBe("/logo-menina-mulher.png");
+    expect(screen.queryByText("MM")).toBeNull();
+
     expect(screen.queryByText(/\+5\.000/)).toBeNull();
     expect(screen.queryByText(/DESDE 2021/i)).toBeNull();
     expect(screen.queryByText(/4\.9 \/ 5/)).toBeNull();
