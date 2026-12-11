@@ -92,7 +92,7 @@ export class CategoryController {
         return;
       }
 
-      const updated = await this.categoryRepository.update(id, parsed);
+      const updated = await this.categoryRepository.update(id, { name: parsed.name });
       res.status(200).json(updated);
     } catch {
       res.status(500).json({ error: "Erro ao atualizar categoria." });

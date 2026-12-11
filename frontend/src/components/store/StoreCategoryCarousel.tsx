@@ -4,6 +4,7 @@ import { OFFICIAL_STORE_CATEGORIES } from "../../config/storeConfig";
 import { ROUTES } from "../../routes/routes.config";
 import {
   fetchPublicCategories,
+  filterCategoriesWithProducts,
   matchesCatalogCategoryFilter,
   type CatalogProductItem,
 } from "../../services/catalogApi";
@@ -47,7 +48,7 @@ function pickRandomCategoryThumbnails(
   products: CatalogProductItem[],
   categories: ReadonlyArray<{ name: string; slug: string }>
 ): CategoryThumbnail[] {
-  const mapped = categories.map((category) => {
+  return filterCategoriesWithProducts(categories, products).map((category) => {
     const candidates = products.filter(
       (product) =>
         Boolean(product.imageUrl?.trim()) &&
@@ -55,29 +56,17 @@ function pickRandomCategoryThumbnails(
           matchesCatalogCategoryFilter(product, category.slug))
     );
 
-    const hasAnyProduct = products.some(
-      (product) =>
-        matchesCatalogCategoryFilter(product, category.name) ||
-        matchesCatalogCategoryFilter(product, category.slug)
-    );
-
     const chosen =
       candidates.length > 0 ? candidates[Math.floor(Math.random() * candidates.length)] : null;
 
     return {
-      hasAnyProduct,
-      item: {
-        slug: category.slug,
-        name: category.name,
-        shortName: SHORT_CATEGORY_LABELS[category.slug] ?? category.name,
-        imageUrl: chosen?.imageUrl ?? null,
-        imageAlt: chosen?.imageAlt || category.name,
-      },
+      slug: category.slug,
+      name: category.name,
+      shortName: SHORT_CATEGORY_LABELS[category.slug] ?? category.name,
+      imageUrl: chosen?.imageUrl ?? null,
+      imageAlt: chosen?.imageAlt || category.name,
     };
   });
-
-  const nonEmpty = mapped.filter((entry) => entry.hasAnyProduct).map((entry) => entry.item);
-  return nonEmpty.length > 0 ? nonEmpty : mapped.map((entry) => entry.item);
 }
 
 export function StoreCategoryCarousel({

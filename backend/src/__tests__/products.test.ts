@@ -63,7 +63,7 @@ describe("Integração HTTP — Gerenciamento de Produtos e Categorias (PBI #16 
         .send({ name: "pijamas conforto" });
       expect(dup.status).toBe(409);
 
-      // Renomeia categoria
+      // Renomeia categoria preservando o slug público original
       const updated = await request(app)
         .patch(`/api/categories/${created.body.id}`)
         .set("Authorization", `Bearer ${token}`)
@@ -72,7 +72,7 @@ describe("Integração HTTP — Gerenciamento de Produtos e Categorias (PBI #16 
       expect(updated.body).toMatchObject({
         id: created.body.id,
         name: "Pijamas & Homewear",
-        slug: "pijamas-homewear",
+        slug: "pijamas-conforto",
       });
 
       // Exclui categoria vazia (200)

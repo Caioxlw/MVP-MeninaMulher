@@ -34,7 +34,7 @@ export class CategoryRepository {
     return this.db.category.create({ data });
   }
 
-  async update(id: string, data: { name: string; slug: string }): Promise<Category> {
+  async update(id: string, data: { name: string }): Promise<Category> {
     return this.db.category.update({
       where: { id },
       data,

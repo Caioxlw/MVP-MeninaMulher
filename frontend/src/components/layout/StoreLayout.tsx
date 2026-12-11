@@ -18,7 +18,7 @@ import { OFFICIAL_STORE_CATEGORIES, STORE_INFO } from "../../config/storeConfig"
 import {
   fetchPublicCategories,
   fetchPublicProducts,
-  matchesCatalogCategoryFilter,
+  filterCategoriesWithProducts,
 } from "../../services/catalogApi";
 import { useOptionalCart, useOptionalFavorites } from "../../contexts/StoreContext";
 import { usePresence, usePulseOnIncrease } from "../../hooks/useMotion";
@@ -63,19 +63,8 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           catRes.status === "fulfilled" && catRes.value.length > 0
             ? catRes.value
             : OFFICIAL_STORE_CATEGORIES;
-        if (prodRes.status === "fulfilled" && prodRes.value.length > 0) {
-          const nonEmpty = cats.filter((c) =>
-            prodRes.value.some(
-              (p) =>
-                matchesCatalogCategoryFilter(p, c.name) || matchesCatalogCategoryFilter(p, c.slug)
-            )
-          );
-          if (nonEmpty.length > 0) {
-            setNavCategories(nonEmpty);
-            return;
-          }
-        }
-        setNavCategories(cats);
+        const prods = prodRes.status === "fulfilled" ? prodRes.value : [];
+        setNavCategories(filterCategoriesWithProducts(cats, prods));
       }
     );
     return () => {

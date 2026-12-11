@@ -592,7 +592,7 @@ export function AdminProductsScreen({ descriptor }: { descriptor: RouteDescripto
         onClose={() => setIsCategoriesModalOpen(false)}
         subtitle="ORGANIZAÇÃO DO CATÁLOGO"
         title="Gerenciar Categorias"
-        description="Crie, renomeie ou remova categorias. Categorias com produtos vinculados não podem ser excluídas."
+        description="Crie, renomeie ou remova categorias. Categorias com produtos vinculados não podem ser excluídas. A categoria aparece na loja quando tiver ao menos uma peça ativa."
         footer={
           <Button variant="secondary" onClick={() => setIsCategoriesModalOpen(false)}>
             Fechar
