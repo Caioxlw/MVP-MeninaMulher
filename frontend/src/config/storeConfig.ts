@@ -12,7 +12,7 @@ export const STORE_INFO = {
   instagram: "@meninamulherlingeriee",
   address: "R. Primeiro de Janeiro, 249, São Pedro — Belo Jardim/PE",
   hours: "Todos os dias até as 22h",
-  paymentMethods: "Pix, todos os cartões de crédito e envio de link para pagamento",
+  paymentMethods: "Pix, dinheiro, todos os cartões de crédito e envio de link para pagamento",
 } as const;
 
 export const OFFICIAL_STORE_CATEGORIES: readonly StoreCategoryConfig[] = [
