@@ -547,4 +547,153 @@ describe("StoreContext (Cart & Favorites)", () => {
 
     expect(screen.getByText("Sacola de Compras")).toBeDefined();
   });
+
+  it("syncCartWithCatalog atualiza preço/metadados, sinaliza estoque reduzido, marca item oculto/esgotado sem remover e recupera disponibilidade", () => {
+    const { result } = renderHook(() => useCart(), { wrapper: createWrapper() });
+
+    act(() => {
+      result.current.addToCart(SAMPLE_BRA, 3);
+      result.current.addToCart(SAMPLE_PANTY, 1);
+    });
+
+    // 1. Preço atualizado + estoque abaixo da quantidade na sacola (3 > 1) + 2º item ocultado
+    act(() => {
+      result.current.syncCartWithCatalog([
+        {
+          id: "sutia-renda-noir",
+          name: "Sutiã Renda Noir Premium",
+          description: "Descrição",
+          category: "Partes de Cima",
+          categorySlug: "partes-de-cima",
+          price: 139.9,
+          featured: true,
+          imageUrl: "/uploads/sutia-noir-v2.jpg",
+          imageAlt: "Sutiã Renda Noir Premium",
+          gallery: [],
+          variants: [
+            {
+              id: "var-bra-preto-p",
+              size: "P",
+              color: "Preto",
+              colorHex: "#23101B",
+              stock: 1,
+            },
+          ],
+        },
+      ]);
+    });
+
+    expect(result.current.items).toHaveLength(2);
+    expect(result.current.items[0]).toMatchObject({
+      name: "Sutiã Renda Noir Premium",
+      unitPrice: 139.9,
+      previousUnitPrice: 119.9,
+      imageUrl: "/uploads/sutia-noir-v2.jpg",
+      availableStock: 1,
+      unavailableReason: undefined,
+    });
+    expect(result.current.items[1]).toMatchObject({
+      productId: "calcinha-algodao-doce",
+      availableStock: 0,
+      unavailableReason: "product_hidden_or_removed",
+    });
+    expect(result.current.hasUnavailableItems).toBe(true);
+    expect(result.current.totalAmount).toBe(459.6);
+
+    // 2. Variação esgota (stock 0) e 2º item volta com variante removida
+    act(() => {
+      result.current.syncCartWithCatalog([
+        {
+          id: "sutia-renda-noir",
+          name: "Sutiã Renda Noir Premium",
+          description: "Descrição",
+          category: "Partes de Cima",
+          categorySlug: "partes-de-cima",
+          price: 139.9,
+          featured: true,
+          imageUrl: "/uploads/sutia-noir-v2.jpg",
+          imageAlt: "Sutiã Renda Noir Premium",
+          gallery: [],
+          variants: [
+            {
+              id: "var-bra-preto-p",
+              size: "P",
+              color: "Preto",
+              colorHex: "#23101B",
+              stock: 0,
+            },
+          ],
+        },
+        {
+          id: "calcinha-algodao-doce",
+          name: "Calcinha Algodão Doce",
+          description: "Descrição",
+          category: "Partes de Baixo",
+          categorySlug: "partes-de-baixo",
+          price: 39.9,
+          featured: false,
+          imageUrl: "/uploads/calcinha-rosa.jpg",
+          imageAlt: "Calcinha Algodão Doce",
+          gallery: [],
+          variants: [],
+        },
+      ]);
+    });
+
+    expect(result.current.items[0].unavailableReason).toBe("out_of_stock");
+    expect(result.current.items[1].unavailableReason).toBe("variant_removed");
+    expect(result.current.hasUnavailableItems).toBe(true);
+
+    // 3. Reposição de estoque recupera ambos os itens
+    act(() => {
+      result.current.syncCartWithCatalog([
+        {
+          id: "sutia-renda-noir",
+          name: "Sutiã Renda Noir Premium",
+          description: "Descrição",
+          category: "Partes de Cima",
+          categorySlug: "partes-de-cima",
+          price: 139.9,
+          featured: true,
+          imageUrl: "/uploads/sutia-noir-v2.jpg",
+          imageAlt: "Sutiã Renda Noir Premium",
+          gallery: [],
+          variants: [
+            {
+              id: "var-bra-preto-p",
+              size: "P",
+              color: "Preto",
+              colorHex: "#23101B",
+              stock: 5,
+            },
+          ],
+        },
+        {
+          id: "calcinha-algodao-doce",
+          name: "Calcinha Algodão Doce",
+          description: "Descrição",
+          category: "Partes de Baixo",
+          categorySlug: "partes-de-baixo",
+          price: 39.9,
+          featured: false,
+          imageUrl: "/uploads/calcinha-rosa.jpg",
+          imageAlt: "Calcinha Algodão Doce",
+          gallery: [],
+          variants: [
+            {
+              id: "var-panty-rosa-m",
+              size: "M",
+              color: "Rosa",
+              colorHex: "#F5CCD0",
+              stock: 4,
+            },
+          ],
+        },
+      ]);
+    });
+
+    expect(result.current.items[0].unavailableReason).toBeUndefined();
+    expect(result.current.items[1].unavailableReason).toBeUndefined();
+    expect(result.current.hasUnavailableItems).toBe(false);
+  });
 });

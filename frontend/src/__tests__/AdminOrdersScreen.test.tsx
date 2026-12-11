@@ -5,6 +5,8 @@ import { AdminOrdersScreen } from "../pages/admin/AdminOrdersScreen";
 import { AppRoutes } from "../routes/AppRoutes";
 import { ADMIN_ROUTE_DESCRIPTORS, ROUTES } from "../routes/routes.config";
 import { clearAdminSession, isAdminAuthenticated, seedDemoAdminSession } from "../services/authApi";
+import { disconnectAllRealtime } from "../services/realtimeEvents";
+import { trackAppearance } from "./helpers/mockEventSource";
 import { formatOrderDateTime } from "../services/ordersApi";
 import { stubAdminOrdersFetch } from "./helpers/stubAdminOrdersFetch";
 
@@ -1063,5 +1065,110 @@ describe("AdminOrdersScreen — customerName e busca por cliente ou número (Tas
     expect(screen.getByTestId("order-card-ord-101")).toBeDefined();
     expect(screen.queryByTestId("order-card-ord-2")).toBeNull();
     expect(screen.getByText("1 de 2 pedidos")).toBeDefined();
+  });
+});
+
+describe("AdminOrdersScreen — Atualização automática via SSE (Task #342)", () => {
+  beforeEach(() => {
+    seedDemoAdminSession();
+  });
+
+  afterEach(() => {
+    disconnectAllRealtime();
+    cleanup();
+    clearAdminSession();
+    vi.unstubAllGlobals();
+  });
+
+  it("recarrega pedidos silenciosamente em order.created e order.updated preservando filtro e busca", async () => {
+    let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
+    const encoder = new TextEncoder();
+    const sseStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        streamController = controller;
+        controller.enqueue(encoder.encode(": connected\n\n"));
+      },
+    });
+
+    // canUseRealtimeTransport exige EventSource definido no window
+    vi.stubGlobal(
+      "EventSource",
+      class {
+        close() {}
+      }
+    );
+
+    const ORDER_MARIANA = {
+      ...ORDER_OLDER_PENDING,
+      id: "ord-101",
+      orderNumber: 101,
+      customerName: "Mariana Silva",
+    };
+    const ORDER_MARIANA_NEW = {
+      ...ORDER_OLDER_PENDING,
+      id: "ord-102",
+      orderNumber: 102,
+      customerName: "Mariana Costa",
+    };
+
+    let phase = 1;
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/admin/events") {
+        return new Response(sseStream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        });
+      }
+      if (url === "/api/admin/orders/summary") {
+        return jsonResponse({
+          pendingCount: phase === 1 ? 1 : 2,
+          monthOrdersCount: 2,
+          monthTotalAmount: 300,
+        });
+      }
+      if (url.startsWith("/api/admin/orders")) {
+        return jsonResponse(
+          paginatedBody(phase === 1 ? [ORDER_MARIANA] : [ORDER_MARIANA, ORDER_MARIANA_NEW])
+        );
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderAdminOrdersRoute();
+    await findOrderCard("ord-101");
+
+    const searchInput = screen.getByRole("searchbox", {
+      name: "Buscar pedido",
+    }) as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: "Mariana" } });
+
+    await waitFor(() => {
+      expect(streamController).not.toBeNull();
+    });
+
+    phase = 2;
+    const loading = trackAppearance(() =>
+      screen.queryByRole("status", { name: /Carregando pedidos/i })
+    );
+    streamController!.enqueue(
+      encoder.encode(
+        'event: order.created\ndata: {"orderId":"ord-102","orderNumber":102,"status":"PENDING","customerName":"Mariana Costa","totalAmount":"159.8"}\n\n'
+      )
+    );
+
+    await waitFor(
+      () => {
+        expect(screen.queryByRole("status", { name: /Carregando pedidos/i })).toBeNull();
+        expect(screen.getByTestId("order-card-ord-102")).toBeDefined();
+      },
+      { timeout: 2000 }
+    );
+
+    loading.stop();
+    expect(loading.wasSeen()).toBe(false);
+    expect(searchInput.value).toBe("Mariana");
+    expect(screen.getByTestId("order-card-ord-101")).toBeDefined();
   });
 });

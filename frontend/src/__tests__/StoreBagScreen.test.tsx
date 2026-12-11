@@ -7,6 +7,8 @@ import { StoreBagScreen } from "../pages/store/StoreBagScreen";
 import { ROUTES, STORE_ROUTE_DESCRIPTORS } from "../routes/routes.config";
 import type { ApiPublicProductDto } from "../services/catalogApi";
 import { CART_STORAGE_KEY } from "../services/storeStorage";
+import { disconnectAllRealtime } from "../services/realtimeEvents";
+import { MockEventSource } from "./helpers/mockEventSource";
 import type { CartItem } from "../types/cart";
 
 const BAG_DESCRIPTOR = STORE_ROUTE_DESCRIPTORS.find((d) => d.path === ROUTES.store.bag)!;
@@ -1196,5 +1198,108 @@ describe("Task #34 — peça que esgota antes do envio", () => {
     // Tocar na sugestão fecha a janela
     fireEvent.click(suggestion);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("StoreBagScreen — Sincronização em tempo real via SSE (Task #342)", () => {
+  afterEach(() => {
+    disconnectAllRealtime();
+    MockEventSource.instances = [];
+    cleanup();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("atualiza preço, alerta estoque reduzido e bloqueia envio quando item é ocultado/esgotado via SSE sem removê-lo", async () => {
+    MockEventSource.instances = [];
+    vi.stubGlobal("EventSource", MockEventSource);
+
+    let phase = 1;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        if (String(input).startsWith("/api/products")) {
+          if (phase === 1) {
+            return new Response(
+              JSON.stringify([
+                {
+                  id: "sutia-renda-noir",
+                  name: "Sutiã Renda Floral",
+                  description: "Desc",
+                  price: "119.90",
+                  active: true,
+                  featured: false,
+                  category: { id: "c1", name: "Partes de Cima", slug: "partes-de-cima" },
+                  images: [],
+                  variants: [{ id: "var-1", size: "P", color: "Preto", stock: 5 }],
+                },
+                {
+                  id: "calcinha-algodao-doce",
+                  name: "Calcinha Algodão Doce",
+                  description: "Desc",
+                  price: "39.90",
+                  active: true,
+                  featured: false,
+                  category: { id: "c2", name: "Partes de Baixo", slug: "partes-de-baixo" },
+                  images: [],
+                  variants: [{ id: "var-2", size: "M", color: "Rosa", stock: 5 }],
+                },
+              ]),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            );
+          }
+
+          // Fase 2: preço do sutiã sobe, estoque da calcinha cai para 1 (sacola tem 2) e depois sutiã é ocultado
+          return new Response(
+            JSON.stringify([
+              {
+                id: "calcinha-algodao-doce",
+                name: "Calcinha Algodão Doce",
+                description: "Desc",
+                price: "49.90",
+                active: true,
+                featured: false,
+                category: { id: "c2", name: "Partes de Baixo", slug: "partes-de-baixo" },
+                images: [],
+                variants: [{ id: "var-2", size: "M", color: "Rosa", stock: 1 }],
+              },
+            ]),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 404 });
+      })
+    );
+
+    renderBagScreen(SAMPLE_ITEMS);
+
+    await waitFor(() => {
+      expect(MockEventSource.instances.length).toBeGreaterThanOrEqual(1);
+    });
+
+    const submitBtn = screen.getByRole("button", {
+      name: /Enviar Pedido pelo WhatsApp/i,
+    }) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(false);
+
+    phase = 2;
+    MockEventSource.instances[0].emit("catalog.updated", {
+      action: "updated",
+      entity: "product",
+      productId: "sutia-renda-noir",
+    });
+
+    await waitFor(
+      () => {
+        expect(screen.getByText("Preço atualizado")).toBeDefined();
+        expect(screen.getByText("Apenas 1 un. em estoque")).toBeDefined();
+        expect(screen.getByText("Produto indisponível")).toBeDefined();
+      },
+      { timeout: 2000 }
+    );
+
+    // Item ocultado permanece visível na sacola e envio fica bloqueado
+    expect(screen.getByText("Sutiã Renda Floral")).toBeDefined();
+    expect(submitBtn.disabled).toBe(true);
   });
 });

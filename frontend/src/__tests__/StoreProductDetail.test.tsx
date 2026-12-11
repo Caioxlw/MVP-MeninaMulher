@@ -8,6 +8,8 @@ import {
   type ApiPublicProductDto,
 } from "../services/catalogApi";
 import { CART_STORAGE_KEY } from "../services/storeStorage";
+import { disconnectAllRealtime } from "../services/realtimeEvents";
+import { MockEventSource } from "./helpers/mockEventSource";
 
 const SEED_AURORA_PRODUCT: ApiPublicProductDto = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -532,5 +534,121 @@ describe("Página de Detalhes do Produto com Galeria, Tamanhos e Cores (PBI #22 
       expect(screen.getByRole("heading", { name: "Calcinha Renda Floral" })).toBeDefined();
     });
     expect((screen.getByTestId("detail-selected-qty") as HTMLInputElement).value).toBe("1");
+  });
+});
+
+describe("StoreProductDetailScreen — Atualização automática via SSE (Task #342)", () => {
+  afterEach(() => {
+    disconnectAllRealtime();
+    MockEventSource.instances = [];
+    cleanup();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("atualiza preço e estoque por productId e exibe indisponibilidade quando produto é ocultado", async () => {
+    MockEventSource.instances = [];
+    vi.stubGlobal("EventSource", MockEventSource);
+
+    let phase = 1;
+    let detailCalls = 0;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === `/api/products/${SEED_AURORA_PRODUCT.id}`) {
+          detailCalls += 1;
+          if (phase === 3) {
+            return {
+              ok: false,
+              status: 404,
+              json: async () => ({ error: "Produto indisponível" }),
+            };
+          }
+          const payload =
+            phase === 1
+              ? SEED_AURORA_PRODUCT
+              : {
+                  ...SEED_AURORA_PRODUCT,
+                  price: "99.90",
+                  variants: [
+                    { id: "var-aurora-p", size: "P", color: "Vermelho Rubi", stock: 3 },
+                    { id: "var-aurora-m", size: "M", color: "Vermelho Rubi", stock: 2 },
+                  ],
+                };
+          return { ok: true, status: 200, json: async () => payload };
+        }
+        if (url === `/api/products/${SEED_AURORA_PRODUCT.id}/variants`) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () =>
+              phase === 1
+                ? SEED_AURORA_PRODUCT.variants
+                : [
+                    { id: "var-aurora-p", size: "P", color: "Vermelho Rubi", stock: 3 },
+                    { id: "var-aurora-m", size: "M", color: "Vermelho Rubi", stock: 2 },
+                  ],
+          };
+        }
+        if (url === "/api/products") {
+          return { ok: true, status: 200, json: async () => [SEED_AURORA_PRODUCT] };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      })
+    );
+
+    render(
+      <MemoryRouter initialEntries={[`/produto/${SEED_AURORA_PRODUCT.id}`]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/89,90/)).toBeDefined();
+      expect(MockEventSource.instances.length).toBeGreaterThanOrEqual(1);
+    });
+
+    const callsAfterMount = detailCalls;
+
+    // Evento de outro produto não dispara refetch
+    MockEventSource.instances[0].emit("catalog.updated", {
+      action: "updated",
+      entity: "product",
+      productId: "outro-produto",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(detailCalls).toBe(callsAfterMount);
+
+    // Evento do produto atual atualiza preço e estoque
+    phase = 2;
+    MockEventSource.instances[0].emit("stock.updated", {
+      action: "updated",
+      productId: SEED_AURORA_PRODUCT.id,
+    });
+
+    await waitFor(
+      () => {
+        expect(screen.getByText(/99,90/)).toBeDefined();
+      },
+      { timeout: 2000 }
+    );
+
+    // Produto ocultado exibe estado de indisponibilidade
+    phase = 3;
+    MockEventSource.instances[0].emit("catalog.updated", {
+      action: "updated",
+      entity: "product",
+      productId: SEED_AURORA_PRODUCT.id,
+      active: false,
+    });
+
+    await waitFor(
+      () => {
+        expect(screen.getByText("Produto indisponível ou não encontrado")).toBeDefined();
+      },
+      { timeout: 2000 }
+    );
   });
 });

@@ -3,6 +3,8 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "../routes/AppRoutes";
 import { ROUTES } from "../routes/routes.config";
+import { disconnectAllRealtime } from "../services/realtimeEvents";
+import { MockEventSource, trackAppearance } from "./helpers/mockEventSource";
 import {
   fetchPublicCategories,
   fetchPublicProducts,
@@ -413,6 +415,86 @@ describe("Filtragem de Produtos por Categoria no Catálogo e Rotas /categoria/:s
     await waitFor(() => {
       expect(screen.getByText("Conjunto Renda Aurora")).toBeDefined();
     });
+    expect(screen.queryByText("Sutiã Push-Up Pérola")).toBeNull();
+  });
+});
+
+describe("StoreCatalogScreen — Atualização automática via SSE (Task #342)", () => {
+  afterEach(() => {
+    disconnectAllRealtime();
+    MockEventSource.instances = [];
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("recarrega o catálogo silenciosamente em catalog.updated preservando busca ativa", async () => {
+    MockEventSource.instances = [];
+    vi.stubGlobal("EventSource", MockEventSource);
+
+    let phase = 1;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith("/api/categories")) {
+          return new Response(
+            JSON.stringify([
+              { id: "cat-conjuntos", name: "Conjuntos", slug: "conjuntos" },
+              { id: "cat-sutias", name: "Sutiãs", slug: "sutias" },
+            ]),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        if (url.startsWith("/api/products")) {
+          const products =
+            phase === 1
+              ? [SEED_DATABASE_PRODUCTS[0], SEED_DATABASE_PRODUCTS[1]]
+              : [{ ...SEED_DATABASE_PRODUCTS[0], price: "109.90" }];
+          return new Response(JSON.stringify(products), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({}), { status: 404 });
+      })
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/catalogo"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Conjunto Renda Aurora")).toBeDefined();
+    });
+
+    const searchInput = screen.getAllByRole("searchbox")[0] as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: "Aurora" } });
+
+    await waitFor(() => {
+      expect(MockEventSource.instances.length).toBeGreaterThanOrEqual(1);
+    });
+
+    phase = 2;
+    const loading = trackAppearance(() => screen.queryByTestId("catalog-loading"));
+    MockEventSource.instances[0].emit("catalog.updated", {
+      action: "updated",
+      entity: "product",
+      productId: SEED_DATABASE_PRODUCTS[0].id,
+    });
+
+    await waitFor(
+      () => {
+        expect(screen.queryByTestId("catalog-loading")).toBeNull();
+        expect(screen.getByText(/109,90/)).toBeDefined();
+      },
+      { timeout: 2000 }
+    );
+
+    loading.stop();
+    expect(loading.wasSeen()).toBe(false);
+    expect(searchInput.value).toBe("Aurora");
     expect(screen.queryByText("Sutiã Push-Up Pérola")).toBeNull();
   });
 });
