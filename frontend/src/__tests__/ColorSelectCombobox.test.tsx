@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ColorSelectCombobox } from "../components/ui/ColorSelectCombobox";
 import { ColorSwatch } from "../components/ui/ColorSwatch";
-import type { ColorOption } from "../services/colorsApi";
+import { clearAdminSession, saveAdminSession } from "../services/authApi";
+import { createColorOption, type ColorOption } from "../services/colorsApi";
 
 const SAMPLE_COLORS: ColorOption[] = [
   {
@@ -167,5 +168,43 @@ describe("ColorSwatch & ColorSelectCombobox (Task #262)", () => {
     expect(screen.getByText("#1D4ED8")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /azul royal.*#1d4ed8/i }));
     expect(hexSecondaryInput.value).toBe("#1D4ED8");
+  });
+
+  it("envia o token da sessão admin (mm_admin_session) ao cadastrar nova cor", async () => {
+    saveAdminSession({
+      token: "jwt-admin-123",
+      user: { id: "u1", name: "Admin", email: "admin@meninamulher.com", role: "ADMIN" },
+    });
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          id: "c-multi",
+          name: "Multicolor",
+          slug: "multicolor",
+          visualType: "BICOLOR",
+          hexPrimary: "#FFFFFF",
+          hexSecondary: "#994005",
+          patternImageUrl: null,
+        },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      await createColorOption({
+        name: "Multicolor",
+        visualType: "BICOLOR",
+        hexPrimary: "#FFFFFF",
+        hexSecondary: "#994005",
+      });
+
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect((init.headers as Record<string, string>).Authorization).toBe("Bearer jwt-admin-123");
+    } finally {
+      clearAdminSession();
+      vi.unstubAllGlobals();
+    }
   });
 });

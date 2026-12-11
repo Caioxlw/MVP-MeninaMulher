@@ -1,18 +1,9 @@
+import { getAdminSession } from "./authApi";
+
 export type ColorVisualType = "SOLID" | "BICOLOR" | "PATTERN";
 
 function getAdminToken(): string | null {
-  try {
-    const direct = localStorage.getItem("menina_mulher_admin_token");
-    if (direct) return direct;
-    const rawSession = localStorage.getItem("menina_mulher_admin_session");
-    if (rawSession) {
-      const parsed = JSON.parse(rawSession) as { token?: string };
-      if (typeof parsed.token === "string" && parsed.token) return parsed.token;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return null;
+  return getAdminSession()?.token ?? null;
 }
 
 export interface ColorOption {
