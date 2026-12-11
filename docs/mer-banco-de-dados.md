@@ -64,7 +64,12 @@ erDiagram
         OrderStatus status "PENDING | CONFIRMED | CANCELLED"
         String customerName "Opcional (RNF06): nome ou apelido, até 120 caracteres"
         String customerPhone "Opcional (RNF06): só dígitos, 10 a 13"
-        Decimal totalAmount "Decimal(10,2) CHECK >= 0"
+        OrderOrigin origin "WHATSAPP (padrão) | IN_STORE"
+        String notes "Opcional: observação curta do painel"
+        DiscountType discountType "Opcional: FIXED (R$) | PERCENT (%)"
+        Decimal discountValue "Opcional: valor digitado, CHECK >= 0"
+        Decimal discountAmount "Desconto em R$ já abatido, padrão 0, CHECK >= 0"
+        Decimal totalAmount "Decimal(10,2) CHECK >= 0, já com desconto"
         DateTime createdAt
         DateTime updatedAt
     }
@@ -125,3 +130,10 @@ Aplicadas na migration [`20261103211500_relational_schema/migration.sql`](file:/
 - **`Order_totalAmount_non_negative_chk`**: `CHECK ("totalAmount" >= 0)`
 - **`OrderItem_quantity_positive_chk`**: `CHECK ("quantity" > 0)`
 - **`OrderItem_unitPrice_non_negative_chk`**: `CHECK ("unitPrice" >= 0)`
+
+Aplicadas na migration [`20261210120000_add_order_origin_notes_discount/migration.sql`](file:///backend/prisma/migrations/20261210120000_add_order_origin_notes_discount/migration.sql) (PBI #362):
+
+- **`Order_discountAmount_non_negative_chk`**: `CHECK ("discountAmount" >= 0)`
+- **`Order_discountValue_non_negative_chk`**: `CHECK ("discountValue" IS NULL OR "discountValue" >= 0)`
+
+Pedidos anteriores a essa migration assumem `origin = WHATSAPP` e `discountAmount = 0`. O índice `@@index([origin, status, createdAt])` atende ao filtro por origem na lista do painel.

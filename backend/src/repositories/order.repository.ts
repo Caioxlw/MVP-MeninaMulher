@@ -1,4 +1,4 @@
-import type { OrderStatus, PrismaClient } from "@prisma/client";
+import type { DiscountType, OrderOrigin, OrderStatus, PrismaClient } from "@prisma/client";
 import { prisma as defaultPrisma } from "../lib/prisma";
 
 export interface RawOrderItemRecord {
@@ -25,6 +25,11 @@ export interface RawOrderRecord {
   status: OrderStatus;
   customerName: string | null;
   customerPhone?: string | null;
+  origin?: OrderOrigin;
+  notes?: string | null;
+  discountType?: DiscountType | null;
+  discountValue?: unknown;
+  discountAmount?: unknown;
   totalAmount: unknown;
   items: RawOrderItemRecord[];
   createdAt: Date;
