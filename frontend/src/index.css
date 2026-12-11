@@ -166,4 +166,9 @@
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
+
+  .search-no-native-cancel::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
 }

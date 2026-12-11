@@ -154,6 +154,16 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
     };
   }, [isDrawerOpen]);
 
+  const scrollToTopIfNeeded = () => {
+    if (
+      typeof window !== "undefined" &&
+      typeof window.scrollTo === "function" &&
+      window.scrollY > 0
+    ) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
   const handleSearchChange = (value: string) => {
     if (!isSearchableListingRoute) {
       setDraftSearch({ pathname: location.pathname, value });
@@ -163,6 +173,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
     const nextParams = new URLSearchParams(searchParams);
     if (value.trim()) {
       nextParams.set("q", value);
+      scrollToTopIfNeeded();
     } else {
       nextParams.delete("q");
     }
@@ -171,11 +182,13 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
 
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    event.currentTarget.querySelector("input")?.blur();
     const trimmed = searchQuery.trim();
     if (isSearchableListingRoute) {
       const nextParams = new URLSearchParams(searchParams);
       if (trimmed) {
         nextParams.set("q", trimmed);
+        scrollToTopIfNeeded();
       } else {
         nextParams.delete("q");
       }
@@ -381,7 +394,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                   onChange={(e) => handleSearchChange(e.target.value)}
                   placeholder="Buscar peças..."
                   aria-label="Buscar peças"
-                  className="bg-transparent border-none outline-none text-sm text-text-primary placeholder:text-brand-muted w-full"
+                  className="search-no-native-cancel bg-transparent border-none outline-none text-sm text-text-primary placeholder:text-brand-muted w-full"
                 />
                 {searchQuery && (
                   <button
@@ -448,7 +461,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                 onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="Buscar sutiã, calcinha, conjunto..."
                 aria-label="Buscar peças no catálogo mobile"
-                className="bg-transparent border-none outline-none text-sm text-text-primary placeholder:text-brand-muted w-full"
+                className="search-no-native-cancel bg-transparent border-none outline-none text-sm text-text-primary placeholder:text-brand-muted w-full"
               />
               {searchQuery && (
                 <button

@@ -346,7 +346,7 @@ describe("Filtragem de Produtos por Categoria no Catálogo e Rotas /categoria/:s
     });
 
     expect(screen.queryByTestId("catalog-category-pills")).toBeNull();
-    expect(screen.getByTestId("category-carousel")).toBeDefined();
+    expect(screen.queryByTestId("category-carousel")).toBeNull();
     expect(screen.queryByText("Sutiã Push-Up Pérola")).toBeNull();
     expect(screen.getByText("1 peças")).toBeDefined();
 
@@ -354,6 +354,7 @@ describe("Filtragem de Produtos por Categoria no Catálogo e Rotas /categoria/:s
     expect(screen.getByText("Nenhuma peça encontrada com esses filtros")).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: "Limpar Filtros" }));
+    expect(screen.getByTestId("category-carousel")).toBeDefined();
     expect(screen.getByText("Conjunto Renda Aurora")).toBeDefined();
     expect(screen.getByText("Sutiã Push-Up Pérola")).toBeDefined();
     expect(screen.getByText("Baby Doll Cetim Noite")).toBeDefined();

@@ -1,4 +1,4 @@
-import { Ruler } from "lucide-react";
+import { Ruler, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, ProductCard } from "../../components/ui";
@@ -29,6 +29,8 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
   const { isFavorite } = useFavorites();
   const toggleFavorite = useFavoriteToggle();
   const searchQuery = searchParams.get("q") ?? "";
+  const hasActiveSearch = searchQuery.trim().length > 0;
+  const [isBannerDismissed, setIsBannerDismissed] = useState(false);
   // O Hero entra só na primeira visita à Home nesta aba (nunca ao rolar nem ao voltar)
   const [animateHero] = useState(() => !heroHasEntered);
   useEffect(() => {
@@ -74,74 +76,84 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
 
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-3.5 md:py-6 space-y-5 md:space-y-8">
-      {/* Hero Editorial Enxuto */}
+      {/* Hero Editorial Enxuto (oculto durante busca ou quando fechado no X) */}
       {/* Entrada única por visita (Task #323): o nome chega primeiro, depois o que fazer */}
-      <section
-        data-enter={animateHero ? "" : undefined}
-        className="bg-brand-surface border border-brand-border rounded-2xl p-4 sm:p-5 md:p-6 shadow-xs"
-      >
-        <div className="flex flex-col-reverse sm:flex-row items-center sm:items-stretch gap-4 sm:gap-5 md:gap-8">
-          <div className="flex-1 min-w-0 flex flex-col justify-center gap-3 md:gap-5 w-full">
-            <div className="space-y-1 max-w-2xl">
-              <h1
-                className={`font-editorial text-lg sm:text-2xl md:text-3xl font-bold text-brand-plum leading-tight ${
-                  animateHero ? "m-hero-rise" : ""
+      {!hasActiveSearch && !isBannerDismissed && (
+        <section
+          data-enter={animateHero ? "" : undefined}
+          className="relative bg-brand-surface border border-brand-border rounded-2xl p-4 sm:p-5 md:p-6 shadow-xs"
+        >
+          <button
+            type="button"
+            onClick={() => setIsBannerDismissed(true)}
+            aria-label="Fechar banner"
+            className="touch-target absolute top-2 right-2 inline-flex items-center justify-center rounded-full text-brand-muted hover:text-brand-plum hover:bg-brand-soft transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+          <div className="flex flex-col-reverse sm:flex-row items-center sm:items-stretch gap-4 sm:gap-5 md:gap-8">
+            <div className="flex-1 min-w-0 flex flex-col justify-center gap-3 md:gap-5 w-full">
+              <div className="space-y-1 max-w-2xl">
+                <h1
+                  className={`font-editorial text-lg sm:text-2xl md:text-3xl font-bold text-brand-plum leading-tight ${
+                    animateHero ? "m-hero-rise" : ""
+                  }`}
+                >
+                  {descriptor.title}
+                </h1>
+                <p
+                  className={`font-editorial text-sm sm:text-base font-semibold text-brand-primary ${
+                    animateHero ? "m-hero-rise m-delay-1" : ""
+                  }`}
+                >
+                  {STORE_INFO.slogan}
+                </p>
+                <p
+                  className={`text-xs sm:text-sm text-text-secondary leading-snug ${
+                    animateHero ? "m-hero-follow m-delay-2" : ""
+                  }`}
+                >
+                  {descriptor.subtitle}
+                </p>
+              </div>
+
+              <div
+                className={`flex flex-wrap items-center gap-2.5 shrink-0 ${
+                  animateHero ? "m-hero-follow m-delay-3" : ""
                 }`}
               >
-                {descriptor.title}
-              </h1>
-              <p
-                className={`font-editorial text-sm sm:text-base font-semibold text-brand-primary ${
-                  animateHero ? "m-hero-rise m-delay-1" : ""
-                }`}
-              >
-                {STORE_INFO.slogan}
-              </p>
-              <p
-                className={`text-xs sm:text-sm text-text-secondary leading-snug ${
-                  animateHero ? "m-hero-follow m-delay-2" : ""
-                }`}
-              >
-                {descriptor.subtitle}
-              </p>
+                <Button size="sm" variant="primary" onClick={() => navigate(ROUTES.store.catalog)}>
+                  Explorar Coleção
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => navigate(ROUTES.store.sizeGuide)}
+                >
+                  <Ruler className="w-3.5 h-3.5" />
+                  Guia de Medidas
+                </Button>
+              </div>
             </div>
 
             <div
-              className={`flex flex-wrap items-center gap-2.5 shrink-0 ${
-                animateHero ? "m-hero-follow m-delay-3" : ""
+              data-testid="home-hero-logo"
+              className={`shrink-0 self-center flex items-center justify-center w-44 sm:w-52 md:w-64 lg:w-72 ${
+                animateHero ? "m-hero-follow m-delay-2" : ""
               }`}
             >
-              <Button size="sm" variant="primary" onClick={() => navigate(ROUTES.store.catalog)}>
-                Explorar Coleção
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => navigate(ROUTES.store.sizeGuide)}
-              >
-                <Ruler className="w-3.5 h-3.5" />
-                Guia de Medidas
-              </Button>
+              <img
+                src="/logo-menina-mulher.png"
+                alt={`Logo oficial ${STORE_INFO.name}`}
+                className="w-full h-auto max-h-40 sm:max-h-44 md:max-h-56 object-contain select-none"
+              />
             </div>
           </div>
-
-          <div
-            data-testid="home-hero-logo"
-            className={`shrink-0 self-center flex items-center justify-center w-44 sm:w-52 md:w-64 lg:w-72 ${
-              animateHero ? "m-hero-follow m-delay-2" : ""
-            }`}
-          >
-            <img
-              src="/logo-menina-mulher.png"
-              alt={`Logo oficial ${STORE_INFO.name}`}
-              className="w-full h-auto max-h-40 sm:max-h-44 md:max-h-56 object-contain select-none"
-            />
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* Carrossel Horizontal de Categorias (estilo ML/Shopee) */}
-      <StoreCategoryCarousel products={catalogProducts} />
+      {!hasActiveSearch && <StoreCategoryCarousel products={catalogProducts} />}
 
       {/* Grade Responsiva do Catálogo */}
       <section aria-label="Prévia da grade responsiva da loja" className="space-y-3.5">

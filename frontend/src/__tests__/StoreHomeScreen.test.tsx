@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OFFICIAL_STORE_CATEGORIES, STORE_INFO } from "../config/storeConfig";
@@ -90,7 +90,7 @@ describe("StoreHomeScreen — Identidade, Nossa Essência, Contato e Categorias 
     });
   });
 
-  it("Task #319 — exibe carrossel horizontal de categorias com foto aleatória de produto da categoria, fallback e busca via ?q=", async () => {
+  it("Task #319 — exibe carrossel horizontal de categorias com foto aleatória de produto da categoria e fallback", async () => {
     vi.spyOn(catalogApi, "fetchPublicProducts").mockResolvedValueOnce([
       {
         id: "prod-babydoll",
@@ -128,14 +128,12 @@ describe("StoreHomeScreen — Identidade, Nossa Essência, Contato e Categorias 
       },
     ]);
 
-    renderHomeScreen("/?q=baby");
+    renderHomeScreen("/");
 
     await waitFor(() => {
-      // Na grade (o nome também pode aparecer no destaque com foto do topo, Task #351)
       expect(screen.getByRole("heading", { name: "Baby Doll Cetim Noite" })).toBeDefined();
     });
 
-    expect(screen.queryByRole("heading", { name: "Conjunto Renda Aurora" })).toBeNull();
     expect(screen.queryByLabelText("Categorias em destaque")).toBeNull();
     expect(screen.queryByText(/SENSUALIDADE & CUIDADO/i)).toBeNull();
     expect(screen.queryByText("Frete Facilitado")).toBeNull();
@@ -157,6 +155,63 @@ describe("StoreHomeScreen — Identidade, Nossa Essência, Contato e Categorias 
     ).toBeDefined();
 
     expect(carousel.querySelector('a[href="/categoria/sex-shop"]')).toBeNull();
+  });
+
+  it("oculta banner e carrossel na busca (?q=), mantém Nossa Essência e permite fechar banner no X", async () => {
+    vi.spyOn(catalogApi, "fetchPublicProducts").mockResolvedValue([
+      {
+        id: "prod-babydoll",
+        name: "Baby Doll Cetim Noite",
+        category: "Baby Doll",
+        categorySlug: "baby-doll",
+        subtitle: "Cetim macio",
+        price: 74.9,
+        imageUrl: "https://cdn.example.com/babydoll.jpg",
+        imageAlt: "Baby Doll Cetim",
+        images: [],
+        featured: false,
+        variants: [],
+        sizes: ["P"],
+        colors: ["#F5CCD0"],
+        colorNames: ["Rosa Chá"],
+        stockStatus: "available",
+      },
+      {
+        id: "prod-conjunto",
+        name: "Conjunto Renda Aurora",
+        category: "Conjunto lingerie com bojo",
+        categorySlug: "conjunto-lingerie-com-bojo",
+        subtitle: "Renda floral",
+        price: 89.9,
+        imageUrl: "",
+        imageAlt: "Conjunto",
+        images: [],
+        featured: false,
+        variants: [],
+        sizes: ["P"],
+        colors: ["#9E1B46"],
+        colorNames: ["Vermelho Rubi"],
+        stockStatus: "available",
+      },
+    ]);
+
+    const { unmount } = renderHomeScreen("/?q=baby");
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Baby Doll Cetim Noite" })).toBeDefined();
+    });
+    expect(screen.queryByRole("heading", { name: "Conjunto Renda Aurora" })).toBeNull();
+    expect(screen.queryByTestId("home-hero-logo")).toBeNull();
+    expect(screen.queryByTestId("category-carousel")).toBeNull();
+    expect(screen.getByText(/Nossa Essência/i)).toBeDefined();
+    unmount();
+
+    renderHomeScreen("/");
+    await waitFor(() => {
+      expect(screen.getByTestId("home-hero-logo")).toBeDefined();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fechar banner" }));
+    expect(screen.queryByTestId("home-hero-logo")).toBeNull();
+    expect(screen.getByTestId("category-carousel")).toBeDefined();
   });
 
   it("mantém os estados de carregamento e erro da API do catálogo", async () => {

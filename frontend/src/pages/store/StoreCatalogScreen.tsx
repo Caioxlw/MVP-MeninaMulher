@@ -43,6 +43,7 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
   const [sortOption, setSortOption] = useState<CatalogSortOption>(DEFAULT_CATALOG_SORT);
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
   const searchQuery = searchParams.get("q") ?? "";
+  const hasActiveSearch = searchQuery.trim().length > 0;
   const { isFavorite } = useFavorites();
   const toggleFavorite = useFavoriteToggle();
 
@@ -166,7 +167,9 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 md:py-8 space-y-6">
       {/* Carrossel Horizontal de Categorias */}
-      <StoreCategoryCarousel products={catalogProducts} activeCategorySlug={params.slug} />
+      {!hasActiveSearch && (
+        <StoreCategoryCarousel products={catalogProducts} activeCategorySlug={params.slug} />
+      )}
 
       {/* Cabeçalho da Categoria / Catálogo */}
       <section className="bg-brand-surface border border-brand-border rounded-2xl p-4 sm:p-7 shadow-xs space-y-3 md:space-y-5">

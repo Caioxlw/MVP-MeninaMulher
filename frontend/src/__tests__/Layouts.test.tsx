@@ -291,11 +291,19 @@ describe("Task #114 — Layouts Responsivos da Loja e do Painel Administrativo",
     );
 
     expect(screen.queryByLabelText("Alternar barra de busca")).toBeNull();
-    const mobileSearchInput = screen.getByLabelText("Buscar peças no catálogo mobile");
+    const mobileSearchInput = screen.getByLabelText(
+      "Buscar peças no catálogo mobile"
+    ) as HTMLInputElement;
     expect(mobileSearchInput).toBeDefined();
+    expect(mobileSearchInput.className).toContain("search-no-native-cancel");
+    expect((screen.getByLabelText("Buscar peças") as HTMLInputElement).className).toContain(
+      "search-no-native-cancel"
+    );
 
+    const blurSpy = vi.spyOn(mobileSearchInput, "blur");
     fireEvent.change(mobileSearchInput, { target: { value: "Sutiã" } });
     fireEvent.submit(mobileSearchInput.closest("form")!);
+    expect(blurSpy).toHaveBeenCalledTimes(1);
 
     expect(screen.getByTestId("catalog-dest")).toBeDefined();
     expect(
