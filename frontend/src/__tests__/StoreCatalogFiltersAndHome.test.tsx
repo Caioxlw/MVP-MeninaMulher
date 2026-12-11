@@ -183,7 +183,7 @@ describe("Início com logo oficial e carrossel com fotos (Task #351 / #376)", ()
     expect(screen.getByRole("button", { name: "Explorar Coleção" })).toBeDefined();
   });
 
-  it("categoria com peça usa a foto; sem foto, mostra as iniciais no lugar do ícone genérico", async () => {
+  it("categoria com peça usa a foto e categorias sem produtos ficam ocultas", async () => {
     renderAt("/");
     await screen.findByTestId("home-hero-logo");
 
@@ -193,10 +193,8 @@ describe("Início com logo oficial e carrossel com fotos (Task #351 / #376)", ()
       expect(within(comBojo).getByRole("img")).toBeDefined();
     });
 
-    expect(screen.getByTestId("category-fallback-conjunto-plus-46-48-50-e-52").textContent).toBe(
-      "CP"
-    );
-    expect(screen.getByTestId("category-fallback-conjuntos-ousados").textContent).toBe("O");
+    expect(screen.queryByTestId("category-fallback-conjunto-plus-46-48-50-e-52")).toBeNull();
+    expect(screen.queryByTestId("category-fallback-conjuntos-ousados")).toBeNull();
     expect(carousel.querySelector("svg")).toBeNull();
   });
 });

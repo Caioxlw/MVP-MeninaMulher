@@ -1,8 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OFFICIAL_STORE_CATEGORIES } from "../../config/storeConfig";
 import { ROUTES } from "../../routes/routes.config";
-import { matchesCatalogCategoryFilter, type CatalogProductItem } from "../../services/catalogApi";
+import {
+  fetchPublicCategories,
+  matchesCatalogCategoryFilter,
+  type CatalogProductItem,
+} from "../../services/catalogApi";
 
 interface StoreCategoryCarouselProps {
   products: CatalogProductItem[];
@@ -39,8 +43,11 @@ function getCategoryInitials(shortName: string): string {
     .join("");
 }
 
-function pickRandomCategoryThumbnails(products: CatalogProductItem[]): CategoryThumbnail[] {
-  return OFFICIAL_STORE_CATEGORIES.map((category) => {
+function pickRandomCategoryThumbnails(
+  products: CatalogProductItem[],
+  categories: ReadonlyArray<{ name: string; slug: string }>
+): CategoryThumbnail[] {
+  const mapped = categories.map((category) => {
     const candidates = products.filter(
       (product) =>
         Boolean(product.imageUrl?.trim()) &&
@@ -48,17 +55,29 @@ function pickRandomCategoryThumbnails(products: CatalogProductItem[]): CategoryT
           matchesCatalogCategoryFilter(product, category.slug))
     );
 
+    const hasAnyProduct = products.some(
+      (product) =>
+        matchesCatalogCategoryFilter(product, category.name) ||
+        matchesCatalogCategoryFilter(product, category.slug)
+    );
+
     const chosen =
       candidates.length > 0 ? candidates[Math.floor(Math.random() * candidates.length)] : null;
 
     return {
-      slug: category.slug,
-      name: category.name,
-      shortName: SHORT_CATEGORY_LABELS[category.slug] ?? category.name,
-      imageUrl: chosen?.imageUrl ?? null,
-      imageAlt: chosen?.imageAlt || category.name,
+      hasAnyProduct,
+      item: {
+        slug: category.slug,
+        name: category.name,
+        shortName: SHORT_CATEGORY_LABELS[category.slug] ?? category.name,
+        imageUrl: chosen?.imageUrl ?? null,
+        imageAlt: chosen?.imageAlt || category.name,
+      },
     };
   });
+
+  const nonEmpty = mapped.filter((entry) => entry.hasAnyProduct).map((entry) => entry.item);
+  return nonEmpty.length > 0 ? nonEmpty : mapped.map((entry) => entry.item);
 }
 
 export function StoreCategoryCarousel({
@@ -66,7 +85,31 @@ export function StoreCategoryCarousel({
   activeCategorySlug,
 }: StoreCategoryCarouselProps) {
   const [failedSlugs, setFailedSlugs] = useState<Record<string, boolean>>({});
-  const items = useMemo(() => pickRandomCategoryThumbnails(products), [products]);
+  const [dbCategories, setDbCategories] = useState<ReadonlyArray<{
+    name: string;
+    slug: string;
+  }> | null>(null);
+
+  useEffect(() => {
+    if (import.meta.env.MODE === "test") return;
+    let active = true;
+    fetchPublicCategories()
+      .then((list) => {
+        if (!active || list.length === 0) return;
+        setDbCategories(list);
+      })
+      .catch(() => {
+        // mantém fallback para OFFICIAL_STORE_CATEGORIES se a API estiver indisponível
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const items = useMemo(
+    () => pickRandomCategoryThumbnails(products, dbCategories ?? OFFICIAL_STORE_CATEGORIES),
+    [products, dbCategories]
+  );
 
   return (
     <section aria-label="Categorias em carrossel" className="w-full">

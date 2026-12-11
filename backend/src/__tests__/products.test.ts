@@ -41,6 +41,59 @@ describe("Integração HTTP — Gerenciamento de Produtos e Categorias (PBI #16 
     });
   });
 
+  describe("CRUD administrativo de /api/categories (POST, PATCH, DELETE)", () => {
+    it("exige token ADMIN (401), cria categoria (201), bloqueia duplicidade (409), renomeia (200) e bloqueia exclusão quando há produtos (409)", async () => {
+      const unauth = await request(app).post("/api/categories").send({ name: "Pijamas" });
+      expect(unauth.status).toBe(401);
+
+      const token = await loginAsAdmin();
+
+      // Cria categoria nova
+      const created = await request(app)
+        .post("/api/categories")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ name: "Pijamas Conforto" });
+      expect(created.status).toBe(201);
+      expect(created.body).toMatchObject({ name: "Pijamas Conforto", slug: "pijamas-conforto" });
+
+      // Bloqueia duplicidade por slug
+      const dup = await request(app)
+        .post("/api/categories")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ name: "pijamas conforto" });
+      expect(dup.status).toBe(409);
+
+      // Renomeia categoria
+      const updated = await request(app)
+        .patch(`/api/categories/${created.body.id}`)
+        .set("Authorization", `Bearer ${token}`)
+        .send({ name: "Pijamas & Homewear" });
+      expect(updated.status).toBe(200);
+      expect(updated.body).toMatchObject({
+        id: created.body.id,
+        name: "Pijamas & Homewear",
+        slug: "pijamas-homewear",
+      });
+
+      // Exclui categoria vazia (200)
+      const deletedEmpty = await request(app)
+        .delete(`/api/categories/${created.body.id}`)
+        .set("Authorization", `Bearer ${token}`);
+      expect(deletedEmpty.status).toBe(200);
+
+      // Bloqueia exclusão de categoria com produtos vinculados (409)
+      const categoriesRes = await request(app).get("/api/categories");
+      const comBojo = (categoriesRes.body as Array<{ id: string; slug: string }>).find(
+        (c) => c.slug === "conjunto-lingerie-com-bojo"
+      );
+      expect(comBojo).toBeDefined();
+      const blockedDelete = await request(app)
+        .delete(`/api/categories/${comBojo!.id}`)
+        .set("Authorization", `Bearer ${token}`);
+      expect(blockedDelete.status).toBe(409);
+    });
+  });
+
   describe("GET /api/products e GET /api/products/:id (Vitrine Pública — RF01, RF02, RF03, US11)", () => {
     it("deve retornar 200 OK listando apenas produtos ativos (active: true) e suportar filtros featured e category", async () => {
       const response = await request(app).get("/api/products");

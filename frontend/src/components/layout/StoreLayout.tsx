@@ -15,6 +15,11 @@ import {
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { OFFICIAL_STORE_CATEGORIES, STORE_INFO } from "../../config/storeConfig";
+import {
+  fetchPublicCategories,
+  fetchPublicProducts,
+  matchesCatalogCategoryFilter,
+} from "../../services/catalogApi";
 import { useOptionalCart, useOptionalFavorites } from "../../contexts/StoreContext";
 import { usePresence, usePulseOnIncrease } from "../../hooks/useMotion";
 import { useStoreScrollRestoration } from "../../hooks/useStoreScrollRestoration";
@@ -44,6 +49,39 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
   const [draftSearch, setDraftSearch] = useState<{ pathname: string; value: string } | null>(null);
   const cartContext = useOptionalCart();
   const favoritesContext = useOptionalFavorites();
+
+  const [navCategories, setNavCategories] =
+    useState<ReadonlyArray<{ name: string; slug: string }>>(OFFICIAL_STORE_CATEGORIES);
+
+  useEffect(() => {
+    if (import.meta.env.MODE === "test") return;
+    let active = true;
+    Promise.allSettled([fetchPublicCategories(), fetchPublicProducts()]).then(
+      ([catRes, prodRes]) => {
+        if (!active) return;
+        const cats =
+          catRes.status === "fulfilled" && catRes.value.length > 0
+            ? catRes.value
+            : OFFICIAL_STORE_CATEGORIES;
+        if (prodRes.status === "fulfilled" && prodRes.value.length > 0) {
+          const nonEmpty = cats.filter((c) =>
+            prodRes.value.some(
+              (p) =>
+                matchesCatalogCategoryFilter(p, c.name) || matchesCatalogCategoryFilter(p, c.slug)
+            )
+          );
+          if (nonEmpty.length > 0) {
+            setNavCategories(nonEmpty);
+            return;
+          }
+        }
+        setNavCategories(cats);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const resolvedBagCount = bagCount ?? cartContext?.totalCount ?? 0;
   const resolvedFavoritesCount = favoritesCount ?? favoritesContext?.favoritesCount ?? 0;
@@ -298,7 +336,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                       categoriesPresence.isClosing ? "m-drop-out pointer-events-none" : "m-drop-in"
                     }`}
                   >
-                    {OFFICIAL_STORE_CATEGORIES.map((category) => (
+                    {navCategories.map((category) => (
                       <Link
                         key={category.slug}
                         role="menuitem"
@@ -615,7 +653,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                 <p className="px-3 pt-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-brand-muted">
                   Categorias
                 </p>
-                {OFFICIAL_STORE_CATEGORIES.map((category) => (
+                {navCategories.map((category) => (
                   <Link
                     key={category.slug}
                     to={`/categoria/${category.slug}`}

@@ -546,6 +546,20 @@ export async function getCategories(): Promise<ApiResult<Category[]>> {
   return read<Category[]>("/api/categories", () => DEMO_CATEGORIES);
 }
 
+export async function createCategory(name: string): Promise<Category> {
+  return mutate<Category>("/api/categories", "POST", { name: name.trim() });
+}
+
+export async function updateCategory(id: string, name: string): Promise<Category> {
+  return mutate<Category>(`/api/categories/${encodeURIComponent(id)}`, "PATCH", {
+    name: name.trim(),
+  });
+}
+
+export async function deleteCategory(id: string): Promise<void> {
+  await mutate<unknown>(`/api/categories/${encodeURIComponent(id)}`, "DELETE");
+}
+
 export async function createProduct(dto: CreateProductDto): Promise<Product> {
   return normalizeProduct(await mutate<ApiProduct>("/api/products", "POST", normalizeDto(dto)));
 }

@@ -141,20 +141,22 @@ describe("StoreHomeScreen — Identidade, Nossa Essência, Contato e Categorias 
     expect(screen.queryByText("Frete Facilitado")).toBeNull();
 
     const carousel = screen.getByTestId("category-carousel");
-    for (const category of OFFICIAL_STORE_CATEGORIES) {
-      const link = carousel.querySelector(`a[href="/categoria/${category.slug}"]`);
-      expect(link).not.toBeNull();
-      expect(link?.getAttribute("aria-label")).toBe(category.name);
-      expect(link?.textContent?.trim().length).toBeGreaterThan(0);
-    }
-
+    // Apenas categorias com produto ativo aparecem no carrossel
     const babyDollLink = carousel.querySelector('a[href="/categoria/baby-doll"]') as HTMLElement;
+    expect(babyDollLink).not.toBeNull();
     const babyDollImg = within(babyDollLink).getByRole("img");
     expect(babyDollImg.getAttribute("src")).toBe("https://cdn.example.com/babydoll.jpg");
 
-    const sexShopLink = carousel.querySelector('a[href="/categoria/sex-shop"]') as HTMLElement;
-    expect(within(sexShopLink).queryByRole("img")).toBeNull();
-    expect(within(sexShopLink).getByTestId("category-fallback-sex-shop")).toBeDefined();
+    const comBojoLink = carousel.querySelector(
+      'a[href="/categoria/conjunto-lingerie-com-bojo"]'
+    ) as HTMLElement;
+    expect(comBojoLink).not.toBeNull();
+    expect(within(comBojoLink).queryByRole("img")).toBeNull();
+    expect(
+      within(comBojoLink).getByTestId("category-fallback-conjunto-lingerie-com-bojo")
+    ).toBeDefined();
+
+    expect(carousel.querySelector('a[href="/categoria/sex-shop"]')).toBeNull();
   });
 
   it("mantém os estados de carregamento e erro da API do catálogo", async () => {

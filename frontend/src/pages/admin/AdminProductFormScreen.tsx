@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ImagePlus,
   Link2,
+  Plus,
   Sparkles,
   Star,
   Trash2,
@@ -25,6 +26,7 @@ import {
   applyDemoDeleteProductImage,
   applyDemoUpdateProduct,
   applyDemoUpdateProductImage,
+  createCategory,
   createProduct,
   deleteProductImage,
   getAdminProductById,
@@ -71,6 +73,10 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
   const [description, setDescription] = useState("");
   const [priceInput, setPriceInput] = useState("");
   const [categoryId, setCategoryId] = useState<string>(DEMO_CATEGORIES[0]?.id ?? "");
+  const [isNewCategoryOpen, setIsNewCategoryOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategoryError, setNewCategoryError] = useState<string | null>(null);
+  const [isCreatingCategory, setIsCreatingCategory] = useState(false);
   const [active, setActive] = useState(true);
   const [featured, setFeatured] = useState(false);
 
@@ -164,6 +170,49 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
       mounted = false;
     };
   }, [id, location.pathname, navigate]);
+
+  const handleQuickCreateCategory = async () => {
+    const trimmed = newCategoryName.trim();
+    if (trimmed.length < 2) {
+      setNewCategoryError("Informe um nome com pelo menos 2 caracteres.");
+      return;
+    }
+
+    setNewCategoryError(null);
+    setIsCreatingCategory(true);
+    try {
+      let created: Category;
+      try {
+        created = await createCategory(trimmed);
+      } catch (apiErr: unknown) {
+        if (apiErr instanceof ProductsApiError && apiErr.code === "DEMO_READ_ONLY") {
+          created = {
+            id: `demo-cat-${Date.now()}`,
+            name: trimmed,
+            slug: trimmed.toLowerCase().replace(/\s+/g, "-"),
+          };
+          setIsDemoMode(true);
+        } else {
+          throw apiErr;
+        }
+      }
+
+      setCategories((prev) =>
+        [...prev.filter((c) => c.id !== created.id), created].sort((a, b) =>
+          a.name.localeCompare(b.name, "pt-BR")
+        )
+      );
+      setCategoryId(created.id);
+      setNewCategoryName("");
+      setIsNewCategoryOpen(false);
+    } catch (err: unknown) {
+      setNewCategoryError(
+        err instanceof Error ? err.message : "Não foi possível criar a categoria."
+      );
+    } finally {
+      setIsCreatingCategory(false);
+    }
+  };
 
   const defaultAltText = name.trim() || "Foto da peça Menina Mulher";
 
@@ -627,12 +676,25 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
           />
 
           <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="product-category-select"
-              className="text-xs font-semibold tracking-wide text-text-primary"
-            >
-              Categoria da Peça
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="product-category-select"
+                className="text-xs font-semibold tracking-wide text-text-primary"
+              >
+                Categoria da Peça
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewCategoryError(null);
+                  setIsNewCategoryOpen((prev) => !prev);
+                }}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-brand-primary hover:underline cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Nova Categoria
+              </button>
+            </div>
             <select
               id="product-category-select"
               aria-label="Categoria da Peça"
@@ -647,6 +709,51 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
                 </option>
               ))}
             </select>
+            {isNewCategoryOpen && (
+              <div className="mt-1 p-3 rounded-xl border border-brand-border bg-brand-soft/40 space-y-2">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Input
+                    aria-label="Nome da nova categoria"
+                    placeholder="Ex.: Pijamas Conforto"
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleQuickCreateCategory();
+                      }
+                    }}
+                  />
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      disabled={isCreatingCategory}
+                      onClick={() => void handleQuickCreateCategory()}
+                    >
+                      {isCreatingCategory ? "Criando..." : "Criar"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setIsNewCategoryOpen(false);
+                        setNewCategoryError(null);
+                      }}
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                </div>
+                {newCategoryError && (
+                  <p role="alert" className="text-xs font-medium text-status-danger">
+                    {newCategoryError}
+                  </p>
+                )}
+              </div>
+            )}
             {fieldErrors.categoryId && (
               <p role="alert" className="text-xs font-medium text-status-danger">
                 {fieldErrors.categoryId}
