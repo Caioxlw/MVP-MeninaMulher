@@ -1,5 +1,5 @@
 import { Ruler } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, ProductCard } from "../../components/ui";
 import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
@@ -14,6 +14,7 @@ import {
   matchesCatalogSearchQuery,
   type CatalogProductItem,
 } from "../../services/catalogApi";
+import { useRealtimeSubscription } from "../../services/realtimeEvents";
 
 /** Marca que o Hero já fez a entrada nesta aba do navegador (Task #323). */
 let heroHasEntered = false;
@@ -24,7 +25,8 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
   const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>([]);
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState<number>(0);
+  const requestIdRef = useRef(0);
+  const isMountedRef = useRef(true);
   const [quickAddProduct, setQuickAddProduct] = useState<CatalogProductItem | null>(null);
   const { isFavorite } = useFavorites();
   const toggleFavorite = useFavoriteToggle();
@@ -33,35 +35,54 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
   const [animateHero] = useState(() => !heroHasEntered);
   useEffect(() => {
     heroHasEntered = true;
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
   }, []);
 
-  useEffect(() => {
-    let active = true;
+  const fetchCatalog = useCallback((silent: boolean) => {
+    const requestId = ++requestIdRef.current;
+    if (!silent) {
+      setIsLoadingCatalog(true);
+      setCatalogError(null);
+    }
+
     fetchPublicProducts()
       .then((items) => {
-        if (!active) return;
+        if (!isMountedRef.current || requestId !== requestIdRef.current) return;
         setCatalogProducts(items);
         setCatalogError(null);
       })
       .catch((err: unknown) => {
-        if (!active) return;
+        if (!isMountedRef.current || requestId !== requestIdRef.current || silent) return;
         setCatalogProducts([]);
         setCatalogError(
           err instanceof Error ? err.message : "Não foi possível carregar os produtos do catálogo."
         );
       })
       .finally(() => {
-        if (active) setIsLoadingCatalog(false);
+        if (isMountedRef.current && requestId === requestIdRef.current && !silent) {
+          setIsLoadingCatalog(false);
+        }
       });
-    return () => {
-      active = false;
-    };
-  }, [reloadKey]);
+  }, []);
+
+  useEffect(() => {
+    fetchCatalog(false);
+  }, [fetchCatalog]);
+
+  useRealtimeSubscription(
+    "public",
+    ["catalog.updated", "stock.updated"],
+    () => {
+      fetchCatalog(true);
+    },
+    { debounceMs: 300 }
+  );
 
   const loadCatalog = () => {
-    setIsLoadingCatalog(true);
-    setCatalogError(null);
-    setReloadKey((k) => k + 1);
+    fetchCatalog(false);
   };
 
   const filteredProducts = catalogProducts.filter((p) => matchesCatalogSearchQuery(p, searchQuery));

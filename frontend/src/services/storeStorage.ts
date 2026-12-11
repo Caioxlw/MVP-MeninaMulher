@@ -32,7 +32,16 @@ export function isValidCartItem(value: unknown): value is CartItem {
     Number.isInteger(value.quantity) &&
     value.quantity > 0 &&
     (value.imageUrl === undefined || typeof value.imageUrl === "string") &&
-    typeof value.imageAlt === "string"
+    typeof value.imageAlt === "string" &&
+    (value.previousUnitPrice === undefined || isFiniteNonNegativeNumber(value.previousUnitPrice)) &&
+    (value.availableStock === undefined ||
+      (typeof value.availableStock === "number" &&
+        Number.isInteger(value.availableStock) &&
+        value.availableStock >= 0)) &&
+    (value.unavailableReason === undefined ||
+      value.unavailableReason === "product_hidden_or_removed" ||
+      value.unavailableReason === "variant_removed" ||
+      value.unavailableReason === "out_of_stock")
   );
 }
 
@@ -46,6 +55,15 @@ export function isValidFavoriteItem(value: unknown): value is FavoriteItem {
     isFiniteNonNegativeNumber(value.price) &&
     (value.imageUrl === undefined || typeof value.imageUrl === "string") &&
     typeof value.imageAlt === "string" &&
+    (value.previousUnitPrice === undefined || isFiniteNonNegativeNumber(value.previousUnitPrice)) &&
+    (value.availableStock === undefined ||
+      (typeof value.availableStock === "number" &&
+        Number.isInteger(value.availableStock) &&
+        value.availableStock >= 0)) &&
+    (value.unavailableReason === undefined ||
+      value.unavailableReason === "product_hidden_or_removed" ||
+      value.unavailableReason === "variant_removed" ||
+      value.unavailableReason === "out_of_stock") &&
     (value.variantId === undefined || typeof value.variantId === "string") &&
     (value.color === undefined || typeof value.color === "string") &&
     (value.colorHex === undefined || typeof value.colorHex === "string") &&

@@ -268,7 +268,10 @@ describe("Loja Pública e Sacola em Tempo Real (Task #341)", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/179,90/)).toBeInTheDocument();
-      expect(screen.getByText(/1 un\./)).toBeInTheDocument();
+      expect(screen.getByTestId("size-option-M")).toHaveAttribute(
+        "aria-label",
+        expect.stringContaining("(1 un.)")
+      );
     });
 
     phase = 3;

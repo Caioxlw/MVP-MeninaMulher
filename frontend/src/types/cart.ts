@@ -1,3 +1,15 @@
+import type { CatalogProductItem } from "../services/catalogApi";
+
+export type CartItemUnavailableReason =
+  "product_hidden_or_removed" | "variant_removed" | "out_of_stock";
+
+export interface CartSyncSummary {
+  updatedPricesCount: number;
+  unavailableCount: number;
+  reducedStockCount: number;
+  hasChanges: boolean;
+}
+
 export interface CartItem {
   /** Identificador único do item na sacola (ex.: `${productId}-${variantId}`) */
   id: string;
@@ -14,6 +26,9 @@ export interface CartItem {
   quantity: number;
   imageUrl?: string;
   imageAlt: string;
+  previousUnitPrice?: number;
+  availableStock?: number;
+  unavailableReason?: CartItemUnavailableReason;
 }
 
 export type AddToCartInput = Omit<CartItem, "quantity" | "id"> & {
@@ -52,6 +67,7 @@ export interface CartContextValue {
   items: CartItem[];
   totalCount: number;
   totalAmount: number;
+  hasUnavailableItems: boolean;
   addToCart: (item: AddToCartInput, quantity?: number) => void;
   updateQuantity: (id: string, delta: number) => void;
   /** Define a quantidade exata de um item; 0 ou menos remove o item (Task #321). */
@@ -64,6 +80,7 @@ export interface CartContextValue {
   changeItemVariant: (id: string, item: AddToCartInput, quantity: number) => string | null;
   removeFromCart: (id: string) => void;
   clearCart: () => void;
+  syncCartWithCatalog: (catalogProducts: CatalogProductItem[]) => CartSyncSummary;
 }
 
 export interface FavoritesContextValue {
