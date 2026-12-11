@@ -1266,4 +1266,36 @@ describe("Task #380 — responsividade mobile do card, seletor de pagamento e me
     const decoded = decodeURIComponent(String(openSpy.mock.calls[0][0]).split("?text=")[1]);
     expect(decoded).toContain("• Pagamento: Cartão de Crédito/Débito");
   });
+
+  it("trocar pagamento ou observações depois do envio reaproveita o pedido em vez de duplicar (Task #383)", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const fetchMock = mockFetchRoutes({
+      order: { id: "ord-55", orderNumber: 55, status: "PENDING" },
+    });
+    const orderCalls = () => fetchMock.mock.calls.filter(([url]) => url === "/api/orders");
+    renderBagScreen(SAMPLE_ITEMS);
+
+    fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    sendThroughCheckoutModal();
+    await waitFor(() => expect(openSpy).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByTestId("summary-payment-Dinheiro"));
+    fireEvent.change(screen.getByLabelText(/Observações do pedido/i), {
+      target: { value: "Embalagem para presente" },
+    });
+    const freshLink = screen.getByRole("link", { name: /Abrir WhatsApp novamente/i });
+    expect(decodeURIComponent(String(freshLink.getAttribute("href")))).toContain(
+      "• Pagamento: Dinheiro"
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Enviar Pedido pelo WhatsApp/i }));
+    sendThroughCheckoutModal();
+
+    expect(orderCalls()).toHaveLength(1);
+    expect(openSpy).toHaveBeenCalledTimes(2);
+    const resent = decodeURIComponent(String(openSpy.mock.calls[1][0]).split("?text=")[1]);
+    expect(resent).toContain("*Pedido:* #55");
+    expect(resent).toContain("• Pagamento: Dinheiro");
+    expect(resent).toContain("• Obs: Embalagem para presente");
+  });
 });
