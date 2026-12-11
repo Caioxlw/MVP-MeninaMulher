@@ -78,6 +78,12 @@ export const STORE_ROUTE_DESCRIPTORS: RouteDescriptor[] = [
 
 export const ADMIN_ROUTE_DESCRIPTORS: RouteDescriptor[] = [
   {
+    path: ROUTES.admin.root,
+    title: "Visão Geral do Painel",
+    subtitle: "Acompanhe pedidos pendentes, vendas confirmadas e alertas de estoque em um só lugar.",
+    section: "admin",
+  },
+  {
     path: ROUTES.admin.login,
     title: "Boas-vindas ao Painel de Gestão",
     subtitle: "Área administrativa exclusiva da boutique Menina Mulher.",
