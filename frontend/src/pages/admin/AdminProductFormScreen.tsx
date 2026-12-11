@@ -944,7 +944,7 @@ export function AdminProductFormScreen({ descriptor }: { descriptor: RouteDescri
                         disabled={isUploadingImage}
                         value={img.color ?? ""}
                         onChange={(e) => void handleChangeImageColor(img, e.target.value)}
-                        className="mt-1 w-full max-w-[200px] min-h-8 px-2 py-1 rounded-lg border border-brand-border bg-brand-surface text-[11px] text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                        className="mt-1 w-full max-w-[200px] min-h-11 px-2.5 py-1.5 rounded-lg border border-brand-border bg-brand-surface text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
                       >
                         <option value="">Sem cor vinculada</option>
                         {Array.from(
