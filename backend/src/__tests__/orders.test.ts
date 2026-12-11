@@ -335,12 +335,6 @@ describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [re
       .set("Authorization", `Bearer ${adminToken}`);
     expect(cancelAgainRes.status).toBe(409);
 
-    // Tentar cancelar um pedido CONFIRMED deve retornar 409 Conflict
-    const cancelConfirmedRes = await request(app)
-      .patch(`/api/admin/orders/${confirmedOrderId}/cancel`)
-      .set("Authorization", `Bearer ${adminToken}`);
-    expect(cancelConfirmedRes.status).toBe(409);
-
     // Pedido inexistente -> 404 Not Found
     const cancelMissingRes = await request(app)
       .patch("/api/admin/orders/00000000-0000-4000-9000-999999999999/cancel")
@@ -631,11 +625,11 @@ describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [re
     });
 
     // Pedido já confirmado -> STATUS_CHANGED com status traduzido
-    const cancelConfirmedRes = await request(app)
-      .patch(`/api/admin/orders/${confirmedOrderId}/cancel`)
+    const confirmAgainRes = await request(app)
+      .patch(`/api/admin/orders/${confirmedOrderId}/confirm`)
       .set("Authorization", `Bearer ${adminToken}`);
-    expect(cancelConfirmedRes.status).toBe(409);
-    expect(cancelConfirmedRes.body).toEqual({
+    expect(confirmAgainRes.status).toBe(409);
+    expect(confirmAgainRes.body).toEqual({
       error: "Não é possível alterar um pedido que já está com status Confirmado.",
       code: "STATUS_CHANGED",
     });
@@ -732,5 +726,152 @@ describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [re
 
     const stored = await prisma.order.findUnique({ where: { id: orderId } });
     expect(stored).toMatchObject({ customerName: "Ana Paula", customerPhone: null });
+  });
+
+  async function stockOf(variantId: string): Promise<number | undefined> {
+    return (await prisma.productVariant.findUnique({ where: { id: variantId } }))?.stock;
+  }
+
+  it("Cenário 11 (PBI #362 / Task #365): POST /api/admin/orders registra venda do painel com baixa imediata, desconto e produto oculto", async () => {
+    expect((await request(app).post("/api/admin/orders").send({})).status).toBe(401);
+    expect((await request(app).put(`/api/admin/orders/${pendingOrderId}`).send({})).status).toBe(
+      401
+    );
+
+    // Produto oculto da vitrine ainda pode ser vendido na loja física
+    const perola = await prisma.productVariant.findUnique({ where: { id: variantPerolaMId } });
+    await prisma.product.update({ where: { id: perola!.productId }, data: { active: false } });
+
+    const created = await request(app)
+      .post("/api/admin/orders")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        items: [
+          { variantId: variantAuroraPId, quantity: 2 },
+          { variantId: variantPerolaMId, quantity: 1 },
+        ],
+        customerName: "Bia",
+        notes: "Pagou no Pix",
+        discountType: "PERCENT",
+        discountValue: 10,
+      });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      status: "CONFIRMED",
+      origin: "IN_STORE",
+      customerName: "Bia",
+      notes: "Pagou no Pix",
+      discountType: "PERCENT",
+    });
+    // Subtotal 239,70 - 10% (23,97) = 215,73
+    expect(Number(created.body.discountAmount)).toBe(23.97);
+    expect(Number(created.body.totalAmount)).toBe(215.73);
+    expect(await stockOf(variantAuroraPId)).toBe(6);
+    expect(await stockOf(variantPerolaMId)).toBe(4);
+
+    const tooMuchDiscount = await request(app)
+      .post("/api/admin/orders")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        items: [{ variantId: variantAuroraPId, quantity: 1 }],
+        discountType: "FIXED",
+        discountValue: 100,
+      });
+    expect(tooMuchDiscount.status).toBe(400);
+
+    const pending = await request(app)
+      .post("/api/admin/orders")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        items: [{ variantId: variantAuroraPId, quantity: 1 }],
+        status: "PENDING",
+        origin: "WHATSAPP",
+        discountType: "FIXED",
+        discountValue: 9.9,
+      });
+    expect(pending.status).toBe(201);
+    expect(pending.body).toMatchObject({ status: "PENDING", origin: "WHATSAPP" });
+    expect(Number(pending.body.totalAmount)).toBe(80);
+    expect(await stockOf(variantAuroraPId)).toBe(6);
+
+    const noStock = await request(app)
+      .post("/api/admin/orders")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ items: [{ variantId: variantPerolaMId, quantity: 99 }] });
+    expect(noStock.status).toBe(422);
+    expect(await stockOf(variantPerolaMId)).toBe(4);
+
+    const inStore = await request(app)
+      .get("/api/admin/orders?origin=IN_STORE")
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(inStore.body.meta.total).toBe(1);
+    expect(inStore.body.data[0].id).toBe(created.body.id);
+
+    const badOrigin = await request(app)
+      .get("/api/admin/orders?origin=balcao")
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(badOrigin.status).toBe(400);
+  });
+
+  it("Cenário 12 (PBI #362 / Task #365): PUT ajusta o estoque pela diferença, mantém o preço original e o cancelamento de confirmado devolve as peças", async () => {
+    const put = (id: string, body: object) =>
+      request(app)
+        .put(`/api/admin/orders/${id}`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send(body);
+
+    // Preço mudou depois da venda: o item que já estava no pedido mantém 89,90
+    const aurora = await prisma.productVariant.findUnique({ where: { id: variantAuroraPId } });
+    await prisma.product.update({ where: { id: aurora!.productId }, data: { price: "99.90" } });
+
+    const grown = await put(confirmedOrderId, {
+      items: [
+        { variantId: variantAuroraPId, quantity: 3 },
+        { variantId: variantPerolaMId, quantity: 2 },
+      ],
+    });
+    expect(grown.status).toBe(200);
+    const auroraItem = grown.body.items.find(
+      (item: { variantId: string }) => item.variantId === variantAuroraPId
+    );
+    expect(Number(auroraItem.unitPrice)).toBe(89.9);
+    expect(Number(grown.body.totalAmount)).toBe(389.5); // 3 x 89,90 + 2 x 59,90
+    expect(await stockOf(variantAuroraPId)).toBe(6); // 8 - 2 a mais
+    expect(await stockOf(variantPerolaMId)).toBe(3); // 5 - 2 novas
+
+    const shrunk = await put(confirmedOrderId, {
+      items: [{ variantId: variantAuroraPId, quantity: 1 }],
+    });
+    expect(shrunk.status).toBe(200);
+    expect(await stockOf(variantAuroraPId)).toBe(8);
+    expect(await stockOf(variantPerolaMId)).toBe(5);
+
+    const overStock = await put(confirmedOrderId, {
+      items: [{ variantId: variantAuroraPId, quantity: 100 }],
+    });
+    expect(overStock.status).toBe(422);
+    expect(await stockOf(variantAuroraPId)).toBe(8);
+
+    // Pendente: edita sem mexer no estoque
+    const pendingEdit = await put(pendingOrderId, {
+      items: [{ variantId: variantAuroraPId, quantity: 2 }],
+      notes: "Separar embrulho",
+    });
+    expect(pendingEdit.status).toBe(200);
+    expect(pendingEdit.body).toMatchObject({ status: "PENDING", notes: "Separar embrulho" });
+    expect(await stockOf(variantAuroraPId)).toBe(8);
+
+    const cancelledEdit = await put(cancelledOrderId, {
+      items: [{ variantId: variantAuroraPId, quantity: 1 }],
+    });
+    expect(cancelledEdit.status).toBe(409);
+    expect(cancelledEdit.body.code).toBe("STATUS_CHANGED");
+
+    const cancel = await request(app)
+      .patch(`/api/admin/orders/${confirmedOrderId}/cancel`)
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(cancel.status).toBe(200);
+    expect(cancel.body.status).toBe("CANCELLED");
+    expect(await stockOf(variantAuroraPId)).toBe(9); // a peça vendida voltou
   });
 });

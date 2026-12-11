@@ -50,15 +50,37 @@ export interface RawOrderVariantRecord {
   };
 }
 
+export interface OrderItemRepositoryInput {
+  variantId: string;
+  quantity: number;
+  unitPrice: number | string;
+}
+
 export interface CreateOrderRepositoryInput {
   customerName: string | null;
   customerPhone?: string | null;
   totalAmount: number | string;
-  items: Array<{
-    variantId: string;
-    quantity: number;
-    unitPrice: number | string;
-  }>;
+  items: OrderItemRepositoryInput[];
+  // Campos do painel (PBI #362); o catálogo público usa os padrões
+  status?: OrderStatus;
+  origin?: OrderOrigin;
+  notes?: string | null;
+  discountType?: DiscountType | null;
+  discountValue?: number | string | null;
+  discountAmount?: number | string;
+}
+
+/** Edição pelo painel: campos ausentes ficam como estão; itens e totais são sempre regravados. */
+export interface UpdateOrderRepositoryInput {
+  customerName?: string | null;
+  customerPhone?: string | null;
+  notes?: string | null;
+  origin?: OrderOrigin;
+  discountType: DiscountType | null;
+  discountValue: number | string | null;
+  discountAmount: number | string;
+  totalAmount: number | string;
+  items: OrderItemRepositoryInput[];
 }
 
 /** Dados de contato que a empresária pode corrigir no painel (Task #321 — RNF06). */
@@ -69,6 +91,7 @@ export interface UpdateOrderCustomerInput {
 
 export interface FindAllOrdersParams {
   status?: OrderStatus;
+  origin?: OrderOrigin;
   page: number;
   limit: number;
 }
@@ -101,6 +124,10 @@ export class OrderConflictError extends Error {
   }
 }
 
+type OrderCreateData = Omit<CreateOrderRepositoryInput, "items"> & {
+  items: { create: OrderItemRepositoryInput[] };
+};
+
 export interface OrderTransactionClient {
   order: {
     findUnique: (args: {
@@ -108,14 +135,29 @@ export interface OrderTransactionClient {
       include: typeof ORDER_ITEMS_INCLUDE;
     }) => Promise<RawOrderRecord | null>;
     updateMany: (args: {
-      where: { id: string; status: OrderStatus };
-      data: { status: OrderStatus };
+      where: { id: string; status?: OrderStatus };
+      data: { status?: OrderStatus; updatedAt?: Date };
+    }) => Promise<{ count: number }>;
+    create: (args: {
+      data: OrderCreateData;
+      include: typeof ORDER_ITEMS_INCLUDE;
+    }) => Promise<RawOrderRecord>;
+    update: (args: {
+      where: { id: string };
+      data: Omit<UpdateOrderRepositoryInput, "items">;
+      include: typeof ORDER_ITEMS_INCLUDE;
+    }) => Promise<RawOrderRecord>;
+  };
+  orderItem: {
+    deleteMany: (args: { where: { orderId: string } }) => Promise<{ count: number }>;
+    createMany: (args: {
+      data: Array<OrderItemRepositoryInput & { orderId: string }>;
     }) => Promise<{ count: number }>;
   };
   productVariant: {
     updateMany: (args: {
-      where: { id: string; stock: { gte: number } };
-      data: { stock: { decrement: number } };
+      where: { id: string; stock?: { gte: number } };
+      data: { stock: { decrement: number } | { increment: number } };
     }) => Promise<{ count: number }>;
   };
 }
@@ -123,13 +165,13 @@ export interface OrderTransactionClient {
 export interface OrderDbClient {
   order: {
     findMany: (args: {
-      where?: { status?: OrderStatus };
+      where?: { status?: OrderStatus; origin?: OrderOrigin };
       orderBy: { createdAt: "desc" };
       skip: number;
       take: number;
       include: typeof ORDER_ITEMS_INCLUDE;
     }) => Promise<RawOrderRecord[]>;
-    count: (args: { where?: { status?: OrderStatus } }) => Promise<number>;
+    count: (args: { where?: { status?: OrderStatus; origin?: OrderOrigin } }) => Promise<number>;
     findUnique: (args: {
       where: { id: string };
       include: typeof ORDER_ITEMS_INCLUDE;
@@ -140,19 +182,7 @@ export interface OrderDbClient {
       include: typeof ORDER_ITEMS_INCLUDE;
     }) => Promise<RawOrderRecord>;
     create: (args: {
-      data: {
-        customerName: string | null;
-        customerPhone: string | null;
-        status: OrderStatus;
-        totalAmount: number | string;
-        items: {
-          create: Array<{
-            variantId: string;
-            quantity: number;
-            unitPrice: number | string;
-          }>;
-        };
-      };
+      data: OrderCreateData;
       include: typeof ORDER_ITEMS_INCLUDE;
     }) => Promise<RawOrderRecord>;
   };
@@ -202,7 +232,10 @@ export class OrderRepository {
    * Lista pedidos ordenados por `createdAt desc`, com filtro opcional por `status` e paginação.
    */
   async findAll(params: FindAllOrdersParams): Promise<{ items: RawOrderRecord[]; total: number }> {
-    const where = params.status ? { status: params.status } : {};
+    const where = {
+      ...(params.status ? { status: params.status } : {}),
+      ...(params.origin ? { origin: params.origin } : {}),
+    };
     const skip = (params.page - 1) * params.limit;
 
     const [items, total] = await Promise.all([
@@ -271,22 +304,96 @@ export class OrderRepository {
    * Cria um pedido (`PENDING`) e seus itens com snapshot de preço unitário em uma única operação atômica.
    */
   async createOrder(input: CreateOrderRepositoryInput): Promise<RawOrderRecord> {
-    return this.db.order.create({
-      data: {
-        customerName: input.customerName,
-        customerPhone: input.customerPhone ?? null,
-        status: "PENDING",
-        totalAmount: input.totalAmount,
-        items: {
-          create: input.items.map((item) => ({
-            variantId: item.variantId,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-          })),
-        },
-      },
-      include: ORDER_ITEMS_INCLUDE,
+    return this.db.order.create({ data: buildCreateData(input), include: ORDER_ITEMS_INCLUDE });
+  }
+
+  /**
+   * Cria um pedido já `CONFIRMED` pelo painel debitando o estoque na mesma transação (PBI #362, RNF09).
+   */
+  async createConfirmedWithStockDebit(input: CreateOrderRepositoryInput): Promise<RawOrderRecord> {
+    return this.runTransaction(async (tx) => {
+      for (const item of sortByVariant(input.items)) {
+        await debitStock(tx, item.variantId, item.quantity);
+      }
+      return tx.order.create({
+        data: buildCreateData({ ...input, status: "CONFIRMED" }),
+        include: ORDER_ITEMS_INCLUDE,
+      });
     });
+  }
+
+  /**
+   * Edita um pedido `PENDING` ou `CONFIRMED`. Em `CONFIRMED`, ajusta o estoque pela diferença de
+   * quantidade de cada variação: devolve o que saiu e debita o que entrou, sem deixar saldo negativo.
+   */
+  async updateWithStockDelta(
+    id: string,
+    expectedStatus: OrderStatus,
+    input: UpdateOrderRepositoryInput
+  ): Promise<RawOrderRecord> {
+    return this.runTransaction(async (tx) => {
+      const order = await lockOrder(tx, id);
+      if (order.status !== expectedStatus) {
+        throw new OrderConflictError(
+          "O pedido mudou de status enquanto você editava. Atualize a página e tente de novo.",
+          409,
+          "STATUS_CHANGED"
+        );
+      }
+
+      if (order.status === "CONFIRMED") {
+        const delta = new Map<string, number>();
+        for (const item of input.items) {
+          delta.set(item.variantId, (delta.get(item.variantId) ?? 0) + item.quantity);
+        }
+        for (const item of order.items) {
+          delta.set(item.variantId, (delta.get(item.variantId) ?? 0) - item.quantity);
+        }
+        for (const variantId of [...delta.keys()].sort(compareIds)) {
+          const change = delta.get(variantId) ?? 0;
+          if (change > 0) await debitStock(tx, variantId, change);
+          if (change < 0) await restock(tx, variantId, -change);
+        }
+      }
+
+      const { items, ...fields } = input;
+      await tx.orderItem.deleteMany({ where: { orderId: id } });
+      await tx.orderItem.createMany({ data: items.map((item) => ({ ...item, orderId: id })) });
+      return tx.order.update({ where: { id }, data: fields, include: ORDER_ITEMS_INCLUDE });
+    });
+  }
+
+  /**
+   * Cancela um pedido `PENDING` ou `CONFIRMED`; se estava confirmado, devolve todas as peças ao
+   * estoque na mesma transação. O status é lido com a linha travada, então uma confirmação
+   * simultânea não deixa o estoque debitado num pedido cancelado.
+   */
+  async cancelWithStockRestock(id: string): Promise<RawOrderRecord> {
+    return this.runTransaction(async (tx) => {
+      const order = await lockOrder(tx, id);
+      if (order.status === "CANCELLED") {
+        throw new OrderConflictError(
+          buildStatusChangedMessage(order.status),
+          409,
+          "STATUS_CHANGED"
+        );
+      }
+
+      await tx.order.updateMany({ where: { id }, data: { status: "CANCELLED" } });
+      if (order.status === "CONFIRMED") {
+        for (const item of sortByVariant(order.items)) {
+          await restock(tx, item.variantId, item.quantity);
+        }
+      }
+      return { ...order, status: "CANCELLED" };
+    });
+  }
+
+  private runTransaction<T>(fn: (tx: OrderTransactionClient) => Promise<T>): Promise<T> {
+    if (!this.db.$transaction) {
+      throw new Error("Cliente de banco de dados não suporta transações.");
+    }
+    return this.db.$transaction(fn);
   }
 
   /**
@@ -329,12 +436,11 @@ export class OrderRepository {
         );
       }
 
-      // Ordena por variantId para evitar deadlocks quando pedidos concorrentes compartilham itens
-      const sortedItems = [...(order.items ?? [])].sort((a, b) =>
-        a.variantId.localeCompare(b.variantId)
-      );
+      // Relê depois da transição (linha travada): uma edição simultânea pode ter trocado os itens
+      const current =
+        (await tx.order.findUnique({ where: { id }, include: ORDER_ITEMS_INCLUDE })) ?? order;
 
-      for (const item of sortedItems) {
+      for (const item of sortByVariant(current.items ?? [])) {
         const debited = await tx.productVariant.updateMany({
           where: { id: item.variantId, stock: { gte: item.quantity } },
           data: { stock: { decrement: item.quantity } },
@@ -349,12 +455,59 @@ export class OrderRepository {
         }
       }
 
-      const updated = await tx.order.findUnique({
-        where: { id },
-        include: ORDER_ITEMS_INCLUDE,
-      });
-
-      return updated ?? { ...order, status: "CONFIRMED" };
+      return { ...current, status: "CONFIRMED" };
     });
   }
+}
+
+const compareIds = (a: string, b: string) => a.localeCompare(b);
+
+// Mesma ordem de variantId em todas as transações evita deadlock entre pedidos que dividem peças
+function sortByVariant<T extends { variantId: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) => compareIds(a.variantId, b.variantId));
+}
+
+function buildCreateData(input: CreateOrderRepositoryInput): OrderCreateData {
+  const { items, ...fields } = input;
+  return {
+    ...fields,
+    customerPhone: input.customerPhone ?? null,
+    status: input.status ?? "PENDING",
+    items: { create: items },
+  };
+}
+
+/** Trava a linha do pedido (UPDATE) antes de ler os itens: operações simultâneas esperam a vez. */
+async function lockOrder(tx: OrderTransactionClient, id: string): Promise<RawOrderRecord> {
+  const locked = await tx.order.updateMany({ where: { id }, data: { updatedAt: new Date() } });
+  const order =
+    locked.count === 0
+      ? null
+      : await tx.order.findUnique({ where: { id }, include: ORDER_ITEMS_INCLUDE });
+  if (!order) {
+    throw new OrderConflictError("Pedido não encontrado.", 404);
+  }
+  return order;
+}
+
+async function debitStock(tx: OrderTransactionClient, variantId: string, quantity: number) {
+  const debited = await tx.productVariant.updateMany({
+    where: { id: variantId, stock: { gte: quantity } },
+    data: { stock: { decrement: quantity } },
+  });
+  if (debited.count === 0) {
+    // O service já confere o saldo com o nome da peça; aqui só cai quem perdeu a corrida
+    throw new OrderConflictError(
+      "Estoque insuficiente para uma das peças: outra venda usou o saldo. Atualize e tente de novo.",
+      409,
+      "INSUFFICIENT_STOCK"
+    );
+  }
+}
+
+async function restock(tx: OrderTransactionClient, variantId: string, quantity: number) {
+  await tx.productVariant.updateMany({
+    where: { id: variantId },
+    data: { stock: { increment: quantity } },
+  });
 }
