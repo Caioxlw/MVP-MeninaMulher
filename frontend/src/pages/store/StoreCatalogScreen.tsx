@@ -1,5 +1,5 @@
 import { MessageCircle, Ruler, SlidersHorizontal, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, Modal, ProductCard } from "../../components/ui";
 import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
@@ -7,6 +7,7 @@ import { StoreCategoryCarousel } from "../../components/store/StoreCategoryCarou
 import { STORE_INFO } from "../../config/storeConfig";
 import { useFavorites } from "../../contexts/StoreContext";
 import { useFavoriteToggle } from "../../hooks/useFavoriteToggle";
+import { usePublicCatalog } from "../../hooks/usePublicCatalog";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
   CATALOG_SORT_OPTIONS,
@@ -18,14 +19,12 @@ import {
 } from "../../services/catalogSort";
 import { sortSizes } from "../../services/sizeOrder";
 import {
-  fetchPublicProducts,
   mapCatalogProductToFavorite,
   matchesCatalogCategoryFilter,
   matchesCatalogSearchQuery,
   resolveCategoryLabelFromSlug,
   type CatalogProductItem,
 } from "../../services/catalogApi";
-import { useRealtimeSubscription } from "../../services/realtimeEvents";
 
 /**
  * C04 — Tela de Catálogo e Coleções por Categoria (/catalogo e /categoria/:slug)
@@ -34,11 +33,7 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
   const params = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>([]);
-  const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
-  const requestIdRef = useRef(0);
-  const isMountedRef = useRef(true);
+  const { catalogProducts, isLoadingCatalog, catalogError, loadCatalog } = usePublicCatalog();
   const [selectedColor, setSelectedColor] = useState("Todas");
   const [selectedSize, setSelectedSize] = useState("Todos");
   const [quickAddProduct, setQuickAddProduct] = useState<CatalogProductItem | null>(null);
@@ -47,57 +42,6 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
   const searchQuery = searchParams.get("q") ?? "";
   const { isFavorite } = useFavorites();
   const toggleFavorite = useFavoriteToggle();
-
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
-
-  const fetchCatalog = useCallback((silent: boolean) => {
-    const requestId = ++requestIdRef.current;
-    if (!silent) {
-      setIsLoadingCatalog(true);
-      setCatalogError(null);
-    }
-
-    fetchPublicProducts()
-      .then((items) => {
-        if (!isMountedRef.current || requestId !== requestIdRef.current) return;
-        setCatalogProducts(items);
-        setCatalogError(null);
-      })
-      .catch((err: unknown) => {
-        if (!isMountedRef.current || requestId !== requestIdRef.current || silent) return;
-        setCatalogProducts([]);
-        setCatalogError(
-          err instanceof Error ? err.message : "Não foi possível carregar os produtos do catálogo."
-        );
-      })
-      .finally(() => {
-        if (isMountedRef.current && requestId === requestIdRef.current && !silent) {
-          setIsLoadingCatalog(false);
-        }
-      });
-  }, []);
-
-  useEffect(() => {
-    fetchCatalog(false);
-  }, [fetchCatalog]);
-
-  useRealtimeSubscription(
-    "public",
-    ["catalog.updated", "stock.updated"],
-    () => {
-      fetchCatalog(true);
-    },
-    { debounceMs: 300 }
-  );
-
-  const loadCatalog = () => {
-    fetchCatalog(false);
-  };
 
   const routeCategoryLabel = resolveCategoryLabelFromSlug(params.slug);
   const selectedCategory = routeCategoryLabel ?? "Todas";

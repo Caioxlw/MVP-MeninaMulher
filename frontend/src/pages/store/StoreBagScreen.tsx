@@ -410,6 +410,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     try {
       const freshCatalog = await fetchPublicProducts();
       setCatalogProducts(freshCatalog);
+      syncCartWithCatalog(freshCatalog);
       const soldOutItems = findSoldOutItems(selectedItems, freshCatalog);
       if (soldOutItems.length === 0) return;
       setSoldOut({

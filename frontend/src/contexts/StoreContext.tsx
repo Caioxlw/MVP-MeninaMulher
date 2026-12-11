@@ -61,7 +61,20 @@ function mergeCartItem(
 
   if (existingIndex >= 0) {
     return currentItems.map((item, idx) =>
-      idx === existingIndex ? { ...item, quantity: item.quantity + safeQuantity } : item
+      idx === existingIndex
+        ? {
+            ...item,
+            name: input.name,
+            category: input.category,
+            unitPrice: input.unitPrice,
+            imageUrl: input.imageUrl ?? item.imageUrl,
+            imageAlt: input.imageAlt,
+            previousUnitPrice: undefined,
+            availableStock: undefined,
+            unavailableReason: undefined,
+            quantity: item.quantity + safeQuantity,
+          }
+        : item
     );
   }
 
@@ -172,7 +185,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     setItems((prev) =>
       prev
-        .map((item) => (item.id === id ? { ...item, quantity: item.quantity + delta } : item))
+        .map((item) => {
+          if (item.id !== id) return item;
+          const nextQuantity = item.quantity + delta;
+          if (
+            delta > 0 &&
+            typeof item.availableStock === "number" &&
+            nextQuantity > item.availableStock
+          ) {
+            return item;
+          }
+          return { ...item, quantity: nextQuantity };
+        })
         .filter((item) => item.quantity > 0)
     );
   }, []);
@@ -219,119 +243,119 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const syncCartWithCatalog = useCallback(
     (catalogProducts: CatalogProductItem[]): CartSyncSummary => {
-      const currentItems = itemsRef.current;
-      if (currentItems.length === 0) {
-        return {
-          updatedPricesCount: 0,
-          unavailableCount: 0,
-          reducedStockCount: 0,
-          hasChanges: false,
-        };
-      }
-
       const byId = new Map<string, CatalogProductItem>();
       for (const product of catalogProducts) {
         byId.set(product.id, product);
       }
 
-      let updatedPricesCount = 0;
-      let unavailableCount = 0;
-      let reducedStockCount = 0;
-      let changed = false;
+      let summary: CartSyncSummary = {
+        updatedPricesCount: 0,
+        unavailableCount: 0,
+        reducedStockCount: 0,
+        hasChanges: false,
+      };
 
-      const nextItems = currentItems.map((item) => {
-        const product = byId.get(item.productId);
-        if (!product) {
-          unavailableCount += 1;
-          const nextReason: CartItemUnavailableReason = "product_hidden_or_removed";
-          if (item.unavailableReason === nextReason && item.availableStock === 0) {
+      setItems((currentItems) => {
+        if (currentItems.length === 0) return currentItems;
+
+        let updatedPricesCount = 0;
+        let unavailableCount = 0;
+        let reducedStockCount = 0;
+        let changed = false;
+
+        const nextItems = currentItems.map((item) => {
+          const product = byId.get(item.productId);
+          if (!product) {
+            unavailableCount += 1;
+            const nextReason: CartItemUnavailableReason = "product_hidden_or_removed";
+            if (item.unavailableReason === nextReason && item.availableStock === 0) {
+              return item;
+            }
+            changed = true;
+            return {
+              ...item,
+              availableStock: 0,
+              unavailableReason: nextReason,
+            };
+          }
+
+          const variant = product.variants.find((v) => v.id === item.variantId);
+          let unavailableReason: CartItemUnavailableReason | undefined;
+          let availableStock = 0;
+
+          if (!variant) {
+            unavailableReason = "variant_removed";
+            unavailableCount += 1;
+          } else if (variant.stock <= 0) {
+            unavailableReason = "out_of_stock";
+            unavailableCount += 1;
+          } else {
+            availableStock = variant.stock;
+            if (item.quantity > availableStock) {
+              reducedStockCount += 1;
+            }
+          }
+
+          const nextName = product.name;
+          const nextCategory = product.category;
+          const nextImageUrl = product.imageUrl ?? item.imageUrl;
+          const nextImageAlt = product.imageAlt || product.name;
+          const priceChanged = product.price !== item.unitPrice;
+          const nextUnitPrice = product.price;
+          const nextPreviousUnitPrice = priceChanged ? item.unitPrice : item.previousUnitPrice;
+
+          if (priceChanged) {
+            updatedPricesCount += 1;
+          }
+
+          const nextColor = variant?.color ?? item.color;
+          const nextColorHex = variant?.colorHex ?? item.colorHex;
+          const nextSize = variant?.size ?? item.size;
+
+          if (
+            nextName === item.name &&
+            nextCategory === item.category &&
+            nextImageUrl === item.imageUrl &&
+            nextImageAlt === item.imageAlt &&
+            nextUnitPrice === item.unitPrice &&
+            nextPreviousUnitPrice === item.previousUnitPrice &&
+            nextColor === item.color &&
+            nextColorHex === item.colorHex &&
+            nextSize === item.size &&
+            availableStock === item.availableStock &&
+            unavailableReason === item.unavailableReason
+          ) {
             return item;
           }
+
           changed = true;
           return {
             ...item,
-            availableStock: 0,
-            unavailableReason: nextReason,
+            name: nextName,
+            category: nextCategory,
+            imageUrl: nextImageUrl,
+            imageAlt: nextImageAlt,
+            unitPrice: nextUnitPrice,
+            previousUnitPrice: nextPreviousUnitPrice,
+            color: nextColor,
+            colorHex: nextColorHex,
+            size: nextSize,
+            availableStock,
+            unavailableReason,
           };
-        }
+        });
 
-        const variant = product.variants.find((v) => v.id === item.variantId);
-        let unavailableReason: CartItemUnavailableReason | undefined;
-        let availableStock = 0;
-
-        if (!variant) {
-          unavailableReason = "variant_removed";
-          unavailableCount += 1;
-        } else if (variant.stock <= 0) {
-          unavailableReason = "out_of_stock";
-          unavailableCount += 1;
-        } else {
-          availableStock = variant.stock;
-          if (item.quantity > availableStock) {
-            reducedStockCount += 1;
-          }
-        }
-
-        const nextName = product.name;
-        const nextCategory = product.category;
-        const nextImageUrl = product.imageUrl ?? item.imageUrl;
-        const nextImageAlt = product.imageAlt || product.name;
-        const priceChanged = product.price !== item.unitPrice;
-        const nextUnitPrice = product.price;
-        const nextPreviousUnitPrice = priceChanged ? item.unitPrice : item.previousUnitPrice;
-
-        if (priceChanged) {
-          updatedPricesCount += 1;
-        }
-
-        const nextColor = variant?.color ?? item.color;
-        const nextColorHex = variant?.colorHex ?? item.colorHex;
-        const nextSize = variant?.size ?? item.size;
-
-        if (
-          nextName === item.name &&
-          nextCategory === item.category &&
-          nextImageUrl === item.imageUrl &&
-          nextImageAlt === item.imageAlt &&
-          nextUnitPrice === item.unitPrice &&
-          nextPreviousUnitPrice === item.previousUnitPrice &&
-          nextColor === item.color &&
-          nextColorHex === item.colorHex &&
-          nextSize === item.size &&
-          availableStock === item.availableStock &&
-          unavailableReason === item.unavailableReason
-        ) {
-          return item;
-        }
-
-        changed = true;
-        return {
-          ...item,
-          name: nextName,
-          category: nextCategory,
-          imageUrl: nextImageUrl,
-          imageAlt: nextImageAlt,
-          unitPrice: nextUnitPrice,
-          previousUnitPrice: nextPreviousUnitPrice,
-          color: nextColor,
-          colorHex: nextColorHex,
-          size: nextSize,
-          availableStock,
-          unavailableReason,
+        summary = {
+          updatedPricesCount,
+          unavailableCount,
+          reducedStockCount,
+          hasChanges: changed,
         };
+
+        return changed ? nextItems : currentItems;
       });
 
-      if (changed) {
-        itemsRef.current = nextItems;
-        setItems(nextItems);
-      }
-
-      return {
-        updatedPricesCount,
-        unavailableCount,
-        reducedStockCount,
-        hasChanges: changed,
-      };
+      return summary;
     },
     []
   );

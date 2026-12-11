@@ -90,12 +90,17 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
 
   const targetId = params.id ?? "";
   const detailRequestIdRef = useRef(0);
+  const realtimeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMountedRef = useRef(true);
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      if (realtimeTimerRef.current) {
+        clearTimeout(realtimeTimerRef.current);
+        realtimeTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -118,7 +123,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
           });
           return;
         }
-        if (detailResult.product && detailResult.product.variants.length > 0) {
+        if (detailResult.status === "ok" && detailResult.product) {
           setApiVariantsMap((prev) => ({
             ...prev,
             [productId]: detailResult.product!.variants,
@@ -152,9 +157,16 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
       if (!targetId) return;
       const eventProductId = "productId" in event.payload ? event.payload.productId : undefined;
       if (eventProductId && eventProductId !== targetId) return;
-      loadProductDetail(targetId, true);
+
+      if (realtimeTimerRef.current) {
+        clearTimeout(realtimeTimerRef.current);
+      }
+      realtimeTimerRef.current = setTimeout(() => {
+        realtimeTimerRef.current = null;
+        loadProductDetail(targetId, true);
+      }, 250);
     },
-    { debounceMs: 250, enabled: Boolean(targetId) }
+    { debounceMs: 0, enabled: Boolean(targetId) }
   );
 
   useEffect(() => {

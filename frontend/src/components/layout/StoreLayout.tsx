@@ -90,7 +90,7 @@ export function StoreLayout({
         }
       }
     },
-    { debounceMs: 500, enabled: enableRealtimeToast }
+    { debounceMs: 0, enabled: enableRealtimeToast }
   );
   const [drawerOpenPath, setDrawerOpenPath] = useState<string | null>(null);
   const [openCategoriesPath, setOpenCategoriesPath] = useState<string | null>(null);
