@@ -257,6 +257,12 @@ describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [re
     expect(detailRes.body).toMatchObject({
       id: pendingOrderId,
       status: "PENDING",
+      // Padrões da migration do PBI #362 para pedidos que já existiam
+      origin: "WHATSAPP",
+      notes: null,
+      discountType: null,
+      discountValue: null,
+      discountAmount: "0",
     });
     expect(detailRes.body.items).toHaveLength(2);
     expect(detailRes.body.items[0]).toEqual(

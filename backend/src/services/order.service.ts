@@ -1,4 +1,4 @@
-import type { OrderStatus } from "@prisma/client";
+import type { DiscountType, OrderOrigin, OrderStatus } from "@prisma/client";
 import {
   buildStatusChangedMessage,
   type CreateOrderRepositoryInput,
@@ -40,6 +40,13 @@ export interface FormattedOrder {
   customerName: string | null;
   /** Só dígitos, com DDD (ex.: "81999998888"); opcional (RNF06). */
   customerPhone: string | null;
+  origin: OrderOrigin;
+  notes: string | null;
+  discountType: DiscountType | null;
+  /** O que foi digitado: R$ (FIXED) ou % (PERCENT). */
+  discountValue: string | number | null;
+  /** Valor em R$ já abatido de `totalAmount`. */
+  discountAmount: string | number;
   totalAmount: string | number;
   items: FormattedOrderItem[];
   createdAt: Date;
@@ -150,6 +157,11 @@ function formatOrder(raw: RawOrderRecord): FormattedOrder {
     status: raw.status,
     customerName: raw.customerName ?? null,
     customerPhone: raw.customerPhone ?? null,
+    origin: raw.origin ?? "WHATSAPP",
+    notes: raw.notes ?? null,
+    discountType: raw.discountType ?? null,
+    discountValue: raw.discountValue == null ? null : serializeDecimal(raw.discountValue),
+    discountAmount: serializeDecimal(raw.discountAmount ?? 0),
     totalAmount: serializeDecimal(raw.totalAmount),
     items: (raw.items ?? []).map((item) => ({
       id: item.id,
