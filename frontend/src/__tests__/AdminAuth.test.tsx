@@ -95,6 +95,23 @@ describe("Login da Empresária e Proteção das Rotas do Painel (PBI #99)", () =
     expect(getAdminSession()?.user.email).toBe("proprietaria@meninamulher.com.br");
   });
 
+  it("redireciona para /painel (Início) após login direto em /painel/login", async () => {
+    render(
+      <MemoryRouter initialEntries={["/painel/login"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Entrar no Painel" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Visão Geral do Painel" })).toBeDefined();
+    });
+    expect(screen.getByTestId("admin-sidebar-link-dashboard").getAttribute("aria-current")).toBe(
+      "page"
+    );
+  });
+
   it("encerra a sessão ao clicar em 'Sair do Painel' e redireciona de volta para /painel/login", async () => {
     seedDemoAdminSession();
     expect(isAdminAuthenticated()).toBe(true);

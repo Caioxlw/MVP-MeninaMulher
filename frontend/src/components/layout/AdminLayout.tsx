@@ -1,4 +1,4 @@
-import { Archive, LogOut, Package, ShoppingBag } from "lucide-react";
+import { Archive, LayoutDashboard, LogOut, Package, ShoppingBag } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ROUTES } from "../../routes/routes.config";
@@ -10,10 +10,11 @@ export interface AdminLayoutProps {
 }
 
 interface AdminNavSection {
-  key: "orders" | "products" | "stock";
+  key: "dashboard" | "orders" | "products" | "stock";
   label: string;
   path: string;
-  matchPrefix: string;
+  matchPrefix?: string;
+  exact?: boolean;
   icon: typeof ShoppingBag;
   badge?: number;
 }
@@ -29,6 +30,13 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
   };
 
   const sections: AdminNavSection[] = [
+    {
+      key: "dashboard",
+      label: "Início",
+      path: ROUTES.admin.root,
+      exact: true,
+      icon: LayoutDashboard,
+    },
     {
       key: "orders",
       label: "Pedidos",
@@ -53,8 +61,12 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
     },
   ];
 
-  const isSectionActive = (section: AdminNavSection) =>
-    location.pathname.startsWith(section.matchPrefix);
+  const isSectionActive = (section: AdminNavSection) => {
+    if (section.exact || !section.matchPrefix) {
+      return location.pathname === section.path || location.pathname === `${section.path}/`;
+    }
+    return location.pathname.startsWith(section.matchPrefix);
+  };
 
   const activeSection = sections.find((section) => isSectionActive(section)) ?? sections[0];
 
@@ -74,7 +86,7 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
         <div>
           {/* Logo na Sidebar */}
           <div className="h-16 px-6 flex items-center border-b border-brand-border">
-            <Link to={ROUTES.admin.orders} className="no-underline">
+            <Link to={ROUTES.admin.root} className="no-underline">
               <span className="font-editorial text-xl font-bold text-[#520139] block leading-tight">
                 Menina Mulher
               </span>
@@ -207,7 +219,7 @@ export function AdminLayout({ children, pendingOrdersCount = 0 }: AdminLayoutPro
                 to={section.path}
                 aria-current={active ? "page" : undefined}
                 data-testid={`admin-bottom-link-${section.key}`}
-                className={`touch-target relative flex flex-col items-center justify-center px-4 py-1.5 rounded-xl text-xs no-underline transition-colors ${
+                className={`touch-target relative flex-1 flex flex-col items-center justify-center px-2 py-1.5 rounded-xl text-xs no-underline transition-colors ${
                   active
                     ? "text-brand-primary font-bold"
                     : "text-brand-muted font-medium hover:text-brand-plum"

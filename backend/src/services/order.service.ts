@@ -6,8 +6,6 @@ import {
   OrderConflictError,
   type OrderConflictCode,
   OrderRepository,
-  type OrdersSummaryParams,
-  type RawOrdersSummary,
   type RawOrderRecord,
   type RawOrderVariantRecord,
   type UpdateOrderCustomerInput,
@@ -70,43 +68,6 @@ export interface ListOrdersQuery {
   limit?: unknown;
 }
 
-/** Resumo do painel da empresária (Task #352). */
-export interface OrdersSummary {
-  orders: Record<OrderStatus | "ALL", number>;
-  month: {
-    /** Início e fim (exclusivo) do mês corrente no fuso da loja, em ISO. */
-    start: string;
-    end: string;
-    confirmedCount: number;
-    confirmedTotal: number;
-  };
-  lowStock: {
-    variants: number;
-    maxUnits: number;
-  };
-}
-
-/** Mesma regra de "baixo estoque" da tela de Estoque do painel: de 1 a 2 unidades. */
-export const SUMMARY_LOW_STOCK_MAX = 2;
-
-/** Fuso da loja (Belo Jardim/PE): UTC-3, sem horário de verão. */
-const STORE_UTC_OFFSET_HOURS = -3;
-
-/**
- * Início e fim (exclusivo) do mês corrente no fuso da loja: em 1º/12 às 00h30 de Recife
- * (03h30 UTC) o mês já é dezembro, mesmo que o servidor esteja em outro fuso.
- */
-export function resolveStoreMonthRange(now: Date): { start: Date; end: Date } {
-  const local = new Date(now.getTime() + STORE_UTC_OFFSET_HOURS * 60 * 60 * 1000);
-  const year = local.getUTCFullYear();
-  const month = local.getUTCMonth();
-  const offsetToUtc = -STORE_UTC_OFFSET_HOURS;
-  return {
-    start: new Date(Date.UTC(year, month, 1, offsetToUtc)),
-    end: new Date(Date.UTC(year, month + 1, 1, offsetToUtc)),
-  };
-}
-
 export interface PaginatedOrdersResult {
   data: FormattedOrder[];
   meta: {
@@ -147,7 +108,6 @@ export interface OrderRepositoryPort {
   createOrder: (input: CreateOrderRepositoryInput) => Promise<RawOrderRecord>;
   confirmWithStockDebit?: (id: string) => Promise<RawOrderRecord>;
   updateCustomer?: (id: string, data: UpdateOrderCustomerInput) => Promise<RawOrderRecord>;
-  getSummary?: (params: OrdersSummaryParams) => Promise<RawOrdersSummary>;
 }
 
 export interface OrderServicePort {
@@ -157,7 +117,6 @@ export interface OrderServicePort {
   confirmOrder: (id: string, actorId?: string) => Promise<FormattedOrder>;
   cancelOrder: (id: string, actorId?: string) => Promise<FormattedOrder>;
   updateCustomer?: (id: string, payload: unknown) => Promise<FormattedOrder>;
-  getSummary?: (now?: Date) => Promise<OrdersSummary>;
 }
 
 const VALID_ORDER_STATUSES = new Set<OrderStatus>(["PENDING", "CONFIRMED", "CANCELLED"]);
@@ -418,34 +377,6 @@ export class OrderService implements OrderServicePort {
         total,
         totalPages,
       },
-    };
-  }
-
-  /**
-   * Resumo do painel (Task #352): pedidos por status, vendido no mês (pedidos confirmados criados
-   * no mês corrente, no fuso da loja) e variações acabando.
-   */
-  async getSummary(now: Date = new Date()): Promise<OrdersSummary> {
-    if (!this.orderRepository.getSummary) {
-      throw new OrderError("Resumo de pedidos indisponível.", 500);
-    }
-    const { start, end } = resolveStoreMonthRange(now);
-    const raw = await this.orderRepository.getSummary({
-      monthStart: start,
-      monthEnd: end,
-      lowStockMax: SUMMARY_LOW_STOCK_MAX,
-    });
-    const { PENDING, CONFIRMED, CANCELLED } = raw.countsByStatus;
-
-    return {
-      orders: { PENDING, CONFIRMED, CANCELLED, ALL: PENDING + CONFIRMED + CANCELLED },
-      month: {
-        start: start.toISOString(),
-        end: end.toISOString(),
-        confirmedCount: raw.monthConfirmedCount,
-        confirmedTotal: Math.round(raw.monthConfirmedTotal * 100) / 100,
-      },
-      lowStock: { variants: raw.lowStockVariants, maxUnits: SUMMARY_LOW_STOCK_MAX },
     };
   }
 

@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { StoreLayout } from "../components/layout/StoreLayout";
 import { ToastProvider } from "../components/ui";
 import { StoreProvider } from "../contexts/StoreContext";
+import { AdminDashboardScreen } from "../pages/admin/AdminDashboardScreen";
 import { AdminLoginScreen, ProtectedAdminRoute } from "../pages/admin/AdminLoginScreen";
 import { AdminOrdersScreen } from "../pages/admin/AdminOrdersScreen";
 import { AdminProductFormScreen } from "../pages/admin/AdminProductFormScreen";
@@ -105,11 +106,16 @@ export function AppRoutes() {
         }
       />
 
-      {/* Rota base do Painel redireciona para Gestão de Pedidos */}
-      <Route path={ROUTES.admin.root} element={<Navigate to={ROUTES.admin.orders} replace />} />
-
       {/* Rotas Privadas do Painel da Empresária (/painel/*) protegidas por ProtectedAdminRoute */}
       <Route element={<ProtectedAdminRoute />}>
+        <Route
+          path={ROUTES.admin.root}
+          element={
+            <AdminDashboardScreen
+              descriptor={findDescriptor(ADMIN_ROUTE_DESCRIPTORS, ROUTES.admin.root)}
+            />
+          }
+        />
         <Route
           path={ROUTES.admin.orders}
           element={

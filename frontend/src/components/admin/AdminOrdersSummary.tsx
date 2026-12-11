@@ -1,23 +1,16 @@
 import { AlertTriangle, Clock, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
-import type { AdminOrdersSummary as AdminOrdersSummaryData } from "../../services/ordersApi";
+import { type DashboardSummary, formatSummaryMonth } from "../../services/dashboardApi";
 import { formatPriceBRL } from "../../services/productsApi";
 
 export interface AdminOrdersSummaryProps {
-  summary: AdminOrdersSummaryData;
+  summary: DashboardSummary;
   onShowPending: () => void;
   onShowConfirmed: () => void;
   onShowLowStock: () => void;
 }
 
-/** Nome do mês do resumo no fuso da loja ("dezembro"). */
-function formatSummaryMonth(isoStart: string): string {
-  const date = new Date(isoStart);
-  if (Number.isNaN(date.getTime())) return "no mês";
-  return date.toLocaleDateString("pt-BR", { month: "long", timeZone: "America/Recife" });
-}
-
-function SummaryCard({
+export function SummaryCard({
   testId,
   label,
   shortLabel,
@@ -82,9 +75,10 @@ export function AdminOrdersSummary({
   onShowConfirmed,
   onShowLowStock,
 }: AdminOrdersSummaryProps) {
-  const pending = summary.orders.PENDING;
-  const { confirmedCount, confirmedTotal } = summary.month;
-  const lowStock = summary.lowStock.variants;
+  const pending = summary.kpis.pendingOrdersCount;
+  const confirmedCount = summary.kpis.confirmedMonthCount;
+  const confirmedTotal = summary.kpis.confirmedMonthTotal;
+  const lowStock = summary.kpis.lowStockVariantsCount;
 
   return (
     <section
@@ -106,7 +100,7 @@ export function AdminOrdersSummary({
         label="Vendido no mês"
         shortLabel="Vendido"
         value={formatPriceBRL(confirmedTotal)}
-        detail={`${confirmedCount} ${confirmedCount === 1 ? "confirmado" : "confirmados"} em ${formatSummaryMonth(summary.month.start)}`}
+        detail={`${confirmedCount} ${confirmedCount === 1 ? "confirmado" : "confirmados"} em ${formatSummaryMonth(summary)}`}
         icon={<TrendingUp className="w-3.5 h-3.5" />}
         highlight={false}
         onClick={onShowConfirmed}
@@ -115,7 +109,7 @@ export function AdminOrdersSummary({
         testId="summary-low-stock"
         label="Acabando"
         value={String(lowStock)}
-        detail={`${lowStock === 1 ? "variação" : "variações"} com até ${summary.lowStock.maxUnits} un.`}
+        detail={`${lowStock === 1 ? "variação" : "variações"} com até ${summary.lowStockThreshold} un.`}
         icon={<AlertTriangle className="w-3.5 h-3.5" />}
         highlight={lowStock > 0}
         onClick={onShowLowStock}

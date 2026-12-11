@@ -40,7 +40,7 @@ export function AdminLoginScreen({ descriptor }: { descriptor: RouteDescriptor }
   const destination =
     redirectState?.from && redirectState.from !== ROUTES.admin.login
       ? redirectState.from
-      : ROUTES.admin.orders;
+      : ROUTES.admin.root;
 
   const [email, setEmail] = useState("proprietaria@meninamulher.com.br");
   const [password, setPassword] = useState("MeninaMulher@2026");

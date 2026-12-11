@@ -193,19 +193,39 @@ describe("Task #114 — Layouts Responsivos da Loja e do Painel Administrativo",
       </MemoryRouter>
     );
 
+    const sidebarDashboard = screen.getByTestId("admin-sidebar-link-dashboard");
     const sidebarProducts = screen.getByTestId("admin-sidebar-link-products");
     const sidebarOrders = screen.getByTestId("admin-sidebar-link-orders");
+    const bottomDashboard = screen.getByTestId("admin-bottom-link-dashboard");
     const bottomProducts = screen.getByTestId("admin-bottom-link-products");
     const bottomStock = screen.getByTestId("admin-bottom-link-stock");
 
     expect(sidebarProducts.getAttribute("aria-current")).toBe("page");
     expect(bottomProducts.getAttribute("aria-current")).toBe("page");
+    expect(sidebarDashboard.getAttribute("aria-current")).toBeNull();
+    expect(bottomDashboard.getAttribute("aria-current")).toBeNull();
     expect(sidebarOrders.getAttribute("aria-current")).toBeNull();
     expect(bottomStock.getAttribute("aria-current")).toBeNull();
     expect(screen.getByTestId("admin-bottom-badge-orders").textContent).toBe("4");
     expect(screen.getByText("Sair do Painel")).toBeDefined();
 
     unmount();
+
+    render(
+      <MemoryRouter initialEntries={[ROUTES.admin.root]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId("admin-sidebar-link-dashboard").getAttribute("aria-current")).toBe(
+      "page"
+    );
+    expect(screen.getByTestId("admin-bottom-link-dashboard").getAttribute("aria-current")).toBe(
+      "page"
+    );
+    expect(screen.getByTestId("admin-sidebar-link-orders").getAttribute("aria-current")).toBeNull();
+
+    cleanup();
 
     render(
       <MemoryRouter initialEntries={[ROUTES.admin.stock]}>
