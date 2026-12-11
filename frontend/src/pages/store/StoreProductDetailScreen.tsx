@@ -603,7 +603,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
               </li>
               <li className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brand-soft">
                 <CreditCard className="w-3.5 h-3.5 text-brand-primary" aria-hidden="true" />
-                Pix, cartão ou link de pagamento
+                Pix, dinheiro, cartão ou link de pagamento
               </li>
             </ul>
           </div>

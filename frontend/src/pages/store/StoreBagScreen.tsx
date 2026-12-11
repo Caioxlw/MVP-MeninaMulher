@@ -53,6 +53,7 @@ interface SoldOutState {
 }
 
 interface LastSentOrderState {
+  orderNumber: number;
   orderTag: string;
   whatsappUrl: string;
   messageText: string;
@@ -222,13 +223,27 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     paymentMethod,
   };
   const whatsappMessageLines = buildWhatsAppOrderMessageLines(messageInput);
+  // Só o que a API grava: pagamento e observações vão apenas na mensagem (Task #383)
   const checkoutSignature = JSON.stringify({
     items: selectedItems.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
     customerName: customerName.trim(),
     customerPhone: customerPhone.trim(),
-    paymentMethod,
-    notes: notes.trim(),
   });
+  // Mesmo pedido já registrado: refaz a mensagem com o número dele e os dados atuais
+  const sentOrder =
+    lastSentOrder && lastSentOrder.signature === checkoutSignature
+      ? {
+          ...lastSentOrder,
+          whatsappUrl: buildWhatsAppCheckoutUrl({
+            ...messageInput,
+            orderNumber: lastSentOrder.orderNumber,
+          }),
+          messageText: buildWhatsAppOrderMessageLines({
+            ...messageInput,
+            orderNumber: lastSentOrder.orderNumber,
+          }).join("\n"),
+        }
+      : lastSentOrder;
 
   const toggleItemSelected = (itemId: string) => {
     setExcludedIds((prev) => {
@@ -348,8 +363,8 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
       setPhoneError(CUSTOMER_PHONE_ERROR);
       return;
     }
-    if (lastSentOrder && lastSentOrder.signature === checkoutSignature) {
-      window.open(lastSentOrder.whatsappUrl, "_blank", "noopener,noreferrer");
+    if (sentOrder && sentOrder.signature === checkoutSignature) {
+      window.open(sentOrder.whatsappUrl, "_blank", "noopener,noreferrer");
       setIsCheckoutOpen(false);
       return;
     }
@@ -377,6 +392,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
 
       setIsCheckoutOpen(false);
       setLastSentOrder({
+        orderNumber: result.orderNumber,
         orderTag: finalOrderTag,
         whatsappUrl: finalWhatsappUrl,
         messageText: finalMessageText,
@@ -738,21 +754,21 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
               Enviar Pedido pelo WhatsApp
             </Button>
 
-            {lastSentOrder && (
+            {sentOrder && (
               <div
                 role="status"
                 data-testid="whatsapp-sent-confirmation"
                 className="bg-brand-soft border border-brand-border rounded-xl p-3.5 space-y-2.5 text-xs"
               >
                 <p className="font-bold text-brand-plum">
-                  ✅ Pedido {lastSentOrder.orderTag} pronto para envio no WhatsApp!
+                  ✅ Pedido {sentOrder.orderTag} pronto para envio no WhatsApp!
                 </p>
                 <p className="text-brand-muted">
                   Se a janela do WhatsApp não abriu automaticamente, use uma das opções abaixo:
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <a
-                    href={lastSentOrder.whatsappUrl}
+                    href={sentOrder.whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="touch-target inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-primary text-white font-semibold no-underline"
@@ -762,7 +778,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                   </a>
                   <button
                     type="button"
-                    onClick={() => void handleCopyOrderMessage(lastSentOrder.messageText)}
+                    onClick={() => void handleCopyOrderMessage(sentOrder.messageText)}
                     className="touch-target inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-surface text-brand-plum border border-brand-border font-semibold cursor-pointer"
                   >
                     {copiedMessage ? (
