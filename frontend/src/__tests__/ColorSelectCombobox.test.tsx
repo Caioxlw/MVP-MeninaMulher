@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ColorSelectCombobox } from "../components/ui/ColorSelectCombobox";
 import { ColorSwatch } from "../components/ui/ColorSwatch";
 import { clearAdminSession, saveAdminSession } from "../services/authApi";
-import { createColorOption, type ColorOption } from "../services/colorsApi";
+import { createColorOption, fetchColors, type ColorOption } from "../services/colorsApi";
 
 const SAMPLE_COLORS: ColorOption[] = [
   {
@@ -204,6 +204,39 @@ describe("ColorSwatch & ColorSelectCombobox (Task #262)", () => {
       expect((init.headers as Record<string, string>).Authorization).toBe("Bearer jwt-admin-123");
     } finally {
       clearAdminSession();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("preserva as cores padrão ao mesclar cores customizadas retornadas por GET /api/colors", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          data: [
+            {
+              id: "c-custom-1",
+              name: "Multicolor",
+              slug: "multicolor",
+              visualType: "BICOLOR",
+              hexPrimary: "#FFFFFF",
+              hexSecondary: "#D9C3B0",
+              patternImageUrl: null,
+            },
+          ],
+        }),
+      })
+    );
+
+    try {
+      const merged = await fetchColors();
+      expect(merged.some((c) => c.name === "Multicolor")).toBe(true);
+      expect(merged.some((c) => c.name === "Preto")).toBe(true);
+      expect(merged.some((c) => c.name === "Branco")).toBe(true);
+      expect(merged.some((c) => c.name === "Bege")).toBe(true);
+      expect(merged.some((c) => c.name === "Azul Royal")).toBe(true);
+    } finally {
       vi.unstubAllGlobals();
     }
   });
