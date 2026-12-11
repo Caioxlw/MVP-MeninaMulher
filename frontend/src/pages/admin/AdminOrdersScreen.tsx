@@ -24,8 +24,12 @@ import {
   parseCustomerPhone,
 } from "../../services/customerContact";
 import {
+  DashboardApiError,
+  type DashboardSummary,
+  getAdminDashboardSummary,
+} from "../../services/dashboardApi";
+import {
   type AdminOrder,
-  type AdminOrdersSummary as AdminOrdersSummaryData,
   type OrderStatusFilter,
   OrdersApiError,
   type OrdersPaginationMeta,
@@ -34,7 +38,6 @@ import {
   formatOrderDateTime,
   formatOrderNumber,
   getAdminOrders,
-  getAdminOrdersSummary,
   getOrderStatusMeta,
   sortOrdersNewestFirst,
   updateAdminOrderCustomer,
@@ -72,6 +75,17 @@ const ORDER_STATUS_FILTERS: Array<{ id: OrderStatusFilter; label: string }> = [
   { id: "CONFIRMED", label: "Confirmados" },
   { id: "CANCELLED", label: "Cancelados" },
 ];
+
+/** Contadores das abas a partir do resumo do dashboard (fonte única dos números do painel). */
+function countOrdersByFilter(kpis: DashboardSummary["kpis"]): Record<OrderStatusFilter, number> {
+  const { pendingOrdersCount, confirmedOrdersCount, cancelledOrdersCount } = kpis;
+  return {
+    ALL: pendingOrdersCount + confirmedOrdersCount + cancelledOrdersCount,
+    PENDING: pendingOrdersCount,
+    CONFIRMED: confirmedOrdersCount,
+    CANCELLED: cancelledOrdersCount,
+  };
+}
 
 const EMPTY_COPY_BY_FILTER: Record<
   OrderStatusFilter,
@@ -161,10 +175,13 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   const location = useLocation();
   const navigate = useNavigate();
 
-  // O painel abre no que precisa de ação: os pedidos pendentes (Task #352)
-  const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>("PENDING");
+  // Abre no que precisa de ação (pendentes), ou no status vindo do dashboard (?status=, Task #294)
+  const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>(() => {
+    const fromUrl = new URLSearchParams(location.search).get("status");
+    return ORDER_STATUS_FILTERS.find((filter) => filter.id === fromUrl)?.id ?? "PENDING";
+  });
   const [searchQuery, setSearchQuery] = useState("");
-  const [summary, setSummary] = useState<AdminOrdersSummaryData | null>(null);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryTick, setSummaryTick] = useState(0);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [meta, setMeta] = useState<OrdersPaginationMeta>({
@@ -246,13 +263,13 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
   // Resumo e contadores das abas: some em caso de falha, sem atrapalhar a lista de pedidos
   useEffect(() => {
     let active = true;
-    getAdminOrdersSummary()
+    getAdminDashboardSummary()
       .then((result) => {
         if (active) setSummary(result);
       })
       .catch((err: unknown) => {
         if (!active) return;
-        if (err instanceof OrdersApiError && err.code === "UNAUTHORIZED") {
+        if (err instanceof DashboardApiError && err.code === "UNAUTHORIZED") {
           redirectToLogin();
           return;
         }
@@ -523,7 +540,7 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
           summary={summary}
           onShowPending={() => handleFilterChange("PENDING")}
           onShowConfirmed={() => handleFilterChange("CONFIRMED")}
-          onShowLowStock={() => navigate(`${ROUTES.admin.stock}?filtro=low_stock`)}
+          onShowLowStock={() => navigate(`${ROUTES.admin.stock}?status=low_stock`)}
         />
       )}
 
@@ -577,7 +594,7 @@ export function AdminOrdersScreen({ descriptor, renderOrderActions }: AdminOrder
                     data-testid={`order-filter-count-${filter.id}`}
                     className={`ml-1.5 tabular-nums ${isSelected ? "text-white/85" : "text-brand-muted"}`}
                   >
-                    {summary.orders[filter.id]}
+                    {countOrdersByFilter(summary.kpis)[filter.id]}
                   </span>
                 )}
               </button>

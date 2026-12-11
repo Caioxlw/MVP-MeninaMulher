@@ -167,9 +167,9 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
     );
     return created;
   }
-  // O resumo do painel abre o Estoque já filtrado (?filtro=low_stock, Task #352)
+  // O dashboard e o resumo dos pedidos abrem o Estoque já filtrado (?status=low_stock, Task #294)
   const [statusFilter, setStatusFilter] = useState<StockFilterStatus>(() => {
-    const fromUrl = new URLSearchParams(location.search).get("filtro");
+    const fromUrl = new URLSearchParams(location.search).get("status");
     return fromUrl === "regular" || fromUrl === "low_stock" || fromUrl === "out_of_stock"
       ? fromUrl
       : "all";

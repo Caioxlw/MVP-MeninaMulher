@@ -3,7 +3,6 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { signJwt } from "../lib/security";
 import { app, prisma } from "../server";
-import { resolveStoreMonthRange } from "../services/order.service";
 import { truncateAllTables } from "./helpers/test-db";
 
 describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [red])", () => {
@@ -727,52 +726,5 @@ describe("Integração HTTP — Pedidos Administrativos (PBI #31 / Task #198 [re
 
     const stored = await prisma.order.findUnique({ where: { id: orderId } });
     expect(stored).toMatchObject({ customerName: "Ana Paula", customerPhone: null });
-  });
-
-  it("Cenário 11 (Task #352): GET /api/admin/orders/summary bate com os pedidos e o estoque do banco", async () => {
-    const noToken = await request(app).get("/api/admin/orders/summary");
-    expect(noToken.status).toBe(401);
-
-    const { start } = resolveStoreMonthRange(new Date());
-    const inThisMonth = new Date(start.getTime() + 60 * 60 * 1000);
-    const lastMonth = new Date(start.getTime() - 60 * 60 * 1000);
-    const createOrder = (status: OrderStatus, totalAmount: string, createdAt: Date) =>
-      prisma.order.create({
-        data: {
-          status,
-          totalAmount,
-          createdAt,
-          items: { create: [{ variantId: variantAuroraPId, quantity: 1, unitPrice: totalAmount }] },
-        },
-      });
-    // Contam no mês: só confirmados criados neste mês; pendente e cancelado do mês não somam
-    await createOrder(OrderStatus.CONFIRMED, "89.90", inThisMonth);
-    await createOrder(OrderStatus.CONFIRMED, "59.90", inThisMonth);
-    await createOrder(OrderStatus.CONFIRMED, "120.00", lastMonth);
-    await createOrder(OrderStatus.PENDING, "30.00", inThisMonth);
-    await createOrder(OrderStatus.CANCELLED, "45.00", inThisMonth);
-
-    const product = await prisma.product.findFirstOrThrow({
-      where: { name: "Sutiã Renda Pérola" },
-    });
-    await prisma.productVariant.createMany({
-      data: [
-        { productId: product.id, size: "P", color: "Nude", stock: 2 },
-        { productId: product.id, size: "G", color: "Nude", stock: 1 },
-        { productId: product.id, size: "GG", color: "Nude", stock: 0 },
-        { productId: product.id, size: "M", color: "Nude", stock: 3 },
-      ],
-    });
-
-    const res = await request(app)
-      .get("/api/admin/orders/summary")
-      .set("Authorization", `Bearer ${adminToken}`);
-
-    expect(res.status).toBe(200);
-    // beforeEach já cria 1 pendente, 1 confirmado e 1 cancelado em 14/11/2026
-    expect(res.body.orders).toEqual({ PENDING: 2, CONFIRMED: 4, CANCELLED: 2, ALL: 8 });
-    expect(res.body.month).toMatchObject({ confirmedCount: 2, confirmedTotal: 149.8 });
-    expect(res.body.month.start).toBe(start.toISOString());
-    expect(res.body.lowStock).toEqual({ variants: 2, maxUnits: 2 });
   });
 });

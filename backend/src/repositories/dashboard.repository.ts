@@ -51,6 +51,8 @@ export interface RawDashboardData {
   confirmedTodayTotal: number;
   confirmedMonthCount: number;
   confirmedMonthTotal: number;
+  confirmedOrdersCount: number;
+  cancelledOrdersCount: number;
   outOfStockVariantsCount: number;
   lowStockVariantsCount: number;
   activeProductsCount: number;
@@ -81,6 +83,8 @@ export class DashboardRepository {
       pendingAgg,
       confirmedTodayAgg,
       confirmedMonthAgg,
+      confirmedOrdersCount,
+      cancelledOrdersCount,
       outOfStockVariantsCount,
       lowStockVariantsCount,
       activeProductsCount,
@@ -109,6 +113,8 @@ export class DashboardRepository {
         _sum: { totalAmount: true },
         _count: { _all: true },
       }),
+      this.db.order.count({ where: { status: "CONFIRMED" } }),
+      this.db.order.count({ where: { status: "CANCELLED" } }),
       this.db.productVariant.count({
         where: { stock: 0, product: { active: true } },
       }),
@@ -181,6 +187,8 @@ export class DashboardRepository {
       confirmedTodayTotal: toNumber(confirmedTodayAgg._sum.totalAmount),
       confirmedMonthCount: confirmedMonthAgg._count._all,
       confirmedMonthTotal: toNumber(confirmedMonthAgg._sum.totalAmount),
+      confirmedOrdersCount,
+      cancelledOrdersCount,
       outOfStockVariantsCount,
       lowStockVariantsCount,
       activeProductsCount,

@@ -15,6 +15,7 @@ import { ROUTES } from "../routes/routes.config";
 import { clearAdminSession, seedDemoAdminSession } from "../services/authApi";
 import type { ApiPublicProductDto, CatalogProductItem } from "../services/catalogApi";
 import { theme } from "../styles/theme";
+import { dashboardBody } from "./helpers/stubAdminOrdersFetch";
 
 /**
  * Calcula a luminância relativa sRGB segundo a fórmula oficial da WCAG 2.1.
@@ -244,16 +245,12 @@ describe("PBI #35 — Auditoria de Acessibilidade (WCAG 2.1 AA / RNF07) e Respon
     it("deve garantir alvos >= 44px e aria-labels descritivos nos cards do AdminOrdersSummary", () => {
       render(
         <AdminOrdersSummary
-          summary={{
-            orders: { PENDING: 2, CONFIRMED: 5, CANCELLED: 1, ALL: 8 },
-            month: {
-              start: "2026-12-01T03:00:00.000Z",
-              end: "2027-01-01T03:00:00.000Z",
-              confirmedCount: 5,
-              confirmedTotal: 450,
-            },
-            lowStock: { variants: 3, maxUnits: 2 },
-          }}
+          summary={dashboardBody({
+            pendingOrdersCount: 2,
+            confirmedMonthCount: 5,
+            confirmedMonthTotal: 450,
+            lowStockVariantsCount: 3,
+          })}
           onShowPending={vi.fn()}
           onShowConfirmed={vi.fn()}
           onShowLowStock={vi.fn()}

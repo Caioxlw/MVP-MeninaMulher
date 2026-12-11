@@ -24,6 +24,8 @@ export interface DashboardSummaryResponse {
     confirmedTodayTotal: number;
     confirmedMonthCount: number;
     confirmedMonthTotal: number;
+    confirmedOrdersCount: number;
+    cancelledOrdersCount: number;
     outOfStockVariantsCount: number;
     lowStockVariantsCount: number;
     criticalStockAlertsCount: number;
@@ -132,6 +134,8 @@ export class DashboardService {
         confirmedTodayTotal: roundMoney(raw.confirmedTodayTotal),
         confirmedMonthCount: raw.confirmedMonthCount,
         confirmedMonthTotal: roundMoney(raw.confirmedMonthTotal),
+        confirmedOrdersCount: raw.confirmedOrdersCount,
+        cancelledOrdersCount: raw.cancelledOrdersCount,
         outOfStockVariantsCount: raw.outOfStockVariantsCount,
         lowStockVariantsCount: raw.lowStockVariantsCount,
         criticalStockAlertsCount: raw.outOfStockVariantsCount + raw.lowStockVariantsCount,
