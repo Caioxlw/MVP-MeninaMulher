@@ -222,7 +222,7 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
               data-testid={`catalog-chip-${chip.key}`}
               onClick={chip.onRemove}
               aria-label={`Remover ${chip.label}`}
-              className="min-h-[36px] inline-flex items-center gap-1 pl-3 pr-2 rounded-full bg-brand-blush/60 text-xs font-semibold text-brand-plum cursor-pointer"
+              className="touch-target min-h-11 inline-flex items-center gap-1 pl-3.5 pr-3 rounded-full bg-brand-blush/60 text-xs font-semibold text-brand-plum cursor-pointer"
             >
               {chip.label}
               <X className="w-3.5 h-3.5" aria-hidden="true" />

@@ -245,8 +245,8 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 bg-brand-soft/60 border border-brand-border rounded-2xl p-5 sm:p-7 shadow-xs">
         <div className="flex items-center gap-3">
-          <span className="w-11 h-11 rounded-full bg-brand-blush text-brand-primary inline-flex items-center justify-center shrink-0">
-            <Heart className="w-5 h-5 fill-brand-primary" />
+          <span className="w-11 h-11 rounded-full bg-brand-blush text-brand-primary-hover inline-flex items-center justify-center shrink-0">
+            <Heart className="w-5 h-5 fill-current" />
           </span>
           <div>
             <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-brand-plum">
@@ -296,7 +296,7 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
             <button
               type="button"
               onClick={goToBag}
-              className="font-bold underline text-brand-primary ml-2 cursor-pointer"
+              className="touch-target min-h-11 inline-flex items-center px-1 font-bold underline text-brand-primary-hover ml-2 cursor-pointer"
             >
               Ir para a Sacola →
             </button>

@@ -500,7 +500,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
 
             {!activeImage && (
               <div className="relative z-10 my-auto text-center space-y-2 py-12">
-                <span className="w-20 h-20 rounded-full bg-brand-blush text-brand-primary font-editorial text-3xl font-bold inline-flex items-center justify-center shadow-xs">
+                <span className="w-20 h-20 rounded-full bg-brand-blush text-brand-primary-hover font-editorial text-3xl font-bold inline-flex items-center justify-center shadow-xs">
                   MM
                 </span>
                 <p className="font-editorial text-2xl font-bold text-brand-plum">{product.name}</p>
@@ -525,12 +525,17 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
                       aria-label={`Ir para foto ${index + 1} de ${galleryImages.length}`}
                       aria-selected={isCurrent}
                       onClick={() => handleSelectImage(index)}
-                      className={`h-2 rounded-full transition-colors duration-150 cursor-pointer ${
-                        isCurrent
-                          ? "w-5 bg-brand-primary shadow-xs"
-                          : "w-2 bg-white/80 hover:bg-white border border-brand-border/60"
-                      }`}
-                    />
+                      className="touch-target min-w-11 min-h-11 inline-flex items-center justify-center cursor-pointer"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`h-2 rounded-full transition-colors duration-150 ${
+                          isCurrent
+                            ? "w-5 bg-brand-primary shadow-xs"
+                            : "w-2 bg-white/80 hover:bg-white border border-brand-border/60"
+                        }`}
+                      />
+                    </button>
                   );
                 })}
               </div>
@@ -603,7 +608,7 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
               </li>
               <li className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brand-soft">
                 <CreditCard className="w-3.5 h-3.5 text-brand-primary" aria-hidden="true" />
-                Pix, cartão ou link de pagamento
+                Pix, dinheiro, cartão ou link de pagamento
               </li>
             </ul>
           </div>

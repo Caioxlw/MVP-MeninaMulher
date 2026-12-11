@@ -178,7 +178,7 @@ describe("Compra pelo celular (Task #350)", () => {
 
       const info = await screen.findByTestId("product-purchase-info");
       expect(info.textContent).toContain("Entrega em Belo Jardim e região");
-      expect(info.textContent).toContain("Pix, cartão ou link de pagamento");
+      expect(info.textContent).toContain("Pix, dinheiro, cartão ou link de pagamento");
 
       const question = screen.getByTestId("product-question-whatsapp");
       const href = question.getAttribute("href") ?? "";

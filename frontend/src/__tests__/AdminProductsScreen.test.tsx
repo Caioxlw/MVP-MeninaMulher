@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "../routes/AppRoutes";
 import { clearAdminSession, seedDemoAdminSession } from "../services/authApi";
 import { resetDemoProductsStore } from "../services/productsApi";
@@ -189,5 +189,68 @@ describe("AdminProductsScreen - Gestão de Produtos no Painel (PBI #92 / Task #1
         screen.getByText(/"Sutiã Renda Noir" foi ocultado da vitrine pública com sucesso\./i)
       ).toBeDefined();
     });
+  });
+
+  it("abre o modal 'Gerenciar Categorias', cria uma nova categoria e exibe erro 409 ao tentar excluir categoria com produtos", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/api/products/admin")) {
+          return new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.endsWith("/api/categories") && (!init?.method || init.method === "GET")) {
+          return new Response(
+            JSON.stringify([{ id: "cat-1", name: "Com Bojo", slug: "com-bojo" }]),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        if (url.endsWith("/api/categories") && init?.method === "POST") {
+          return new Response(JSON.stringify({ id: "cat-2", name: "Pijamas", slug: "pijamas" }), {
+            status: 201,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.endsWith("/api/categories/cat-1") && init?.method === "DELETE") {
+          return new Response(
+            JSON.stringify({
+              error:
+                'Não é possível excluir "Com Bojo" porque existem 2 produto(s) vinculados a ela.',
+            }),
+            { status: 409, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 404 });
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      renderAdminProductsPage();
+      await screen.findByText(/Gerenciar Categorias/i);
+
+      fireEvent.click(screen.getByRole("button", { name: /Gerenciar Categorias/i }));
+      const modal = await screen.findByRole("dialog");
+
+      expect(
+        within(modal).getByText(/aparece na loja quando tiver ao menos uma peça ativa/i)
+      ).toBeDefined();
+
+      fireEvent.change(within(modal).getByLabelText("Nova Categoria"), {
+        target: { value: "Pijamas" },
+      });
+      fireEvent.click(within(modal).getByRole("button", { name: /Adicionar/i }));
+
+      expect(await within(modal).findByText("Pijamas")).toBeDefined();
+
+      fireEvent.click(within(modal).getByRole("button", { name: "Excluir categoria Com Bojo" }));
+      expect(
+        await within(modal).findByText(/existem 2 produto\(s\) vinculados a ela/i)
+      ).toBeDefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

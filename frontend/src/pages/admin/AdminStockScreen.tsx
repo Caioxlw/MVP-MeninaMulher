@@ -58,6 +58,90 @@ interface ErrorBannerState {
 
 const SIZE_SUGGESTIONS = ["P", "M", "G", "GG", "ÚNICO"];
 
+interface VariantSizeSelectorProps {
+  idPrefix: string;
+  value: string;
+  availableSizes: string[];
+  isCustomOpen: boolean;
+  onToggleCustom: (open: boolean) => void;
+  onChange: (nextSize: string) => void;
+}
+
+function VariantSizeSelector({
+  idPrefix,
+  value,
+  availableSizes,
+  isCustomOpen,
+  onToggleCustom,
+  onChange,
+}: VariantSizeSelectorProps) {
+  const normalizedValue = value.trim().toUpperCase();
+  const showCustomInput =
+    isCustomOpen || (Boolean(normalizedValue) && !availableSizes.includes(normalizedValue));
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs font-semibold tracking-wide text-text-primary">Tamanho</span>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {availableSizes.map((s) => {
+          const isSelected = !showCustomInput && normalizedValue === s;
+          return (
+            <button
+              key={s}
+              type="button"
+              onClick={() => {
+                onChange(s);
+                onToggleCustom(false);
+              }}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                isSelected
+                  ? "bg-brand-primary text-white"
+                  : "bg-brand-soft text-brand-plum hover:bg-brand-blush/70"
+              }`}
+            >
+              {s}
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          aria-label="Adicionar novo tamanho"
+          title="Adicionar novo tamanho"
+          onClick={() => {
+            if (!showCustomInput) onChange("");
+            onToggleCustom(true);
+          }}
+          className={`inline-flex items-center justify-center w-7 h-7 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+            showCustomInput
+              ? "bg-emerald-600 text-white"
+              : "bg-brand-soft text-brand-plum hover:bg-brand-blush/70"
+          }`}
+        >
+          <Plus className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {showCustomInput && (
+        <div className="mt-1">
+          <p className="text-[11px] font-semibold text-emerald-700 mb-1">
+            Digite o novo tamanho (ex: 2GG)
+          </p>
+          <Input
+            id={`${idPrefix}-custom-size-input`}
+            aria-label="Novo tamanho"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder="Ex.: 2GG"
+            autoFocus
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -98,6 +182,7 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [newProductId, setNewProductId] = useState<string>("");
   const [newSize, setNewSize] = useState("P");
+  const [isCreateCustomSizeOpen, setIsCreateCustomSizeOpen] = useState(false);
   const [newColor, setNewColor] = useState("");
   const [newStock, setNewStock] = useState("5");
   const [createError, setCreateError] = useState<string | null>(null);
@@ -109,9 +194,26 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
     variation: StockVariationItem;
   } | null>(null);
   const [editSize, setEditSize] = useState("");
+  const [isEditCustomSizeOpen, setIsEditCustomSizeOpen] = useState(false);
   const [editColor, setEditColor] = useState("");
   const [editQty, setEditQty] = useState("0");
   const [editError, setEditError] = useState<string | null>(null);
+
+  const availableSizes = useMemo(() => {
+    const baseSet = new Set(SIZE_SUGGESTIONS);
+    const customSizes = new Set<string>();
+    for (const group of stockGroups) {
+      for (const variation of group.variations) {
+        const normalized = variation.size.trim().toUpperCase();
+        if (normalized && !baseSet.has(normalized)) {
+          customSizes.add(normalized);
+        }
+      }
+    }
+    const sortedCustom = Array.from(customSizes).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    const standardBeforeUnique = SIZE_SUGGESTIONS.filter((s) => s !== "ÚNICO");
+    return [...standardBeforeUnique, ...sortedCustom, "ÚNICO"];
+  }, [stockGroups]);
 
   const redirectToLogin = useCallback(() => {
     navigate(ROUTES.admin.login, {
@@ -259,6 +361,7 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
       setNewProductId(preselectedGroupId);
     }
     setNewSize("P");
+    setIsCreateCustomSizeOpen(false);
     setNewColor("");
     setNewStock("5");
     setIsCreateModalOpen(true);
@@ -369,6 +472,7 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
     setEditError(null);
     setEditingTarget({ groupId: group.id, productName: group.name, variation });
     setEditSize(variation.size);
+    setIsEditCustomSizeOpen(false);
     setEditColor(variation.color);
     setEditQty(String(variation.qty));
   };
@@ -929,30 +1033,14 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <Input
-                label="Tamanho (P, M, G, GG, ÚNICO)"
-                value={newSize}
-                onChange={(e) => setNewSize(e.target.value)}
-                placeholder="Ex.: GG"
-              />
-              <div className="flex flex-wrap gap-1 mt-1.5">
-                {SIZE_SUGGESTIONS.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setNewSize(s)}
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer ${
-                      newSize.trim().toUpperCase() === s
-                        ? "bg-brand-primary text-white"
-                        : "bg-brand-soft text-brand-plum"
-                    }`}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <VariantSizeSelector
+              idPrefix="create"
+              value={newSize}
+              availableSizes={availableSizes}
+              isCustomOpen={isCreateCustomSizeOpen}
+              onToggleCustom={setIsCreateCustomSizeOpen}
+              onChange={setNewSize}
+            />
 
             <ColorSelectCombobox
               label="Cor da Peça"
@@ -999,7 +1087,14 @@ export function AdminStockScreen({ descriptor }: { descriptor: RouteDescriptor }
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Input label="Tamanho" value={editSize} onChange={(e) => setEditSize(e.target.value)} />
+            <VariantSizeSelector
+              idPrefix="edit"
+              value={editSize}
+              availableSizes={availableSizes}
+              isCustomOpen={isEditCustomSizeOpen}
+              onToggleCustom={setIsEditCustomSizeOpen}
+              onChange={setEditSize}
+            />
             <ColorSelectCombobox
               label="Cor"
               value={editColor}

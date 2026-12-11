@@ -43,14 +43,14 @@ function SummaryCard({
       data-testid={testId}
       onClick={onClick}
       aria-label={`${label}: ${value}, ${detail}`}
-      className={`min-w-0 text-left rounded-2xl border p-2.5 sm:p-4 flex flex-col gap-0.5 sm:gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary ${
+      className={`min-w-0 min-h-11 text-left rounded-2xl border p-2.5 sm:p-4 flex flex-col gap-0.5 sm:gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary ${
         highlight
           ? "bg-brand-blush/50 border-brand-primary/40 hover:bg-brand-blush/70"
           : "bg-brand-surface border-brand-border hover:bg-brand-soft"
       }`}
     >
       <span className="flex items-center gap-1 text-[10px] sm:text-xs font-bold uppercase tracking-wide text-brand-muted">
-        <span className="shrink-0 text-brand-primary" aria-hidden="true">
+        <span className="shrink-0 text-brand-primary-hover" aria-hidden="true">
           {icon}
         </span>
         {shortLabel ? (
