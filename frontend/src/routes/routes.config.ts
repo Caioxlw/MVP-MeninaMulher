@@ -80,7 +80,8 @@ export const ADMIN_ROUTE_DESCRIPTORS: RouteDescriptor[] = [
   {
     path: ROUTES.admin.root,
     title: "Visão Geral do Painel",
-    subtitle: "Acompanhe pedidos pendentes, vendas confirmadas e alertas de estoque em um só lugar.",
+    subtitle:
+      "Acompanhe pedidos pendentes, vendas confirmadas e alertas de estoque em um só lugar.",
     section: "admin",
   },
   {
