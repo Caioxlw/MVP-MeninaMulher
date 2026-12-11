@@ -1,6 +1,6 @@
 import { Ruler } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, ProductCard } from "../../components/ui";
 import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
 import { StoreCategoryCarousel } from "../../components/store/StoreCategoryCarousel";
@@ -65,9 +65,6 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
   };
 
   const filteredProducts = catalogProducts.filter((p) => matchesCatalogSearchQuery(p, searchQuery));
-  // Foto do destaque (Task #351): a peça marcada como destaque que tiver foto; senão, a mais nova com foto
-  const productsWithPhoto = catalogProducts.filter((p) => Boolean(p.imageUrl?.trim()));
-  const heroProduct = productsWithPhoto.find((p) => p.featured) ?? productsWithPhoto[0] ?? null;
 
   const clearSearchQuery = () => {
     const nextParams = new URLSearchParams(searchParams);
@@ -81,10 +78,10 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
       {/* Entrada única por visita (Task #323): o nome chega primeiro, depois o que fazer */}
       <section
         data-enter={animateHero ? "" : undefined}
-        className="bg-brand-surface border border-brand-border rounded-2xl p-3.5 sm:p-5 md:p-6 shadow-xs"
+        className="bg-brand-surface border border-brand-border rounded-2xl p-4 sm:p-5 md:p-6 shadow-xs"
       >
-        <div className="flex items-stretch gap-3 sm:gap-5 md:gap-8">
-          <div className="flex-1 min-w-0 flex flex-col justify-center gap-3 md:gap-5">
+        <div className="flex flex-col-reverse sm:flex-row items-center sm:items-stretch gap-4 sm:gap-5 md:gap-8">
+          <div className="flex-1 min-w-0 flex flex-col justify-center gap-3 md:gap-5 w-full">
             <div className="space-y-1 max-w-2xl">
               <h1
                 className={`font-editorial text-lg sm:text-2xl md:text-3xl font-bold text-brand-plum leading-tight ${
@@ -128,30 +125,18 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
             </div>
           </div>
 
-          {heroProduct && (
-            <Link
-              to={`/produto/${heroProduct.id}`}
-              data-testid="home-hero-product"
-              aria-label={`Ver a peça em destaque: ${heroProduct.name}`}
-              className={`group relative shrink-0 self-center w-28 sm:w-36 md:w-44 aspect-[3/4] rounded-xl overflow-hidden bg-brand-soft border border-brand-border no-underline ${
-                animateHero ? "m-hero-follow m-delay-2" : ""
-              }`}
-            >
-              <img
-                src={heroProduct.imageUrl}
-                alt={heroProduct.imageAlt || heroProduct.name}
-                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-              />
-              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 to-transparent px-2 pb-2 pt-6 md:px-3 md:pb-3 text-white">
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-brand-blush">
-                  Destaque
-                </span>
-                <span className="hidden sm:block text-xs md:text-sm font-semibold leading-tight line-clamp-2">
-                  {heroProduct.name}
-                </span>
-              </span>
-            </Link>
-          )}
+          <div
+            data-testid="home-hero-logo"
+            className={`shrink-0 self-center flex items-center justify-center w-44 sm:w-52 md:w-64 lg:w-72 ${
+              animateHero ? "m-hero-follow m-delay-2" : ""
+            }`}
+          >
+            <img
+              src="/logo-menina-mulher.png"
+              alt={`Logo oficial ${STORE_INFO.name}`}
+              className="w-full h-auto max-h-40 sm:max-h-44 md:max-h-56 object-contain select-none"
+            />
+          </div>
         </div>
       </section>
 
@@ -231,11 +216,15 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
       {/* Seção Editorial "Nossa Essência" */}
       <section className="bg-brand-surface border border-brand-border rounded-2xl p-6 md:p-10 shadow-xs">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10 items-center">
-          <div className="md:col-span-5 bg-brand-soft border border-brand-border rounded-2xl p-8 flex flex-col items-center justify-center text-center min-h-[220px]">
-            <span className="w-16 h-16 rounded-full bg-brand-blush text-brand-primary font-editorial text-2xl font-bold inline-flex items-center justify-center mb-3">
-              MM
-            </span>
-            <p className="font-editorial text-2xl font-bold text-brand-plum">{STORE_INFO.name}</p>
+          <div className="md:col-span-5 bg-brand-soft border border-brand-border rounded-2xl p-6 sm:p-8 flex flex-col items-center justify-center text-center min-h-[220px]">
+            <div className="bg-brand-surface border border-brand-border rounded-2xl p-4 shadow-xs mb-3 w-full max-w-[230px] flex items-center justify-center">
+              <img
+                data-testid="essence-brand-logo"
+                src="/logo-menina-mulher.png"
+                alt={`Logo oficial ${STORE_INFO.name}`}
+                className="w-full h-auto max-h-36 object-contain select-none"
+              />
+            </div>
             <p className="text-xs uppercase tracking-widest text-brand-muted mt-1">
               BOUTIQUE ÍNTIMA • BELO JARDIM/PE
             </p>
