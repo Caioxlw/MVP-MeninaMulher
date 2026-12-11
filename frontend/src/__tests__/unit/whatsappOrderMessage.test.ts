@@ -5,12 +5,14 @@ import {
   buildWhatsAppOrderMessage,
   buildWhatsAppOrderMessageLines,
   consumeNextLocalOrderNumber,
+  DEFAULT_PAYMENT_METHOD,
   DEFAULT_STORE_WHATSAPP_NUMBER,
   formatOrderCurrencyBRL,
   formatOrderNumberTag,
   INITIAL_ORDER_NUMBER,
   ORDER_NUMBER_PENDING_LABEL,
   ORDER_NUMBER_STORAGE_KEY,
+  PAYMENT_METHOD_OPTIONS,
   peekNextLocalOrderNumber,
   resolveOrderNumberForCheckout,
   resolveStoreWhatsAppNumber,
@@ -66,41 +68,54 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
     expect(formatOrderNumberTag(undefined)).toBe(`#${INITIAL_ORDER_NUMBER}`);
   });
 
-  it("gera mensagem padronizada com número do pedido, lista de itens, quantidade total (plural e singular) e valor total", () => {
+  it("gera mensagem padronizada com número do pedido, lista de itens compacta, pagamento e valor total", () => {
     const lines = buildWhatsAppOrderMessageLines({
       orderNumber: 1042,
       items: MOCK_ITEMS,
+      paymentMethod: "Pix",
     });
 
-    expect(lines[0]).toBe("Olá, Menina Mulher Lingerie! Gostaria de fazer o pedido:");
-    expect(lines[1]).toBe("Pedido: #1042");
-    expect(lines[2]).toContain("- 2x Conjunto Renda Aurora (Vermelho Rubi, Tam M) - R$");
-    expect(lines[2]).toContain("179,80");
-    expect(lines[3]).toContain("- 1x Sutiã Push-Up Pérola (Branco, Tam G) - R$");
-    expect(lines[3]).toContain("59,90");
-    expect(lines).toContain("Quantidade total: 3 peças");
-    expect(lines).toContain("Forma de envio: A definir no WhatsApp");
-    expect(lines[lines.length - 1]).toContain("Total: R$");
-    expect(lines[lines.length - 1]).toContain("239,70");
+    expect(lines[0]).toBe("💋 *Olá, Menina Mulher Lingerie!* ✨");
+    expect(lines[1]).toBe("Gostaria de fazer o pedido:");
+    expect(lines).toContain("🛍️ *Pedido:* #1042");
+    expect(lines).toContain("*Peças escolhidas:*");
+    const item1 = lines.find((line) => line.includes("Conjunto Renda Aurora")) ?? "";
+    const item2 = lines.find((line) => line.includes("Sutiã Push-Up Pérola")) ?? "";
+    expect(item1).toContain("• 2x Conjunto Renda Aurora (Vermelho Rubi, Tam M) — *R$");
+    expect(item1).toContain("179,80*");
+    expect(item2).toContain("• 1x Sutiã Push-Up Pérola (Branco, Tam G) — *R$");
+    expect(item2).toContain("59,90*");
+    expect(lines).toContain("📦 *Quantidade total:* 3 peças");
+    expect(lines).toContain("🚚 *Forma de envio:* A definir no WhatsApp");
+    expect(lines).toContain("💳 *Pagamento:* Pix");
+    expect(lines[lines.length - 1]).toContain("💖 *Total:* *R$");
+    expect(lines[lines.length - 1]).toContain("239,70*");
 
-    // Verifica singular quando há apenas 1 peça
+    // Verifica singular e forma de pagamento padrão quando não informada
     const singleItemMessage = buildWhatsAppOrderMessage({
       orderNumber: 1001,
       items: [MOCK_ITEMS[1]],
     });
-    expect(singleItemMessage).toContain("Pedido: #1001");
-    expect(singleItemMessage).toContain("Quantidade total: 1 peça");
+    expect(singleItemMessage).toContain("🛍️ *Pedido:* #1001");
+    expect(singleItemMessage).toContain("📦 *Quantidade total:* 1 peça");
+    expect(singleItemMessage).toContain(`💳 *Pagamento:* ${DEFAULT_PAYMENT_METHOD}`);
+    expect(PAYMENT_METHOD_OPTIONS).toEqual([
+      "Combinar no WhatsApp",
+      "Pix",
+      "Cartão de Crédito/Débito",
+      "Dinheiro",
+    ]);
     expect(singleItemMessage).not.toContain("Cliente:");
     expect(singleItemMessage).not.toContain("Obs:");
   });
 
   it("sem número (prévia antes do envio), não inventa um número de pedido (Task #349)", () => {
     const lines = buildWhatsAppOrderMessageLines({ items: MOCK_ITEMS });
-    expect(lines[1]).toBe(`Pedido: ${ORDER_NUMBER_PENDING_LABEL}`);
+    expect(lines).toContain(`🛍️ *Pedido:* ${ORDER_NUMBER_PENDING_LABEL}`);
     expect(lines.join("\n")).not.toMatch(/#\d+/);
 
-    expect(buildWhatsAppOrderMessageLines({ orderNumber: "  ", items: MOCK_ITEMS })[1]).toBe(
-      `Pedido: ${ORDER_NUMBER_PENDING_LABEL}`
+    expect(buildWhatsAppOrderMessageLines({ orderNumber: "  ", items: MOCK_ITEMS })).toContain(
+      `🛍️ *Pedido:* ${ORDER_NUMBER_PENDING_LABEL}`
     );
   });
 
@@ -112,11 +127,12 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
       notes: "  Entregar à tarde  ",
     });
 
-    expect(withFields.split("\n")[0]).toBe(
-      "Olá, Menina Mulher Lingerie! Aqui é Camila Ferreira e gostaria de fazer o pedido:"
+    expect(withFields.split("\n")[0]).toBe("💋 *Olá, Menina Mulher Lingerie!* ✨");
+    expect(withFields.split("\n")[1]).toBe(
+      "Aqui é *Camila Ferreira* e gostaria de fazer o pedido:"
     );
     expect(withFields).not.toContain("Cliente:");
-    expect(withFields).toContain("Obs: Entregar à tarde");
+    expect(withFields).toContain("📝 *Obs:* Entregar à tarde");
 
     const blankFields = buildWhatsAppOrderMessage({
       orderNumber: 1010,
@@ -125,9 +141,8 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
       notes: "",
     });
 
-    expect(blankFields.split("\n")[0]).toBe(
-      "Olá, Menina Mulher Lingerie! Gostaria de fazer o pedido:"
-    );
+    expect(blankFields.split("\n")[0]).toBe("💋 *Olá, Menina Mulher Lingerie!* ✨");
+    expect(blankFields.split("\n")[1]).toBe("Gostaria de fazer o pedido:");
     expect(blankFields).not.toContain("Obs:");
   });
 
@@ -263,15 +278,17 @@ describe("Gerador de Mensagem Padronizada e URL do WhatsApp (PBI #24 & PBI #25 �
       items: MOCK_ITEMS,
       customerName: "Camila",
       notes: "Sem etiqueta",
+      paymentMethod: "Cartão de Crédito/Débito",
     });
 
     expect(url).toMatch(/^https:\/\/wa\.me\/5581993720496\?text=/);
     const decodedText = decodeURIComponent(url.split("?text=")[1]);
-    expect(decodedText).toContain("Pedido: #1042");
-    expect(decodedText).toContain("- 2x Conjunto Renda Aurora (Vermelho Rubi, Tam M)");
-    expect(decodedText).toContain("Quantidade total: 3 peças");
-    expect(decodedText).toContain("Aqui é Camila e gostaria de fazer o pedido:");
-    expect(decodedText).toContain("Obs: Sem etiqueta");
+    expect(decodedText).toContain("🛍️ *Pedido:* #1042");
+    expect(decodedText).toContain("• 2x Conjunto Renda Aurora (Vermelho Rubi, Tam M)");
+    expect(decodedText).toContain("📦 *Quantidade total:* 3 peças");
+    expect(decodedText).toContain("Aqui é *Camila* e gostaria de fazer o pedido:");
+    expect(decodedText).toContain("💳 *Pagamento:* Cartão de Crédito/Débito");
+    expect(decodedText).toContain("📝 *Obs:* Sem etiqueta");
     expect(decodedText).toContain("239,70");
   });
 });
