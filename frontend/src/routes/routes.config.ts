@@ -16,6 +16,8 @@ export const ROUTES = {
     root: "/painel",
     login: "/painel/login",
     orders: "/painel/pedidos",
+    newOrder: "/painel/pedidos/novo",
+    editOrder: "/painel/pedidos/:id/editar",
     products: "/painel/produtos",
     newProduct: "/painel/produtos/novo",
     editProduct: "/painel/produtos/:id/editar",
@@ -94,6 +96,18 @@ export const ADMIN_ROUTE_DESCRIPTORS: RouteDescriptor[] = [
     path: ROUTES.admin.orders,
     title: "Gestão de Pedidos",
     subtitle: "Acompanhe pedidos recebidos via WhatsApp e confirme reservas com baixa automática.",
+    section: "admin",
+  },
+  {
+    path: ROUTES.admin.newOrder,
+    title: "Novo Pedido",
+    subtitle: "Registre uma venda da loja física ou uma negociação pelo WhatsApp.",
+    section: "admin",
+  },
+  {
+    path: ROUTES.admin.editOrder,
+    title: "Editar Pedido",
+    subtitle: "Ajuste peças, desconto e observação; o estoque acompanha a mudança.",
     section: "admin",
   },
   {

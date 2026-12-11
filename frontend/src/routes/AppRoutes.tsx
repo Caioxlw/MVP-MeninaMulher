@@ -4,6 +4,7 @@ import { ToastProvider } from "../components/ui";
 import { StoreProvider } from "../contexts/StoreContext";
 import { AdminDashboardScreen } from "../pages/admin/AdminDashboardScreen";
 import { AdminLoginScreen, ProtectedAdminRoute } from "../pages/admin/AdminLoginScreen";
+import { AdminOrderFormScreen } from "../pages/admin/AdminOrderFormScreen";
 import { AdminOrdersScreen } from "../pages/admin/AdminOrdersScreen";
 import { AdminProductFormScreen } from "../pages/admin/AdminProductFormScreen";
 import { AdminProductsScreen } from "../pages/admin/AdminProductsScreen";
@@ -121,6 +122,22 @@ export function AppRoutes() {
           element={
             <AdminOrdersScreen
               descriptor={findDescriptor(ADMIN_ROUTE_DESCRIPTORS, ROUTES.admin.orders)}
+            />
+          }
+        />
+        <Route
+          path={ROUTES.admin.newOrder}
+          element={
+            <AdminOrderFormScreen
+              descriptor={findDescriptor(ADMIN_ROUTE_DESCRIPTORS, ROUTES.admin.newOrder)}
+            />
+          }
+        />
+        <Route
+          path={ROUTES.admin.editOrder}
+          element={
+            <AdminOrderFormScreen
+              descriptor={findDescriptor(ADMIN_ROUTE_DESCRIPTORS, ROUTES.admin.editOrder)}
             />
           }
         />
