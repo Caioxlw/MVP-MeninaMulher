@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronLeft,
   Copy,
+  CreditCard,
   ExternalLink,
   MessageCircle,
   Pencil,
@@ -36,9 +37,12 @@ import { findSoldOutItems, suggestAlternatives } from "../../services/relatedPro
 import {
   buildWhatsAppCheckoutUrl,
   buildWhatsAppOrderMessageLines,
+  DEFAULT_PAYMENT_METHOD,
   formatOrderCurrencyBRL,
   formatOrderNumberTag,
+  PAYMENT_METHOD_OPTIONS,
   resolveOrderNumberForCheckout,
+  type PaymentMethodOption,
 } from "../../services/whatsappOrderMessage";
 import type { CartItem } from "../../types/cart";
 
@@ -58,6 +62,46 @@ interface LastSentOrderState {
 /** Distância do toast até a base da tela quando a barra fixa da sacola aparece (celular). */
 const TOAST_OFFSET_WITH_BAG_BAR = "8.5rem";
 const PREVIEW_PANEL_ID = "whatsapp-order-preview-panel";
+
+function PaymentMethodSelector({
+  value,
+  onChange,
+  testIdPrefix,
+}: {
+  value: PaymentMethodOption;
+  onChange: (next: PaymentMethodOption) => void;
+  testIdPrefix: string;
+}) {
+  return (
+    <fieldset className="space-y-2 border-0 p-0 m-0">
+      <legend className="text-xs font-bold text-brand-plum flex items-center gap-1.5">
+        <CreditCard className="w-3.5 h-3.5 text-brand-primary" aria-hidden="true" />
+        Forma de pagamento
+      </legend>
+      <div className="flex flex-wrap gap-2">
+        {PAYMENT_METHOD_OPTIONS.map((option) => {
+          const active = value === option;
+          return (
+            <button
+              key={option}
+              type="button"
+              data-testid={`${testIdPrefix}-${option}`}
+              aria-pressed={active}
+              onClick={() => onChange(option)}
+              className={`min-h-11 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                active
+                  ? "bg-brand-primary text-white border-brand-primary shadow-xs"
+                  : "bg-brand-soft/60 text-text-primary border-brand-border hover:border-brand-primary/50"
+              }`}
+            >
+              {option}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
 
 /**
  * C09 / Desktop Sacola de Compras (/sacola)
@@ -130,6 +174,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const [customerPhone, setCustomerPhone] = useState("");
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>(DEFAULT_PAYMENT_METHOD);
   const [notes, setNotes] = useState("");
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
@@ -174,12 +219,14 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     totalAmount: selectedAmount,
     customerName,
     notes,
+    paymentMethod,
   };
   const whatsappMessageLines = buildWhatsAppOrderMessageLines(messageInput);
   const checkoutSignature = JSON.stringify({
     items: selectedItems.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
     customerName: customerName.trim(),
     customerPhone: customerPhone.trim(),
+    paymentMethod,
     notes: notes.trim(),
   });
 
@@ -445,7 +492,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 items-start">
           {/* Coluna Esquerda: Lista de Itens na Sacola */}
-          <section className="md:col-span-7 space-y-3">
+          <section className="md:col-span-7 space-y-3 min-w-0">
             <Checkbox
               checked={allSelected}
               indeterminate={hasSelection && !allSelected}
@@ -467,113 +514,120 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                   <article
                     key={item.id}
                     data-testid={`bag-item-${item.id}`}
-                    className={`bg-brand-surface border border-brand-border hover:border-brand-primary/30 transition-colors rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3 sm:gap-4 shadow-xs ${
+                    className={`bg-brand-surface border border-brand-border hover:border-brand-primary/30 transition-colors rounded-2xl p-3.5 sm:p-5 flex flex-col gap-3 shadow-xs min-w-0 ${
                       isSelected ? "" : "opacity-60"
                     }`}
                   >
-                    <div className="flex items-center gap-3 sm:gap-4">
-                      <Checkbox
-                        checked={isSelected}
-                        onChange={() => toggleItemSelected(item.id)}
-                        aria-label={`Selecionar ${item.name} (${item.color}, Tam ${item.size})`}
-                        className="-ml-2 -mr-1 shrink-0"
-                      />
-                      {showImage ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.imageAlt || item.name}
-                          onError={() => setFailedImages((prev) => ({ ...prev, [imageKey]: true }))}
-                          className="w-20 h-24 object-cover rounded-xl bg-brand-soft border border-brand-border shrink-0"
+                    <div className="flex items-start justify-between gap-2.5 sm:gap-3.5">
+                      <div className="flex items-start gap-2.5 sm:gap-3.5 min-w-0 flex-1">
+                        <Checkbox
+                          checked={isSelected}
+                          onChange={() => toggleItemSelected(item.id)}
+                          aria-label={`Selecionar ${item.name} (${item.color}, Tam ${item.size})`}
+                          className="-ml-2 -mr-1.5 shrink-0 mt-1"
                         />
-                      ) : (
-                        <div className="w-20 h-24 rounded-xl bg-brand-soft border border-brand-border flex flex-col items-center justify-center p-2 shrink-0">
-                          <span className="text-[9px] font-bold uppercase text-brand-primary text-center leading-tight mb-1">
-                            {item.category}
-                          </span>
-                          <span className="font-editorial font-bold text-brand-plum">MM</span>
-                        </div>
-                      )}
+                        {showImage ? (
+                          <img
+                            src={item.imageUrl}
+                            alt={item.imageAlt || item.name}
+                            onError={() =>
+                              setFailedImages((prev) => ({ ...prev, [imageKey]: true }))
+                            }
+                            className="w-16 h-20 sm:w-20 sm:h-24 object-cover rounded-xl bg-brand-soft border border-brand-border shrink-0"
+                          />
+                        ) : (
+                          <div className="w-16 h-20 sm:w-20 sm:h-24 rounded-xl bg-brand-soft border border-brand-border flex flex-col items-center justify-center p-2 shrink-0">
+                            <span className="text-[9px] font-bold uppercase text-brand-primary text-center leading-tight mb-1">
+                              {item.category}
+                            </span>
+                            <span className="font-editorial font-bold text-brand-plum">MM</span>
+                          </div>
+                        )}
 
-                      <div className="space-y-1.5">
-                        <h2 className="font-editorial text-base sm:text-lg font-bold text-brand-plum">
-                          {item.name}
-                        </h2>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-brand-muted">
-                          <ColorSwatch colorName={item.color} colorHex={item.colorHex} size="xs" />
-                          <span>
-                            Cor: <strong className="text-text-primary">{item.color}</strong>
-                          </span>
-                          <span>•</span>
-                          <span>
-                            Tamanho: <strong className="text-text-primary">{item.size}</strong>
-                          </span>
-                          {productsById[item.productId] && (
-                            <button
-                              type="button"
-                              aria-label={`Alterar cor ou tamanho de ${item.name} (${item.color}, Tam ${item.size})`}
-                              onClick={() => setEditingItem(item)}
-                              className="touch-target inline-flex items-center gap-1 -my-2 px-2 rounded-lg font-semibold text-brand-primary hover:bg-brand-soft cursor-pointer"
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <h2 className="font-editorial text-sm sm:text-lg font-bold text-brand-plum leading-snug break-words">
+                            {item.name}
+                          </h2>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-brand-muted">
+                            <ColorSwatch
+                              colorName={item.color}
+                              colorHex={item.colorHex}
+                              size="xs"
+                            />
+                            <span>
+                              Cor: <strong className="text-text-primary">{item.color}</strong>
+                            </span>
+                            <span>•</span>
+                            <span>
+                              Tamanho: <strong className="text-text-primary">{item.size}</strong>
+                            </span>
+                            {productsById[item.productId] && (
+                              <button
+                                type="button"
+                                aria-label={`Alterar cor ou tamanho de ${item.name} (${item.color}, Tam ${item.size})`}
+                                onClick={() => setEditingItem(item)}
+                                className="touch-target inline-flex items-center gap-1 -my-2 px-2 rounded-lg font-semibold text-brand-primary hover:bg-brand-soft cursor-pointer"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                Alterar
+                              </button>
+                            )}
+                          </div>
+
+                          {isSoldOut && (
+                            <p
+                              data-testid={`bag-stock-hint-${item.id}`}
+                              className="text-[11px] font-semibold text-status-danger"
                             >
-                              <Pencil className="w-3 h-3" />
-                              Alterar
-                            </button>
+                              Esgotado no momento. Remova ou toque em Alterar para escolher outra
+                              cor ou tamanho.
+                            </p>
+                          )}
+                          {isAboveStock && (
+                            <p
+                              data-testid={`bag-stock-hint-${item.id}`}
+                              className="text-[11px] font-semibold text-status-warning"
+                            >
+                              Só restam {stock} em estoque. Diminua a quantidade.
+                            </p>
+                          )}
+                          {isAtStock && (
+                            <p
+                              data-testid={`bag-stock-hint-${item.id}`}
+                              className="text-[11px] text-brand-muted"
+                            >
+                              Máximo disponível em estoque: {stock}
+                            </p>
                           )}
                         </div>
-
-                        <div className="mt-1">
-                          <QuantityStepper
-                            value={item.quantity}
-                            max={hasStockInfo && stock > 0 ? stock : undefined}
-                            disabled={isSoldOut}
-                            itemLabel={item.name}
-                            onChange={(next) => handleQuantityChange(item, next)}
-                          />
-                        </div>
-
-                        {isSoldOut && (
-                          <p
-                            data-testid={`bag-stock-hint-${item.id}`}
-                            className="text-[11px] font-semibold text-status-danger"
-                          >
-                            Esgotado no momento. Remova ou toque em Alterar para escolher outra cor
-                            ou tamanho.
-                          </p>
-                        )}
-                        {isAboveStock && (
-                          <p
-                            data-testid={`bag-stock-hint-${item.id}`}
-                            className="text-[11px] font-semibold text-status-warning"
-                          >
-                            Só restam {stock} em estoque. Diminua a quantidade.
-                          </p>
-                        )}
-                        {isAtStock && (
-                          <p
-                            data-testid={`bag-stock-hint-${item.id}`}
-                            className="text-[11px] text-brand-muted"
-                          >
-                            Máximo disponível em estoque: {stock}
-                          </p>
-                        )}
                       </div>
-                    </div>
 
-                    <div className="flex flex-col items-end justify-between self-stretch">
                       <button
                         type="button"
                         aria-label={`Remover ${item.name} da sacola`}
                         onClick={() => removeWithUndo([item])}
-                        className="touch-target inline-flex items-center justify-center text-brand-muted hover:text-status-danger rounded-xl cursor-pointer"
+                        className="touch-target shrink-0 -mt-1 -mr-1 inline-flex items-center justify-center text-brand-muted hover:text-status-danger rounded-xl cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-                      <div className="text-right">
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-brand-border/70 sm:pl-9">
+                      <QuantityStepper
+                        value={item.quantity}
+                        max={hasStockInfo && stock > 0 ? stock : undefined}
+                        disabled={isSoldOut}
+                        itemLabel={item.name}
+                        onChange={(next) => handleQuantityChange(item, next)}
+                      />
+
+                      <div className="text-right ml-auto">
                         {item.quantity > 1 && (
                           <span className="text-[11px] text-brand-muted block">
                             {item.quantity}x {formatOrderCurrencyBRL(item.unitPrice)}
                           </span>
                         )}
-                        <span className="font-editorial text-lg font-bold text-brand-plum">
+                        <span className="font-editorial text-base sm:text-lg font-bold text-brand-plum whitespace-nowrap">
                           {formatOrderCurrencyBRL(item.unitPrice * item.quantity)}
                         </span>
                       </div>
@@ -585,7 +639,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
           </section>
 
           {/* Coluna Direita: Resumo do Pedido & Prévia Automática do WhatsApp */}
-          <section className="md:col-span-5 md:sticky md:top-6 bg-brand-surface border border-brand-border rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
+          <section className="md:col-span-5 md:sticky md:top-6 bg-brand-surface border border-brand-border rounded-2xl p-4 sm:p-6 shadow-xs space-y-5 min-w-0">
             <div className="flex items-center justify-between pb-3 border-b border-brand-border">
               <h2 className="font-editorial text-xl font-bold text-brand-plum">Resumo do Pedido</h2>
               <Badge variant="blush">ETAPA FINAL</Badge>
@@ -598,9 +652,20 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                   {formatOrderCurrencyBRL(selectedAmount)}
                 </strong>
               </div>
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="text-brand-muted">Envio & Entrega</span>
-                <span className="font-bold text-brand-primary">A definir no WhatsApp</span>
+                <span className="font-bold text-brand-primary text-right">
+                  A definir no WhatsApp
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-brand-muted">Pagamento</span>
+                <span
+                  data-testid="summary-payment-method"
+                  className="font-bold text-brand-plum text-right"
+                >
+                  {paymentMethod}
+                </span>
               </div>
 
               <div className="pt-3 border-t border-brand-border flex items-baseline justify-between">
@@ -610,6 +675,12 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                 </span>
               </div>
             </div>
+
+            <PaymentMethodSelector
+              value={paymentMethod}
+              onChange={setPaymentMethod}
+              testIdPrefix="summary-payment"
+            />
 
             <Input
               label="Observações do pedido (opcional)"
@@ -787,6 +858,11 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
             error={phoneError ?? undefined}
             helperText="Com DDD. A loja usa só para falar sobre este pedido."
             leftIcon={<Phone className="w-4 h-4" />}
+          />
+          <PaymentMethodSelector
+            value={paymentMethod}
+            onChange={setPaymentMethod}
+            testIdPrefix="modal-payment"
           />
           <div className="bg-status-success-bg/50 border border-status-success/25 rounded-xl p-3 space-y-1.5">
             <p className="text-xs font-bold text-status-success">Mensagem que será enviada</p>
