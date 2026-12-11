@@ -257,8 +257,8 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
         {/* Cabeçalho da Loja (Mobile-First + Desktop >= 768px/1024px) */}
         <header className="sticky top-0 z-30 bg-brand-surface/95 backdrop-blur-md border-b border-brand-border">
           <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 lg:h-20 flex items-center justify-between gap-2 sm:gap-3">
-            {/* Botão Menu Gaveta (Mobile < 768px) */}
-            <div className="flex items-center md:hidden shrink-0">
+            {/* Botão Menu Gaveta (Mobile / Tablet < 1024px) */}
+            <div className="flex items-center lg:hidden shrink-0">
               <button
                 type="button"
                 onClick={() => setDrawerOpenPath(location.pathname)}
@@ -273,7 +273,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
             {/* Logo Menina Mulher */}
             <Link
               to={ROUTES.store.home}
-              className="touch-target inline-flex flex-col items-center md:items-start justify-center no-underline min-w-0 shrink-0"
+              className="touch-target inline-flex flex-col items-center lg:items-start justify-center no-underline min-w-0 shrink-0"
             >
               <span className="font-editorial text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-brand-plum leading-none whitespace-nowrap">
                 MM <span className="text-brand-primary">Menina Mulher</span>
@@ -283,7 +283,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
               </span>
             </Link>
 
-            {/* Navegação Horizontal Desktop (>= 768px) */}
+            {/* Navegação Horizontal Desktop (>= 1024px) */}
             <nav
               aria-label="Navegação principal da loja"
               onKeyDown={(e) => {
@@ -291,7 +291,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                   setOpenCategoriesPath(null);
                 }
               }}
-              className="hidden md:flex items-center gap-0.5 lg:gap-2 min-w-0"
+              className="hidden lg:flex items-center gap-1 xl:gap-2 shrink-0"
             >
               {DESKTOP_NAV_LINKS.slice(0, 1).map((item) => {
                 const active = isActivePath(item.path);
@@ -300,7 +300,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                     key={item.path}
                     to={item.path}
                     aria-current={active ? "page" : undefined}
-                    className={`m-underline touch-target relative inline-flex items-center whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] ${
+                    className={`m-underline touch-target shrink-0 relative inline-flex items-center whitespace-nowrap px-2.5 xl:px-3 py-2 rounded-xl text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] ${
                       active
                         ? "text-brand-primary font-semibold after:scale-x-100"
                         : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60 after:scale-x-0 hover:after:scale-x-100"
@@ -312,7 +312,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
               })}
 
               {/* Dropdown Acessível de Categorias Oficiais */}
-              <div ref={categoriesMenuRef} className="relative">
+              <div ref={categoriesMenuRef} className="relative shrink-0">
                 <button
                   type="button"
                   aria-haspopup="menu"
@@ -322,7 +322,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                       prev === location.pathname ? null : location.pathname
                     )
                   }
-                  className={`touch-target relative inline-flex items-center gap-1 whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium transition-colors ${
+                  className={`touch-target shrink-0 relative inline-flex items-center gap-1 whitespace-nowrap px-2.5 xl:px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
                     isCategoryRouteActive || isCategoriesOpen
                       ? "text-brand-primary font-semibold bg-brand-soft/70"
                       : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60"
@@ -366,7 +366,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                     key={item.path}
                     to={item.path}
                     aria-current={active ? "page" : undefined}
-                    className={`m-underline touch-target relative inline-flex items-center whitespace-nowrap px-2 lg:px-3 py-2 rounded-xl text-xs lg:text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] ${
+                    className={`m-underline touch-target shrink-0 relative inline-flex items-center whitespace-nowrap px-2.5 xl:px-3 py-2 rounded-xl text-sm font-medium no-underline transition-colors after:content-[''] after:absolute after:left-2.5 after:right-2.5 after:bottom-1 after:h-0.5 after:bg-[#D1025A] ${
                       active
                         ? "text-brand-primary font-semibold after:scale-x-100"
                         : "text-text-secondary hover:text-brand-plum hover:bg-brand-soft/60 after:scale-x-0 hover:after:scale-x-100"
@@ -385,7 +385,7 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
                 role="search"
                 aria-label="Buscar produtos na loja"
                 onSubmit={handleSearchSubmit}
-                className="hidden md:flex items-center bg-brand-soft border border-brand-border rounded-full px-3 min-h-[44px] w-32 lg:w-48 xl:w-64 focus-within:border-brand-primary focus-within:ring-2 focus-within:ring-brand-blush"
+                className="hidden lg:flex items-center bg-brand-soft border border-brand-border rounded-full px-3 min-h-[44px] w-44 xl:w-64 focus-within:border-brand-primary focus-within:ring-2 focus-within:ring-brand-blush"
               >
                 <Search className="w-4 h-4 text-brand-muted shrink-0 mr-2" />
                 <input
@@ -446,8 +446,8 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
             </div>
           </div>
 
-          {/* Barra de Busca Mobile Sempre Visível */}
-          <div className="md:hidden px-3 pb-2.5 pt-1 bg-brand-surface border-t border-brand-border/60">
+          {/* Barra de Busca Mobile/Tablet Sempre Visível (< 1024px) */}
+          <div className="lg:hidden px-3 pb-2.5 pt-1 bg-brand-surface border-t border-brand-border/60">
             <form
               role="search"
               aria-label="Buscar produtos no mobile"
@@ -592,10 +592,10 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
         )}
       </div>
 
-      {/* Menu Gaveta Mobile (C02 Menu Gaveta Mobile) */}
+      {/* Menu Gaveta Mobile/Tablet (C02 Menu Gaveta Mobile) */}
       {drawerPresence.isMounted && (
         <div
-          className={`fixed inset-0 z-50 md:hidden flex ${
+          className={`fixed inset-0 z-50 lg:hidden flex ${
             drawerPresence.isClosing ? "pointer-events-none" : ""
           }`}
           role="dialog"

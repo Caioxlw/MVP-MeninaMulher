@@ -4,10 +4,14 @@ import {
   ChevronLeft,
   Copy,
   CreditCard,
-  ExternalLink,
+  Heart,
   MessageCircle,
   Pencil,
   Phone,
+  Send,
+  ShoppingBag,
+  Sparkles,
+  Store,
   Trash2,
   User,
 } from "lucide-react";
@@ -57,7 +61,10 @@ interface LastSentOrderState {
   orderTag: string;
   whatsappUrl: string;
   messageText: string;
-  signature: string;
+  items: CartItem[];
+  totalCount: number;
+  totalAmount: number;
+  paymentMethod: PaymentMethodOption;
 }
 
 /** Distância do toast até a base da tela quando a barra fixa da sacola aparece (celular). */
@@ -223,27 +230,6 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     paymentMethod,
   };
   const whatsappMessageLines = buildWhatsAppOrderMessageLines(messageInput);
-  // Só o que a API grava: pagamento e observações vão apenas na mensagem (Task #383)
-  const checkoutSignature = JSON.stringify({
-    items: selectedItems.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
-    customerName: customerName.trim(),
-    customerPhone: customerPhone.trim(),
-  });
-  // Mesmo pedido já registrado: refaz a mensagem com o número dele e os dados atuais
-  const sentOrder =
-    lastSentOrder && lastSentOrder.signature === checkoutSignature
-      ? {
-          ...lastSentOrder,
-          whatsappUrl: buildWhatsAppCheckoutUrl({
-            ...messageInput,
-            orderNumber: lastSentOrder.orderNumber,
-          }),
-          messageText: buildWhatsAppOrderMessageLines({
-            ...messageInput,
-            orderNumber: lastSentOrder.orderNumber,
-          }).join("\n"),
-        }
-      : lastSentOrder;
 
   const toggleItemSelected = (itemId: string) => {
     setExcludedIds((prev) => {
@@ -363,19 +349,18 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
       setPhoneError(CUSTOMER_PHONE_ERROR);
       return;
     }
-    if (sentOrder && sentOrder.signature === checkoutSignature) {
-      window.open(sentOrder.whatsappUrl, "_blank", "noopener,noreferrer");
-      setIsCheckoutOpen(false);
-      return;
-    }
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
     setSoldOut(null);
 
     try {
+      const sentSnapshot = [...selectedItems];
+      const sentCount = selectedCount;
+      const sentAmount = selectedAmount;
+      const sentPaymentMethod = paymentMethod;
       const result = await resolveOrderNumberForCheckout(
-        selectedItems,
+        sentSnapshot,
         undefined,
         customerName,
         phone.digits
@@ -390,15 +375,25 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
 
       window.open(finalWhatsappUrl, "_blank", "noopener,noreferrer");
 
+      for (const item of sentSnapshot) {
+        removeFromCart(item.id);
+      }
+      setExcludedIds(new Set());
       setIsCheckoutOpen(false);
       setLastSentOrder({
         orderNumber: result.orderNumber,
         orderTag: finalOrderTag,
         whatsappUrl: finalWhatsappUrl,
         messageText: finalMessageText,
-        signature: checkoutSignature,
+        items: sentSnapshot,
+        totalCount: sentCount,
+        totalAmount: sentAmount,
+        paymentMethod: sentPaymentMethod,
       });
       setCopiedMessage(false);
+      if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+        window.scrollTo(0, 0);
+      }
     } catch (err) {
       setLastSentOrder(null);
       setSubmitError(
@@ -450,52 +445,216 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     selectedCount === 1 ? "1 item selecionado" : `${selectedCount} itens selecionados`;
   const piecesLabel = `${selectedCount} ${selectedCount === 1 ? "peça" : "peças"}`;
 
+  if (lastSentOrder) {
+    return (
+      <div
+        role="status"
+        data-testid="whatsapp-sent-confirmation"
+        className="max-w-xl w-full mx-auto px-4 sm:px-6 py-6 md:py-10 space-y-5"
+      >
+        <div className="text-center space-y-3">
+          <div className="relative inline-flex items-center justify-center w-20 h-20 rounded-full bg-brand-blush/50 ring-8 ring-brand-soft mx-auto">
+            <Heart className="w-8 h-8 text-brand-primary fill-current" aria-hidden="true" />
+            <span className="absolute -bottom-0.5 -right-0.5 w-7 h-7 rounded-full bg-brand-primary text-white border-2 border-brand-surface inline-flex items-center justify-center shadow-xs">
+              <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden="true" />
+            </span>
+          </div>
+
+          <div>
+            <Badge
+              variant="blush"
+              icon={<ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />}
+            >
+              PEDIDO {lastSentOrder.orderTag} • PENDENTE
+            </Badge>
+          </div>
+
+          <h1 className="font-editorial text-2xl sm:text-3xl md:text-4xl font-bold text-brand-plum leading-tight">
+            Pedido registrado com carinho!
+          </h1>
+          <p className="text-sm text-text-secondary max-w-md mx-auto leading-relaxed">
+            A mensagem com seus detalhes foi preparada com todo amor para o WhatsApp da nossa
+            boutique.
+          </p>
+        </div>
+
+        <section className="bg-brand-soft/65 border border-brand-border rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xs">
+          <div className="flex items-start gap-3">
+            <span className="w-10 h-10 rounded-xl bg-brand-blush/70 text-brand-primary inline-flex items-center justify-center shrink-0">
+              <MessageCircle className="w-5 h-5" aria-hidden="true" />
+            </span>
+            <div className="space-y-0.5 min-w-0">
+              <h2 className="font-editorial text-base sm:text-lg font-bold text-brand-plum leading-snug">
+                O WhatsApp não abriu automaticamente?
+              </h2>
+              <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
+                Não se preocupe, você pode iniciar o contato agora ou copiar os detalhes da sacola.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <a
+              href={lastSentOrder.whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-primary w-full text-sm no-underline"
+            >
+              <Send className="w-4 h-4" aria-hidden="true" />
+              Toque aqui para abrir a conversa
+            </a>
+            <button
+              type="button"
+              onClick={() => void handleCopyOrderMessage(lastSentOrder.messageText)}
+              className="btn btn-secondary w-full text-sm bg-brand-surface border-brand-border"
+            >
+              {copiedMessage ? (
+                <>
+                  <Check className="w-4 h-4 text-status-success" aria-hidden="true" />
+                  Mensagem copiada!
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4" aria-hidden="true" />
+                  Copiar texto do pedido
+                </>
+              )}
+            </button>
+          </div>
+        </section>
+
+        <section className="bg-brand-surface border border-brand-border rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-editorial text-base sm:text-lg font-bold text-brand-plum flex items-center gap-2">
+              <ShoppingBag className="w-4 h-4 text-brand-primary" aria-hidden="true" />
+              Resumo da Sacola
+            </h2>
+            <Badge variant="neutral">
+              {lastSentOrder.totalCount} {lastSentOrder.totalCount === 1 ? "item" : "itens"}
+            </Badge>
+          </div>
+
+          <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
+            {lastSentOrder.items.map((item) => {
+              const imageKey = item.imageUrl ? `${item.id}:${item.imageUrl}` : "";
+              const showImage = Boolean(item.imageUrl) && !failedImages[imageKey];
+              return (
+                <div key={item.id} className="w-24 shrink-0 space-y-1.5">
+                  <div className="relative w-24 h-24 rounded-xl overflow-hidden bg-brand-soft border border-brand-border">
+                    {showImage ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.imageAlt || item.name}
+                        onError={() => setFailedImages((prev) => ({ ...prev, [imageKey]: true }))}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center p-1.5">
+                        <span className="text-[9px] font-bold uppercase text-brand-primary text-center leading-tight line-clamp-2">
+                          {item.category}
+                        </span>
+                        <span className="font-editorial font-bold text-brand-plum text-sm">MM</span>
+                      </div>
+                    )}
+                    <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-brand-surface/95 text-[10px] font-bold text-brand-plum shadow-xs">
+                      {item.size}
+                    </span>
+                  </div>
+                  <p className="text-xs font-medium text-brand-plum truncate">
+                    {item.quantity > 1 ? `${item.quantity}x ` : ""}
+                    {item.name}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="bg-brand-soft/60 border border-brand-border rounded-xl p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-brand-plum">Valor Estimado</p>
+              <p className="text-xs text-brand-muted">{lastSentOrder.paymentMethod}</p>
+            </div>
+            <span className="font-editorial text-xl sm:text-2xl font-bold text-brand-primary whitespace-nowrap">
+              {formatOrderCurrencyBRL(lastSentOrder.totalAmount)}
+            </span>
+          </div>
+        </section>
+
+        <section className="bg-brand-soft/50 border border-brand-border rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
+          <h2 className="font-editorial text-base sm:text-lg font-bold text-brand-plum flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-brand-primary" aria-hidden="true" />
+            Próximos passos
+          </h2>
+          <ol className="space-y-3.5">
+            {[
+              {
+                title: "Conferência cuidadosa",
+                description:
+                  "A dona da boutique confere pessoalmente suas peças, cores e tamanhos em estoque.",
+                tone: "bg-brand-primary",
+              },
+              {
+                title: "Entrega e pagamento pelo WhatsApp",
+                description:
+                  "Vocês combinam a entrega em Belo Jardim/PE e região e finalizam o pagamento escolhido.",
+                tone: "bg-brand-plum",
+              },
+              {
+                title: "Atendimento personalizado",
+                description:
+                  "Qualquer dúvida sobre medidas ou troca de peças é resolvida diretamente com a loja.",
+                tone: "bg-brand-primary/80",
+              },
+            ].map((step, index) => (
+              <li key={step.title} className="flex items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className={`w-6 h-6 rounded-full ${step.tone} text-white text-xs font-bold inline-flex items-center justify-center shrink-0 mt-0.5`}
+                >
+                  {index + 1}
+                </span>
+                <div className="space-y-0.5">
+                  <p className="text-sm font-bold text-brand-plum">{step.title}</p>
+                  <p className="text-xs text-text-secondary leading-relaxed">{step.description}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <Button
+          variant="secondary"
+          fullWidth
+          className="bg-brand-soft/70 border-brand-border text-brand-plum"
+          onClick={() => navigate(ROUTES.store.home)}
+        >
+          <Store className="w-4 h-4" aria-hidden="true" />
+          Voltar à Loja &amp; Continuar Navegando
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 md:py-8 space-y-6 ${
+      className={`max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-5 md:py-8 space-y-3 sm:space-y-4 md:space-y-6 ${
         hasItems ? "pb-24 md:pb-8" : ""
       }`}
     >
       {/* Cabeçalho da Sacola */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            data-testid="bag-back-button"
-            onClick={handleGoBack}
-            className="touch-target shrink-0 inline-flex items-center gap-1 pl-2 pr-3.5 rounded-full border border-brand-primary/40 bg-brand-blush/60 text-sm font-bold text-brand-primary-hover shadow-xs hover:bg-brand-primary hover:border-brand-primary hover:text-white transition-colors cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-            Voltar
-          </button>
-          <h1 className="font-editorial text-2xl sm:text-3xl md:text-4xl font-bold text-brand-plum">
-            {descriptor.title}
-          </h1>
-          <Badge variant="blush">{countLabel}</Badge>
-        </div>
-
-        {hasItems && (
-          <div className="flex flex-wrap items-center gap-1">
-            {hasSelection && !allSelected && (
-              <button
-                type="button"
-                onClick={() => removeWithUndo(selectedItems)}
-                className="touch-target inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-brand-muted hover:text-status-danger hover:bg-brand-soft transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Remover selecionados
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setIsClearModalOpen(true)}
-              className="touch-target inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-brand-muted hover:text-status-danger hover:bg-brand-soft transition-colors cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Limpar sacola
-            </button>
-          </div>
-        )}
+      <div className="flex items-center gap-2.5 sm:gap-3">
+        <button
+          type="button"
+          data-testid="bag-back-button"
+          onClick={handleGoBack}
+          className="touch-target shrink-0 inline-flex items-center gap-1 pl-2 pr-3.5 rounded-full border border-brand-primary/40 bg-brand-blush/60 text-sm font-bold text-brand-primary-hover shadow-xs hover:bg-brand-primary hover:border-brand-primary hover:text-white transition-colors cursor-pointer"
+        >
+          <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+          Voltar
+        </button>
+        <h1 className="font-editorial text-xl sm:text-3xl md:text-4xl font-bold text-brand-plum leading-tight">
+          {descriptor.title}
+        </h1>
       </div>
 
       {!hasItems ? (
@@ -506,16 +665,43 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
           onAction={() => navigate(ROUTES.store.home)}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-8 items-start">
           {/* Coluna Esquerda: Lista de Itens na Sacola */}
-          <section className="md:col-span-7 space-y-3 min-w-0">
-            <Checkbox
-              checked={allSelected}
-              indeterminate={hasSelection && !allSelected}
-              onChange={handleToggleSelectAll}
-              className="px-1 text-sm font-semibold text-brand-plum"
-              label="Selecionar todos"
-            />
+          <section className="md:col-span-7 space-y-2.5 sm:space-y-3 min-w-0">
+            <div className="bg-brand-surface border border-brand-border rounded-2xl px-3 py-1 flex items-center justify-between gap-2 shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2.5 min-w-0">
+                <Checkbox
+                  checked={allSelected}
+                  indeterminate={hasSelection && !allSelected}
+                  onChange={handleToggleSelectAll}
+                  className="text-xs sm:text-sm font-semibold text-brand-plum"
+                  label="Selecionar todos"
+                />
+                <Badge variant="blush" className="w-fit -mt-2 mb-1.5 ml-7.5 sm:my-0 sm:ml-0">
+                  {countLabel}
+                </Badge>
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
+                {hasSelection && !allSelected && (
+                  <button
+                    type="button"
+                    onClick={() => removeWithUndo(selectedItems)}
+                    className="touch-target inline-flex items-center gap-1 px-2 rounded-xl text-xs font-semibold text-brand-muted hover:text-status-danger hover:bg-brand-soft transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Remover selecionados
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsClearModalOpen(true)}
+                  className="touch-target inline-flex items-center gap-1 px-2 rounded-xl text-xs font-semibold text-brand-muted hover:text-status-danger hover:bg-brand-soft transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Limpar sacola
+                </button>
+              </div>
+            </div>
             <div className="space-y-3">
               {items.map((item) => {
                 const imageKey = item.imageUrl ? `${item.id}:${item.imageUrl}` : "";
@@ -753,49 +939,6 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
               <MessageCircle className="w-4 h-4" />
               Enviar Pedido pelo WhatsApp
             </Button>
-
-            {sentOrder && (
-              <div
-                role="status"
-                data-testid="whatsapp-sent-confirmation"
-                className="bg-brand-soft border border-brand-border rounded-xl p-3.5 space-y-2.5 text-xs"
-              >
-                <p className="font-bold text-brand-plum">
-                  ✅ Pedido {sentOrder.orderTag} pronto para envio no WhatsApp!
-                </p>
-                <p className="text-brand-muted">
-                  Se a janela do WhatsApp não abriu automaticamente, use uma das opções abaixo:
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={sentOrder.whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="touch-target inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-primary text-white font-semibold no-underline"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    Abrir WhatsApp novamente
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyOrderMessage(sentOrder.messageText)}
-                    className="touch-target inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-surface text-brand-plum border border-brand-border font-semibold cursor-pointer"
-                  >
-                    {copiedMessage ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-status-success" />
-                        Mensagem copiada!
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        Copiar mensagem
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            )}
 
             <p className="text-[11px] text-brand-muted text-center">
               🔒 <strong>Nenhum pagamento é cobrado online.</strong> A dona da boutique confirmará
