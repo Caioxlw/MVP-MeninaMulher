@@ -30,6 +30,7 @@ import {
 } from "../../services/dashboardApi";
 import {
   type AdminOrder,
+  type OrderStatus,
   type OrderStatusFilter,
   OrdersApiError,
   type OrdersPaginationMeta,
@@ -43,6 +44,12 @@ import {
   updateAdminOrderCustomer,
 } from "../../services/ordersApi";
 import { formatPriceBRL } from "../../services/productsApi";
+
+/** Volta da tela de criar/editar pedido (PBI #362): mensagem de sucesso e aba a abrir. */
+export interface AdminOrdersLocationState {
+  flashMessage?: string;
+  status?: OrderStatus;
+}
 
 export interface AdminOrdersScreenProps {
   descriptor: RouteDescriptor;
