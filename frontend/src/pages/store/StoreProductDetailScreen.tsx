@@ -9,7 +9,7 @@ import {
   ShoppingBag,
   Truck,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
 import {
@@ -45,6 +45,7 @@ import {
   type CatalogProductItem,
   type PublicProductDetailResult,
 } from "../../services/catalogApi";
+import { useRealtimeSubscription } from "../../services/realtimeEvents";
 
 export interface StoreCatalogPreviewItem {
   id: string;
@@ -88,19 +89,44 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
   });
 
   const targetId = params.id ?? "";
+  const detailRequestIdRef = useRef(0);
+  const realtimeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
-    let active = true;
-    if (!targetId) return;
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (realtimeTimerRef.current) {
+        clearTimeout(realtimeTimerRef.current);
+        realtimeTimerRef.current = null;
+      }
+    };
+  }, []);
 
-    fetchPublicProductDetail(targetId)
+  const loadProductDetail = useCallback((productId: string, silent: boolean) => {
+    if (!productId) return;
+    const requestId = ++detailRequestIdRef.current;
+
+    fetchPublicProductDetail(productId)
       .then((detailResult) => {
-        if (!active) return;
-        setApiDetailMap((prev) => ({ ...prev, [targetId]: detailResult }));
-        if (detailResult.product && detailResult.product.variants.length > 0) {
+        if (!isMountedRef.current || requestId !== detailRequestIdRef.current) return;
+        if (silent && detailResult.status === "error") return;
+
+        setApiDetailMap((prev) => ({ ...prev, [productId]: detailResult }));
+        if (detailResult.status === "not_found") {
+          setApiVariantsMap((prev) => {
+            if (!(productId in prev)) return prev;
+            const next = { ...prev };
+            delete next[productId];
+            return next;
+          });
+          return;
+        }
+        if (detailResult.status === "ok" && detailResult.product) {
           setApiVariantsMap((prev) => ({
             ...prev,
-            [targetId]: detailResult.product!.variants,
+            [productId]: detailResult.product!.variants,
           }));
         }
       })
@@ -108,20 +134,40 @@ export function StoreProductDetailScreen({ descriptor }: { descriptor: RouteDesc
         // Mantém estado local caso falhe
       });
 
-    fetchStoreProductVariants(targetId)
+    fetchStoreProductVariants(productId)
       .then((loaded) => {
-        if (active && loaded.length > 0) {
-          setApiVariantsMap((prev) => ({ ...prev, [targetId]: loaded }));
+        if (!isMountedRef.current || requestId !== detailRequestIdRef.current) return;
+        if (loaded.length > 0) {
+          setApiVariantsMap((prev) => ({ ...prev, [productId]: loaded }));
         }
       })
       .catch(() => {
         // Mantém fallback local
       });
+  }, []);
 
-    return () => {
-      active = false;
-    };
-  }, [targetId]);
+  useEffect(() => {
+    loadProductDetail(targetId, false);
+  }, [targetId, loadProductDetail]);
+
+  useRealtimeSubscription(
+    "public",
+    ["catalog.updated", "stock.updated"],
+    (event) => {
+      if (!targetId) return;
+      const eventProductId = "productId" in event.payload ? event.payload.productId : undefined;
+      if (eventProductId && eventProductId !== targetId) return;
+
+      if (realtimeTimerRef.current) {
+        clearTimeout(realtimeTimerRef.current);
+      }
+      realtimeTimerRef.current = setTimeout(() => {
+        realtimeTimerRef.current = null;
+        loadProductDetail(targetId, true);
+      }, 250);
+    },
+    { debounceMs: 0, enabled: Boolean(targetId) }
+  );
 
   useEffect(() => {
     let active = true;

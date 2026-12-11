@@ -10,7 +10,7 @@ import {
   Trash2,
   User,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Alert,
@@ -33,6 +33,7 @@ import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import { fetchPublicProducts, type CatalogProductItem } from "../../services/catalogApi";
 import { CUSTOMER_PHONE_ERROR, parseCustomerPhone } from "../../services/customerContact";
 import { findSoldOutItems, suggestAlternatives } from "../../services/relatedProducts";
+import { useRealtimeSubscription } from "../../services/realtimeEvents";
 import {
   buildWhatsAppCheckoutUrl,
   buildWhatsAppOrderMessageLines,
@@ -73,8 +74,16 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     }
     navigate(ROUTES.store.catalog);
   };
-  const { items, addToCart, setItemQuantity, changeItemVariant, removeFromCart, clearCart } =
-    useCart();
+  const {
+    items,
+    hasUnavailableItems,
+    addToCart,
+    setItemQuantity,
+    changeItemVariant,
+    removeFromCart,
+    clearCart,
+    syncCartWithCatalog,
+  } = useCart();
   const { showToast } = useToast();
   // Guarda os itens DESMARCADOS: peças novas entram marcadas por padrão (Task #321)
   const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
@@ -139,23 +148,40 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [soldOut, setSoldOut] = useState<SoldOutState | null>(null);
   const isSubmittingRef = useRef(false);
+  const syncRequestIdRef = useRef(0);
+  const isMountedRef = useRef(true);
 
   const hasItems = items.length > 0;
 
   useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const syncBagWithCatalog = useCallback(() => {
     if (!hasItems) return;
-    let active = true;
+    const requestId = ++syncRequestIdRef.current;
     fetchPublicProducts()
       .then((products) => {
-        if (active) setCatalogProducts(products);
+        if (!isMountedRef.current || requestId !== syncRequestIdRef.current) return;
+        setCatalogProducts(products);
+        syncCartWithCatalog(products);
       })
       .catch(() => {
         // Sem catálogo: a sacola continua funcionando sem limite de estoque
       });
-    return () => {
-      active = false;
-    };
-  }, [hasItems]);
+  }, [hasItems, syncCartWithCatalog]);
+
+  useEffect(() => {
+    syncBagWithCatalog();
+  }, [syncBagWithCatalog]);
+
+  useRealtimeSubscription("public", ["catalog.updated", "stock.updated"], syncBagWithCatalog, {
+    debounceMs: 300,
+    enabled: hasItems,
+  });
 
   // Sobe os toasts para não ficarem atrás da barra fixa do celular
   useEffect(() => {
@@ -281,8 +307,34 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     setPendingRemoval(null);
   };
 
+  const unavailableBagItems = useMemo(
+    () => items.filter((item) => Boolean(item.unavailableReason)),
+    [items]
+  );
+  const reducedStockBagItems = useMemo(
+    () =>
+      items.filter(
+        (item) =>
+          !item.unavailableReason &&
+          typeof item.availableStock === "number" &&
+          item.availableStock > 0 &&
+          item.quantity > item.availableStock
+      ),
+    [items]
+  );
+  const priceUpdatedBagItems = useMemo(
+    () =>
+      items.filter(
+        (item) =>
+          typeof item.previousUnitPrice === "number" && item.previousUnitPrice !== item.unitPrice
+      ),
+    [items]
+  );
+  const hasBlockingIssues = hasUnavailableItems;
+  const canSubmitOrder = hasSelection && !hasBlockingIssues;
+
   const handleOpenCheckout = () => {
-    if (!hasSelection) return;
+    if (!canSubmitOrder) return;
     setSubmitError(null);
     setSoldOut(null);
     setPhoneError(null);
@@ -295,7 +347,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
   };
 
   const handleSendToWhatsApp = async () => {
-    if (isSubmittingRef.current || !hasSelection) return;
+    if (isSubmittingRef.current || !canSubmitOrder) return;
     const phone = parseCustomerPhone(customerPhone);
     if (!phone.ok) {
       setPhoneError(CUSTOMER_PHONE_ERROR);
@@ -358,6 +410,7 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
     try {
       const freshCatalog = await fetchPublicProducts();
       setCatalogProducts(freshCatalog);
+      syncCartWithCatalog(freshCatalog);
       const soldOutItems = findSoldOutItems(selectedItems, freshCatalog);
       if (soldOutItems.length === 0) return;
       setSoldOut({
@@ -446,6 +499,25 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 items-start">
           {/* Coluna Esquerda: Lista de Itens na Sacola */}
           <section className="md:col-span-7 space-y-3">
+            {unavailableBagItems.length > 0 && (
+              <Alert variant="error" title="Atenção: há itens indisponíveis na sua sacola">
+                Uma ou mais peças foram ocultadas ou esgotaram. Remova os itens indisponíveis antes
+                de finalizar o pedido.
+              </Alert>
+            )}
+            {reducedStockBagItems.length > 0 && (
+              <Alert variant="warning" title="Estoque reduzido em itens da sacola">
+                Algumas peças têm menos unidades disponíveis do que a quantidade selecionada. Ajuste
+                a quantidade para continuar.
+              </Alert>
+            )}
+            {priceUpdatedBagItems.length > 0 && (
+              <Alert variant="info" title="Preços atualizados automaticamente">
+                Os valores de {priceUpdatedBagItems.length}{" "}
+                {priceUpdatedBagItems.length === 1 ? "item foram" : "itens foram"} sincronizados com
+                o catálogo atual.
+              </Alert>
+            )}
             <Checkbox
               checked={allSelected}
               indeterminate={hasSelection && !allSelected}
@@ -458,18 +530,38 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                 const imageKey = item.imageUrl ? `${item.id}:${item.imageUrl}` : "";
                 const showImage = Boolean(item.imageUrl) && !failedImages[imageKey];
                 const isSelected = !excludedIds.has(item.id);
-                const stock = stockByVariant[item.variantId];
+                const stock =
+                  typeof stockByVariant[item.variantId] === "number"
+                    ? stockByVariant[item.variantId]
+                    : item.availableStock;
                 const hasStockInfo = typeof stock === "number";
-                const isSoldOut = hasStockInfo && stock <= 0;
-                const isAboveStock = hasStockInfo && stock > 0 && item.quantity > stock;
-                const isAtStock = hasStockInfo && stock > 0 && item.quantity === stock;
+                const unavailableReason = item.unavailableReason;
+                const isUnavailable = Boolean(unavailableReason);
+                const isSoldOut = isUnavailable || (hasStockInfo && stock <= 0);
+                const isAboveStock =
+                  !isUnavailable && hasStockInfo && stock > 0 && item.quantity > stock;
+                const isAtStock =
+                  !isUnavailable && hasStockInfo && stock > 0 && item.quantity === stock;
+                const hasPriceChange =
+                  typeof item.previousUnitPrice === "number" &&
+                  item.previousUnitPrice !== item.unitPrice;
+                const unavailableLabel =
+                  unavailableReason === "product_hidden_or_removed"
+                    ? "Produto indisponível"
+                    : unavailableReason === "variant_removed"
+                      ? "Variação removida"
+                      : "Variação esgotada";
                 return (
                   <article
                     key={item.id}
                     data-testid={`bag-item-${item.id}`}
-                    className={`bg-brand-surface border border-brand-border hover:border-brand-primary/30 transition-colors rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3 sm:gap-4 shadow-xs ${
-                      isSelected ? "" : "opacity-60"
-                    }`}
+                    className={`bg-brand-surface border transition-colors rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3 sm:gap-4 shadow-xs ${
+                      isUnavailable
+                        ? "border-status-danger/50 bg-status-danger-bg/20"
+                        : isAboveStock
+                          ? "border-status-warning/50"
+                          : "border-brand-border hover:border-brand-primary/30"
+                    } ${isSelected ? "" : "opacity-60"}`}
                   >
                     <div className="flex items-center gap-3 sm:gap-4">
                       <Checkbox
@@ -530,7 +622,20 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                           />
                         </div>
 
-                        {isSoldOut && (
+                        {isUnavailable && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="outOfStock">{unavailableLabel}</Badge>
+                            <p
+                              data-testid={`bag-stock-hint-${item.id}`}
+                              className="text-[11px] font-semibold text-status-danger"
+                            >
+                              {unavailableReason === "out_of_stock"
+                                ? "Esgotado no momento. Remova ou toque em Alterar para escolher outra cor ou tamanho."
+                                : "Remova este item para continuar com o pedido."}
+                            </p>
+                          </div>
+                        )}
+                        {!isUnavailable && isSoldOut && (
                           <p
                             data-testid={`bag-stock-hint-${item.id}`}
                             className="text-[11px] font-semibold text-status-danger"
@@ -540,12 +645,22 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                           </p>
                         )}
                         {isAboveStock && (
-                          <p
-                            data-testid={`bag-stock-hint-${item.id}`}
-                            className="text-[11px] font-semibold text-status-warning"
-                          >
-                            Só restam {stock} em estoque. Diminua a quantidade.
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="lowStock">Apenas {stock} un. em estoque</Badge>
+                            <p
+                              data-testid={`bag-stock-hint-${item.id}`}
+                              className="text-[11px] font-semibold text-status-warning"
+                            >
+                              Só restam {stock} em estoque. Diminua a quantidade.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setItemQuantity(item.id, stock)}
+                              className="text-[11px] font-bold text-brand-primary underline hover:text-brand-primary-hover cursor-pointer"
+                            >
+                              Ajustar para {stock} un.
+                            </button>
+                          </div>
                         )}
                         {isAtStock && (
                           <p
@@ -568,6 +683,14 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                         <Trash2 className="w-4 h-4" />
                       </button>
                       <div className="text-right">
+                        {hasPriceChange && (
+                          <div className="flex items-center justify-end gap-1.5 mb-0.5">
+                            <Badge variant="blush">Preço atualizado</Badge>
+                            <span className="text-[11px] text-brand-muted line-through">
+                              {formatOrderCurrencyBRL(item.previousUnitPrice!)}
+                            </span>
+                          </div>
+                        )}
                         {item.quantity > 1 && (
                           <span className="text-[11px] text-brand-muted block">
                             {item.quantity}x {formatOrderCurrencyBRL(item.unitPrice)}
@@ -656,11 +779,19 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
                 Marque ao menos uma peça para enviar o pedido.
               </p>
             )}
+            {hasBlockingIssues && (
+              <p
+                data-testid="bag-blocking-issues-hint"
+                className="text-xs font-semibold text-status-danger text-center"
+              >
+                Resolva ou remova os itens indisponíveis/com estoque reduzido antes de enviar.
+              </p>
+            )}
 
             <Button
               variant="primary"
               fullWidth
-              disabled={!hasSelection}
+              disabled={!canSubmitOrder}
               onClick={handleOpenCheckout}
             >
               <MessageCircle className="w-4 h-4" />
@@ -730,7 +861,12 @@ export function StoreBagScreen({ descriptor }: { descriptor: RouteDescriptor }) 
               {formatOrderCurrencyBRL(selectedAmount)}
             </p>
           </div>
-          <Button variant="primary" size="sm" disabled={!hasSelection} onClick={handleOpenCheckout}>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={!canSubmitOrder}
+            onClick={handleOpenCheckout}
+          >
             <MessageCircle className="w-4 h-4" />
             Enviar pelo WhatsApp
           </Button>

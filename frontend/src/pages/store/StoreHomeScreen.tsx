@@ -7,9 +7,9 @@ import { StoreCategoryCarousel } from "../../components/store/StoreCategoryCarou
 import { STORE_INFO } from "../../config/storeConfig";
 import { useFavorites } from "../../contexts/StoreContext";
 import { useFavoriteToggle } from "../../hooks/useFavoriteToggle";
+import { usePublicCatalog } from "../../hooks/usePublicCatalog";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
-  fetchPublicProducts,
   mapCatalogProductToFavorite,
   matchesCatalogSearchQuery,
   type CatalogProductItem,
@@ -21,10 +21,7 @@ let heroHasEntered = false;
 export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>([]);
-  const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState<number>(0);
+  const { catalogProducts, isLoadingCatalog, catalogError, loadCatalog } = usePublicCatalog();
   const [quickAddProduct, setQuickAddProduct] = useState<CatalogProductItem | null>(null);
   const { isFavorite } = useFavorites();
   const toggleFavorite = useFavoriteToggle();
@@ -34,35 +31,6 @@ export function StoreHomeScreen({ descriptor }: { descriptor: RouteDescriptor })
   useEffect(() => {
     heroHasEntered = true;
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    fetchPublicProducts()
-      .then((items) => {
-        if (!active) return;
-        setCatalogProducts(items);
-        setCatalogError(null);
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        setCatalogProducts([]);
-        setCatalogError(
-          err instanceof Error ? err.message : "Não foi possível carregar os produtos do catálogo."
-        );
-      })
-      .finally(() => {
-        if (active) setIsLoadingCatalog(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [reloadKey]);
-
-  const loadCatalog = () => {
-    setIsLoadingCatalog(true);
-    setCatalogError(null);
-    setReloadKey((k) => k + 1);
-  };
 
   const filteredProducts = catalogProducts.filter((p) => matchesCatalogSearchQuery(p, searchQuery));
   // Foto do destaque (Task #351): a peça marcada como destaque que tiver foto; senão, a mais nova com foto

@@ -14,16 +14,19 @@ import {
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { RealtimeToast } from "../ui";
 import { OFFICIAL_STORE_CATEGORIES, STORE_INFO } from "../../config/storeConfig";
 import { useOptionalCart, useOptionalFavorites } from "../../contexts/StoreContext";
 import { usePresence, usePulseOnIncrease } from "../../hooks/useMotion";
 import { useStoreScrollRestoration } from "../../hooks/useStoreScrollRestoration";
 import { ROUTES } from "../../routes/routes.config";
+import { useRealtimeSubscription } from "../../services/realtimeEvents";
 
 export interface StoreLayoutProps {
   children?: ReactNode;
   bagCount?: number;
   favoritesCount?: number;
+  enableRealtimeToast?: boolean;
 }
 
 const DESKTOP_NAV_LINKS = [
@@ -32,8 +35,63 @@ const DESKTOP_NAV_LINKS = [
   { label: "Guia de Medidas", path: ROUTES.store.sizeGuide },
 ];
 
-export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutProps) {
+export function StoreLayout({
+  children,
+  bagCount,
+  favoritesCount,
+  enableRealtimeToast = true,
+}: StoreLayoutProps) {
   useStoreScrollRestoration();
+  const [realtimeNotice, setRealtimeNotice] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
+
+  useRealtimeSubscription(
+    "public",
+    ["catalog.updated", "stock.updated"],
+    (event) => {
+      if (event.type === "catalog.updated") {
+        const payload = event.payload as {
+          action?: string;
+          entity?: string;
+          productName?: string;
+          active?: boolean;
+        };
+        if (
+          payload.entity === "product" &&
+          payload.action === "created" &&
+          payload.active !== false
+        ) {
+          setRealtimeNotice({
+            title: "Novidade no catálogo!",
+            message: payload.productName
+              ? `${payload.productName} acabou de chegar na boutique.`
+              : "Uma nova peça acabou de chegar na boutique.",
+          });
+        }
+        return;
+      }
+
+      if (event.type === "stock.updated") {
+        const payload = event.payload as {
+          action?: string;
+          stock?: number;
+          previousStock?: number;
+        };
+        const isRestock =
+          (payload.previousStock === 0 && typeof payload.stock === "number" && payload.stock > 0) ||
+          payload.action === "order_cancelled";
+        if (isRestock) {
+          setRealtimeNotice({
+            title: "Reposição de estoque!",
+            message: "Peças que estavam esgotadas voltaram a ficar disponíveis.",
+          });
+        }
+      }
+    },
+    { debounceMs: 0, enabled: enableRealtimeToast }
+  );
   const [drawerOpenPath, setDrawerOpenPath] = useState<string | null>(null);
   const [openCategoriesPath, setOpenCategoriesPath] = useState<string | null>(null);
   const categoriesMenuRef = useRef<HTMLDivElement>(null);
@@ -681,6 +739,12 @@ export function StoreLayout({ children, bagCount, favoritesCount }: StoreLayoutP
           </aside>
         </div>
       )}
+      <RealtimeToast
+        visible={Boolean(realtimeNotice)}
+        title={realtimeNotice?.title ?? ""}
+        message={realtimeNotice?.message}
+        onClose={() => setRealtimeNotice(null)}
+      />
     </div>
   );
 }

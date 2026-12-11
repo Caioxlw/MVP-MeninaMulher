@@ -1,5 +1,5 @@
 import { Heart, ShoppingBag, Ban } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Alert,
@@ -15,6 +15,7 @@ import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
 import { useFavorites } from "../../contexts/StoreContext";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import { fetchPublicProducts, type CatalogProductItem } from "../../services/catalogApi";
+import { useRealtimeSubscription } from "../../services/realtimeEvents";
 import { formatOrderCurrencyBRL } from "../../services/whatsappOrderMessage";
 import type { FavoriteItem } from "../../types/cart";
 
@@ -28,19 +29,23 @@ interface FavoriteAvailability {
 
 function resolveFavoriteAvailability(
   fav: FavoriteItem,
-  catalogMatch: CatalogProductItem | undefined
+  catalogMatch: CatalogProductItem | undefined,
+  hasLoadedCatalog: boolean
 ): FavoriteAvailability {
   const hasCompleteVariant = Boolean(
     fav.variantId?.trim() && fav.color?.trim() && fav.size?.trim()
   );
-  const isProductOutOfStock = catalogMatch?.stockStatus === "out_of_stock";
+  const isHiddenOrRemoved = hasLoadedCatalog && !catalogMatch;
+  const isProductOutOfStock = isHiddenOrRemoved || catalogMatch?.stockStatus === "out_of_stock";
   // Sem catálogo carregado (API fora do ar), confia no dado salvo; o back-end valida o estoque no pedido.
   const variant = catalogMatch?.variants.find((v) => v.id === fav.variantId);
   const isVariantUnavailable =
     hasCompleteVariant && Boolean(catalogMatch) && (!variant || variant.stock <= 0);
 
   let badge: FavoriteAvailability["badge"] = null;
-  if (isProductOutOfStock) {
+  if (isHiddenOrRemoved) {
+    badge = { label: "Indisponível", variant: "outOfStock" };
+  } else if (catalogMatch?.stockStatus === "out_of_stock") {
     badge = { label: "Esgotado", variant: "outOfStock" };
   } else if (isVariantUnavailable) {
     badge = { label: "Tamanho/cor esgotado", variant: "outOfStock" };
@@ -74,6 +79,9 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
     addFavoritesToCart,
   } = useFavorites();
   const [catalogById, setCatalogById] = useState<Record<string, CatalogProductItem>>({});
+  const [hasLoadedCatalog, setHasLoadedCatalog] = useState(false);
+  const requestIdRef = useRef(0);
+  const isMountedRef = useRef(true);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [quickAddProduct, setQuickAddProduct] = useState<CatalogProductItem | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
@@ -85,23 +93,36 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
   } | null>(null);
 
   useEffect(() => {
-    let active = true;
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const loadCatalogMap = useCallback(() => {
+    const requestId = ++requestIdRef.current;
     fetchPublicProducts()
       .then((items) => {
-        if (!active) return;
+        if (!isMountedRef.current || requestId !== requestIdRef.current) return;
         const indexed: Record<string, CatalogProductItem> = {};
         for (const item of items) {
           indexed[item.id] = item;
         }
         setCatalogById(indexed);
+        setHasLoadedCatalog(true);
       })
       .catch(() => {
         // Mantém exibição com os dados persistidos em localStorage
       });
-    return () => {
-      active = false;
-    };
   }, []);
+
+  useEffect(() => {
+    loadCatalogMap();
+  }, [loadCatalogMap]);
+
+  useRealtimeSubscription("public", ["catalog.updated", "stock.updated"], loadCatalogMap, {
+    debounceMs: 300,
+  });
 
   // Seleção considera apenas favoritos que ainda existem na lista
   const selectedFavorites = useMemo(
@@ -112,7 +133,7 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
   const allSelected = favorites.length > 0 && selectedCount === favorites.length;
 
   const isAvailableForBag = (fav: FavoriteItem) =>
-    resolveFavoriteAvailability(fav, catalogById[fav.productId]).canAddToBag;
+    resolveFavoriteAvailability(fav, catalogById[fav.productId], hasLoadedCatalog).canAddToBag;
 
   const goToBag = () => navigate(ROUTES.store.bag);
 
@@ -337,8 +358,11 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
             {favorites.map((fav) => {
               const catalogMatch = catalogById[fav.productId];
-              const availability = resolveFavoriteAvailability(fav, catalogMatch);
-              const imageUrl = fav.imageUrl ?? catalogMatch?.imageUrl;
+              const availability = resolveFavoriteAvailability(fav, catalogMatch, hasLoadedCatalog);
+              const displayName = catalogMatch?.name ?? fav.name;
+              const displayCategory = catalogMatch?.category ?? fav.category;
+              const displayPrice = catalogMatch?.price ?? fav.price;
+              const imageUrl = catalogMatch?.imageUrl ?? fav.imageUrl;
               const imageKey = imageUrl ? `${fav.productId}:${imageUrl}` : "";
               const showImage = Boolean(imageUrl) && !failedImages[imageKey];
               const productPath = `/produto/${fav.productId}`;
@@ -388,11 +412,11 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
 
                     <div className="flex-1 min-w-0 space-y-1">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-muted">
-                        {fav.category}
+                        {displayCategory}
                       </p>
                       <h2 className="font-editorial text-base sm:text-lg font-bold text-brand-plum leading-snug">
                         <Link to={productPath} className="hover:text-brand-primary">
-                          {fav.name}
+                          {displayName}
                         </Link>
                       </h2>
                       {availability.hasCompleteVariant ? (
@@ -413,7 +437,7 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
                       )}
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         <span className="font-editorial text-lg font-bold text-brand-plum">
-                          {formatOrderCurrencyBRL(fav.price)}
+                          {formatOrderCurrencyBRL(displayPrice)}
                         </span>
                         {availability.badge && (
                           <Badge variant={availability.badge.variant}>
@@ -442,7 +466,9 @@ export function StoreFavoritesScreen({ descriptor }: { descriptor: RouteDescript
                       disabled
                       leftIcon={<Ban className="w-4 h-4" />}
                     >
-                      Indisponível
+                      {hasLoadedCatalog && !catalogMatch
+                        ? "Indisponível no catálogo"
+                        : "Indisponível"}
                     </Button>
                   ) : (
                     <Button

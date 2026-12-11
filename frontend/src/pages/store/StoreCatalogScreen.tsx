@@ -1,5 +1,5 @@
 import { MessageCircle, Ruler, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Alert, Badge, Button, EmptyState, Modal, ProductCard } from "../../components/ui";
 import { QuickAddToBagModal } from "../../components/store/QuickAddToBagModal";
@@ -7,6 +7,7 @@ import { StoreCategoryCarousel } from "../../components/store/StoreCategoryCarou
 import { STORE_INFO } from "../../config/storeConfig";
 import { useFavorites } from "../../contexts/StoreContext";
 import { useFavoriteToggle } from "../../hooks/useFavoriteToggle";
+import { usePublicCatalog } from "../../hooks/usePublicCatalog";
 import { ROUTES, type RouteDescriptor } from "../../routes/routes.config";
 import {
   CATALOG_SORT_OPTIONS,
@@ -18,7 +19,6 @@ import {
 } from "../../services/catalogSort";
 import { sortSizes } from "../../services/sizeOrder";
 import {
-  fetchPublicProducts,
   mapCatalogProductToFavorite,
   matchesCatalogCategoryFilter,
   matchesCatalogSearchQuery,
@@ -33,10 +33,7 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
   const params = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [catalogProducts, setCatalogProducts] = useState<CatalogProductItem[]>([]);
-  const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState<number>(0);
+  const { catalogProducts, isLoadingCatalog, catalogError, loadCatalog } = usePublicCatalog();
   const [selectedColor, setSelectedColor] = useState("Todas");
   const [selectedSize, setSelectedSize] = useState("Todos");
   const [quickAddProduct, setQuickAddProduct] = useState<CatalogProductItem | null>(null);
@@ -45,35 +42,6 @@ export function StoreCatalogScreen({ descriptor }: { descriptor: RouteDescriptor
   const searchQuery = searchParams.get("q") ?? "";
   const { isFavorite } = useFavorites();
   const toggleFavorite = useFavoriteToggle();
-
-  useEffect(() => {
-    let active = true;
-    fetchPublicProducts()
-      .then((items) => {
-        if (!active) return;
-        setCatalogProducts(items);
-        setCatalogError(null);
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        setCatalogProducts([]);
-        setCatalogError(
-          err instanceof Error ? err.message : "Não foi possível carregar os produtos do catálogo."
-        );
-      })
-      .finally(() => {
-        if (active) setIsLoadingCatalog(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [reloadKey]);
-
-  const loadCatalog = () => {
-    setIsLoadingCatalog(true);
-    setCatalogError(null);
-    setReloadKey((k) => k + 1);
-  };
 
   const routeCategoryLabel = resolveCategoryLabelFromSlug(params.slug);
   const selectedCategory = routeCategoryLabel ?? "Todas";
