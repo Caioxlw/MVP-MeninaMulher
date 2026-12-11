@@ -240,6 +240,10 @@ function normalizeSearchText(value: string): string {
     .trim();
 }
 
+function compactSearchText(value: string): string {
+  return normalizeSearchText(value).replace(/[^a-z0-9]/g, "");
+}
+
 export function matchesCatalogSearchQuery(
   product: Pick<CatalogProductItem, "name" | "subtitle" | "category">,
   query?: string | null
@@ -247,10 +251,27 @@ export function matchesCatalogSearchQuery(
   const normalizedQuery = normalizeSearchText(query ?? "");
   if (!normalizedQuery) return true;
 
+  const compactQuery = compactSearchText(normalizedQuery);
+  const haystack = normalizeSearchText(`${product.name} ${product.subtitle} ${product.category}`);
+  const compactHaystack = compactSearchText(haystack);
+
+  if (
+    haystack.includes(normalizedQuery) ||
+    (compactQuery.length > 0 && compactHaystack.includes(compactQuery))
+  ) {
+    return true;
+  }
+
+  const queryTokens = normalizedQuery.split(/\s+/).filter(Boolean);
   return (
-    normalizeSearchText(product.name).includes(normalizedQuery) ||
-    normalizeSearchText(product.subtitle).includes(normalizedQuery) ||
-    normalizeSearchText(product.category).includes(normalizedQuery)
+    queryTokens.length > 1 &&
+    queryTokens.every((token) => {
+      const compactToken = compactSearchText(token);
+      return (
+        haystack.includes(token) ||
+        (compactToken.length > 0 && compactHaystack.includes(compactToken))
+      );
+    })
   );
 }
 
